@@ -1,4 +1,4 @@
-import { Accessor, createMemo, createChildOwner, disposeScope, getOwner, runWithOwner, type Owner } from '@fluixi/reactive/signal';
+import { Accessor, createMemo, createChildOwner, disposeScope, getOwner, isSignal, runWithOwner, untrack, type Owner } from '@fluixi/reactive/signal';
 import { resolveReactiveProp } from './utils.js';
 import type { ComponentChild } from '../shared/types.js';
 
@@ -126,7 +126,14 @@ export function Switch(props: SwitchProps): Accessor<any> {
           // a second read made a second copy, and under hydration the first took the server's
           // nodes while the second, the one shown, was built new beside them.
           const children = branch.children;
-          return typeof children === 'function' ? children(value) : children;
+          // As Show has it. A signal or memo is content that changes on its own, what a component
+          // returns when it swaps what it shows (a deferred one once its code arrives): returned as
+          // it is, so `insert` keeps reading it. Called here, the switch read it, rebuilt the branch
+          // when it changed, and a deferred component inside lost its content for good.
+          if (isSignal(children)) return children;
+          // A callback for the matched value, `{(user) => ...}`, or content the compiler wrapped:
+          // built once per match, never subscribed to what it reads inside.
+          return typeof children === 'function' ? untrack(() => children(value)) : children;
         });
       }
     }

@@ -87,6 +87,48 @@ describe('a deferred component while the page hydrates', () => {
   });
 });
 
+describe('a deferred component inside control flow while the page hydrates', () => {
+  // The server rendered it in full; the wrapper must not cost it its content or its code.
+  it.each([
+    ['Show', '<Show when={true}><Lazy /></Show>'],
+    ['Switch/Match', '<Switch><Match when={false}><i>no</i></Match><Match when={true}><Lazy /></Match></Switch>'],
+  ])('keeps the server content in %s, then renders once the code arrives', async (_name, wrapped) => {
+    const widget = compile(`export function Widget() { return <p class="w">widget</p>; }`, {});
+    let renders = 0;
+    const Widget = () => (renders++, widget.Widget());
+    const Lazy = deferred(() => Promise.resolve({ default: Widget }), { strategy: { kind: 'interaction', events: ['click'] } });
+    const { App } = compile(
+      `import { Lazy } from 'lazy'; import { Show, Switch, Match } from '@fluixi/dom';
+       export function App() { return <main>${wrapped}<span>after</span></main>; }`,
+      { lazy: { Lazy } },
+    );
+
+    setServerMode(true);
+    const html = await renderToStringAsync(() => App());
+    setServerMode(false);
+    expect(html).toContain('widget');
+    renders = 0;
+
+    document.body.innerHTML = `<div id="app">${html}</div>`;
+    const container = document.getElementById('app')!;
+    const serverP = container.querySelector('p.w');
+    DOM.beginAppHydration();
+    DOM.hydrate(() => App(), container);
+    DOM.endAppHydration();
+    await tick();
+    DOM.removeUnclaimedKeyed(container);
+    expect(renders).toBe(0);
+    expect(container.querySelector('p.w')).toBe(serverP);
+    expect(container.textContent).toBe('widgetafter');
+
+    serverP!.dispatchEvent(new Event('click', { bubbles: true }));
+    await tick(10);
+    expect(renders).toBe(1);
+    expect(container.querySelectorAll('p.w').length).toBe(1);
+    expect(container.textContent).toBe('widgetafter');
+  });
+});
+
 describe('a load:never component in the browser', () => {
   it('keeps the server content with no code to fetch', async () => {
     const widget = compile(`export function Widget() { return <p class="w">server only</p>; }`, {});
