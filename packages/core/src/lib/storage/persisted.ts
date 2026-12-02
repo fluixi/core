@@ -1,10 +1,10 @@
 import { getOwner, onCleanup, signal, untrack, type Accessor } from '@fluixi/reactive/signal';
-import type { AsyncTypedStorage, SetOptions, StorageKey, StorageSchema, TypedStorage } from '@fluixi/storage';
+import { StorageDeserializationError, type AsyncTypedStorage, type SetOptions, type StorageKey, type StorageSchema, type TypedStorage } from '@fluixi/storage';
 
 type Next<T> = T | ((previous: T) => T);
 
 export interface PersistedOptions<T> {
-  /** The value while the key is absent, expired or removed. Without it, null. */
+  /** The value while the key is absent, expired, removed or unreadable. Without it, null. */
   fallback?: T;
   /** Every write expires this long after it is made. */
   ttl?: number;
@@ -74,7 +74,20 @@ export function persisted(
   const fallback = options.fallback ?? null;
   const name = options.name ?? `storage:${storage.keyPrefix}${key}`;
   // `set(() => v)`: a stored function value would otherwise be called as an updater.
-  const state = signal<unknown>(isAsync(storage) ? fallback : (storage.get(key) ?? fallback), { name });
+  // Text another writer left in its own format (a cookie shared by apps on one host, an older
+  // release) is no value for this key: the fallback stands until the next write replaces it.
+  const unreadable = (error: unknown) => {
+    if (error instanceof StorageDeserializationError) return fallback;
+    throw error;
+  };
+  const first = () => {
+    try {
+      return (storage as TypedStorage<any>).get(key) ?? fallback;
+    } catch (error) {
+      return unreadable(error);
+    }
+  };
+  const state = signal<unknown>(isAsync(storage) ? fallback : first(), { name });
   const put = (value: unknown) => state.set(() => value);
   const resolve = (next: Next<unknown>) => (typeof next === 'function' ? (next as (p: unknown) => unknown)(untrack(state)) : next);
   const writeOptions = (extra?: SetOptions & { encrypt?: boolean }) => ({
@@ -115,10 +128,15 @@ export function persisted(
     else void reread();
   });
   if (getOwner()) onCleanup(off);
-  const ready = storage.get(key).then((value) => {
-    // A write made before the first read finished is newer than what it found.
-    if (!written) put(value ?? fallback);
-  });
+  const ready = storage.get(key).then(
+    (value) => {
+      // A write made before the first read finished is newer than what it found.
+      if (!written) put(value ?? fallback);
+    },
+    (error: unknown) => {
+      if (!written) put(unreadable(error));
+    },
+  );
   return Object.assign(() => state(), {
     ready,
     async set(next: Next<unknown>, extra?: SetOptions & { encrypt?: boolean }) {

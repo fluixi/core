@@ -21,6 +21,16 @@ describe('persisted', () => {
     expect(storage.has('theme')).toBe(false);
   });
 
+  it('starts from the fallback over text another writer left in its own format, and replaces it on write', () => {
+    const adapter = memoryStorage();
+    // A cookie on localhost is shared by every port: another app's bare value, not JSON.
+    adapter.set('ui:theme', 'glass');
+    const theme = persisted(createStorage<Prefs>({ adapter, namespace: 'ui' }), 'theme', { fallback: 'light' });
+    expect(theme()).toBe('light');
+    theme.set('dark');
+    expect(createStorage<Prefs>({ adapter, namespace: 'ui' }).get('theme')).toBe('dark');
+  });
+
   it('follows writes made through another storage over the same adapter, and is reactive', () => {
     const adapter = memoryStorage();
     const seen: unknown[] = [];
@@ -72,6 +82,14 @@ describe('persisted over an async storage', () => {
     expect(count()).toBe(3);
     await count.set((n) => n + 1);
     expect(await createAsyncStorage<Prefs>({ adapter }).get('count')).toBe(4);
+  });
+
+  it('holds the fallback over unreadable text, without rejecting ready', async () => {
+    const adapter = memoryStorage();
+    adapter.set('count', 'not json');
+    const count = persisted(createAsyncStorage<Prefs>({ adapter }), 'count', { fallback: 0 });
+    await count.ready;
+    expect(count()).toBe(0);
   });
 
   it('sets at once and goes back when the write fails', async () => {
