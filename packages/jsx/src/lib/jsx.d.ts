@@ -87,6 +87,28 @@ export namespace JSX {
   export interface ElementChildrenAttribute {
     children: {};
   }
+
+  // Accepted on every component, whatever its own props: the `load:` directives.
+  export interface IntrinsicAttributes extends LoadAttributes {}
+}
+
+/**
+ * When a component's code is fetched: the `load:` directive on its tag. The compiler reads it
+ * and leaves it out of the props, so the component never sees it.
+ */
+export interface LoadAttributes {
+  /** Fetch with the page, as without a directive. */
+  'load:eager'?: true;
+  /** Fetch when the main thread is free. */
+  'load:idle'?: true;
+  /** Fetch when it comes into view; a margin such as `"200px"` fetches that far ahead. */
+  'load:visible'?: true | string;
+  /** Fetch on the first interaction with it; a value names the events, comma-separated. */
+  'load:interaction'?: true | string;
+  /** Fetch while the media query matches. */
+  'load:media'?: string;
+  /** Never fetch in the browser: the server's HTML is the component. */
+  'load:never'?: true;
 }
 
 
@@ -130,6 +152,7 @@ declare global {
     interface ElementChildrenAttribute {
       children: {};
     }
+    interface IntrinsicAttributes extends LoadAttributes {}
   }
 }
 
