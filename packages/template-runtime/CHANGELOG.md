@@ -1,5 +1,12 @@
 # @fluixi/template-runtime
 
+## 1.0.0-alpha.116
+
+### Patch Changes
+
+- @fluixi/compiler@1.0.0-alpha.116
+- @fluixi/template-parser@1.0.0-alpha.116
+
 ## 1.0.0-alpha.115
 
 ### Patch Changes

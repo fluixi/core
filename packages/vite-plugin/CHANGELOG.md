@@ -1,5 +1,12 @@
 # @fluixi/vite-plugin
 
+## 1.0.0-alpha.116
+
+### Patch Changes
+
+- @fluixi/compiler@1.0.0-alpha.116
+- @fluixi/devtools@1.0.0-alpha.116
+
 ## 1.0.0-alpha.115
 
 ### Patch Changes

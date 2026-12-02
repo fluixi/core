@@ -1,5 +1,11 @@
 # @fluixi/dom
 
+## 1.0.0-alpha.116
+
+### Patch Changes
+
+- b254348: `<Match>` now preserves server-rendered content for dynamic children such as a `load:` component during hydration, and `Switch` no longer rebuilds a branch when that content changes.
+
 ## 1.0.0-alpha.115
 
 ### Patch Changes

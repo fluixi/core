@@ -1,5 +1,16 @@
 # @fluixi/example-html-counter
 
+## 0.0.1-alpha.60
+
+### Patch Changes
+
+- Updated dependencies [7356558]
+- Updated dependencies [b254348]
+  - @fluixi/core@1.0.0-alpha.116
+  - @fluixi/dom@1.0.0-alpha.116
+  - @fluixi/server@1.0.0-alpha.116
+  - @fluixi/reactive@1.0.0-alpha.116
+
 ## 0.0.1-alpha.59
 
 ### Patch Changes

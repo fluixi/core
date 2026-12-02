@@ -1,5 +1,11 @@
 # @fluixi/jsx-runtime
 
+## 1.0.0-alpha.116
+
+### Patch Changes
+
+- 410633c: load:visible, load:idle and other load: directives now typecheck on components with typed props.
+
 ## 1.0.0-alpha.115
 
 ## 1.0.0-alpha.114
