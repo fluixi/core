@@ -1,5 +1,11 @@
 # @fluixi/devtools-extension
 
+## 0.0.1-alpha.22
+
+### Patch Changes
+
+- @fluixi/devtools@1.0.0-alpha.116
+
 ## 0.0.1-alpha.21
 
 ### Patch Changes

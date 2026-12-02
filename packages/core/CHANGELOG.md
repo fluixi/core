@@ -1,5 +1,12 @@
 # @fluixi/kettlejs
 
+## 1.0.0-alpha.116
+
+### Patch Changes
+
+- 7356558: `persisted()` now starts from its fallback when the stored text cannot be read instead of throwing, while other storage errors continue to throw.
+  - @fluixi/utils@1.0.0-alpha.116
+
 ## 1.0.0-alpha.115
 
 ### Patch Changes

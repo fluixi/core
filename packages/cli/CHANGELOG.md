@@ -1,5 +1,12 @@
 # @fluixi/cli
 
+## 1.0.0-alpha.116
+
+### Patch Changes
+
+- @fluixi/start@1.0.0-alpha.116
+- @fluixi/ts-plugin@1.0.0-alpha.116
+
 ## 1.0.0-alpha.115
 
 ### Patch Changes

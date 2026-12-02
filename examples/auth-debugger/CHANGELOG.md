@@ -1,5 +1,23 @@
 # @fluixi/example-auth-debugger
 
+## 0.0.1-alpha.32
+
+### Patch Changes
+
+- Updated dependencies [410633c]
+- Updated dependencies [7356558]
+- Updated dependencies [b254348]
+  - @fluixi/jsx@1.0.0-alpha.116
+  - @fluixi/core@1.0.0-alpha.116
+  - @fluixi/dom@1.0.0-alpha.116
+  - @fluixi/auth@1.0.0-alpha.116
+  - @fluixi/oauth2@1.0.0-alpha.116
+  - @fluixi/session@1.0.0-alpha.116
+  - @fluixi/start@1.0.0-alpha.116
+  - @fluixi/server@1.0.0-alpha.116
+  - @fluixi/cli@1.0.0-alpha.116
+  - @fluixi/reactive@1.0.0-alpha.116
+
 ## 0.0.1-alpha.31
 
 ### Patch Changes
