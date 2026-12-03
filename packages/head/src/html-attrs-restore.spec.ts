@@ -47,6 +47,8 @@ describe('<html> attributes set by a page', () => {
     const stop = mountHead(head);
     await flush();
     expect(root.getAttribute('lang')).toBe('fr');
+    // Read once, then gone from the document.
+    expect(root.hasAttribute(ORIGINAL_ATTR)).toBe(false);
 
     leave();
     page(head, { title: 'home' });

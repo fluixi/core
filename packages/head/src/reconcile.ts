@@ -28,6 +28,8 @@ function createEl(t: Extract<HeadTag, { tag: 'meta' | 'link' | 'base' | 'script'
 function htmlAttrsOwner() {
   const root = document.documentElement;
   const original = new Map<string, string | null>(Object.entries(readOriginalHtmlAttrs(root.getAttribute(ORIGINAL_ATTR))));
+  // Kept from here on in `original`; the document no longer needs to carry it.
+  root.removeAttribute(ORIGINAL_ATTR);
   const managed = new Set<string>(original.keys());
   return (wanted: Record<string, string>): void => {
     for (const [k, v] of Object.entries(wanted)) {
