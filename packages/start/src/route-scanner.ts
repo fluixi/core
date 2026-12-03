@@ -44,6 +44,25 @@ const DEFAULT_EXTENSIONS = ['.tsx', '.ts', '.jsx', '.js'];
 /**
  * Scan a routes directory and return a tree of ScannedRoute nodes.
  */
+/**
+ * Whether a route module exports `routeData`: declared (`export const routeData`, `export async
+ * function routeData`) or in an export list (`export { routeData } from './x'`,
+ * `export { load as routeData }`). Type-only exports do not count.
+ */
+export function exportsRouteData(source: string): boolean {
+  if (/export\s+(const|let|function|async\s+function)\s+routeData\b/.test(source)) return true;
+  for (const list of source.matchAll(/export\s+(type\s+)?\{([^}]*)\}/g)) {
+    if (list[1]) continue;
+    for (const specifier of list[2]!.split(',')) {
+      const parts = specifier.trim().split(/\s+/);
+      if (parts[0] === 'type') continue;
+      const exported = parts.length === 3 && parts[1] === 'as' ? parts[2] : parts[0];
+      if (exported === 'routeData') return true;
+    }
+  }
+  return false;
+}
+
 export function scanRoutes(
   routesDir: string,
   options: ScanOptions = {}
@@ -215,7 +234,7 @@ function buildFileRoute(
   let hasRouteData = false;
   try {
     const content = fs.readFileSync(absoluteFilePath, 'utf-8');
-    hasRouteData = /export\s+(const|function|async\s+function)\s+routeData\b/.test(content);
+    hasRouteData = exportsRouteData(content);
   } catch {
     // If file can't be read, assume no routeData
   }
