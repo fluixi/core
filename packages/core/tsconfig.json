@@ -23,9 +23,6 @@
   "include": [],
   "references": [
     {
-      "path": "../utils"
-    },
-    {
       "path": "../compiler"
     },
     {

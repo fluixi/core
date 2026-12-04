@@ -1,4 +1,4 @@
-import type { GetAtPath } from '@fluixi/utils/object';
+import type { PathValue as ValueAtPath } from '@utilsbi/object';
 
 export type Primitive =
   | string
@@ -337,7 +337,7 @@ export interface SetStoreFunction<T> extends StoreSetterMethods<T> {
       | ResolvePath<T, P>
       | Partial<ResolvePath<T, P>>
       | DeepReadonly<ResolvePath<T, P>>
-      | GetAtPath<T, P>
+      | ValueAtPath<T, P>
   ): void;
 
   // 2b. Simple Path Update (Callback): set('user.age', v => v + 1)

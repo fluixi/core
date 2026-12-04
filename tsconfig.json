@@ -10,9 +10,6 @@
       "path": "./packages/reactive"
     },
     {
-      "path": "./packages/utils"
-    },
-    {
       "path": "./packages/core"
     },
     {

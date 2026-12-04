@@ -1,4 +1,4 @@
-import { parseCookies, serializeCookie, type CookieOptions } from '@fluixi/utils/cookie';
+import { parseCookies, SERVER_COOKIE_DEFAULTS, serializeCookie, type CookieOptions } from '@utilsbi/cookie';
 import { StorageQuotaError, StorageUnavailableError } from '../core/errors.js';
 import type { StorageAdapter } from '../core/types.js';
 import { cookiePairSize, decodeCookieName, encodeCookieName, withEntryExpiry } from '../utils/cookie-names.js';
@@ -41,12 +41,12 @@ export function documentCookieAdapter(options: DocumentCookieOptions = {}): Stor
     },
     get: (key) => all().get(key) ?? null,
     set(key, value, writeOptions) {
-      const header = serializeCookie(encodeCookieName(key), value, { ...withEntryExpiry(cookie, writeOptions?.expiresAt), httpOnly: false });
+      const header = serializeCookie(encodeCookieName(key), value, { ...SERVER_COOKIE_DEFAULTS, ...withEntryExpiry(cookie, writeOptions?.expiresAt), httpOnly: false });
       const size = cookiePairSize(header);
       if (size > maxSize) throw new StorageQuotaError(`Cookie ${key} is ${size} bytes, over the ${maxSize} limit.`, { key });
       write(key, header);
     },
-    remove: (key) => write(key, serializeCookie(encodeCookieName(key), '', { ...cookie, httpOnly: false, maxAge: 0, expires: new Date(0) })),
+    remove: (key) => write(key, serializeCookie(encodeCookieName(key), '', { ...SERVER_COOKIE_DEFAULTS, ...cookie, httpOnly: false, maxAge: 0, expires: new Date(0) })),
     has: (key) => all().has(key),
     keys: () => [...all().keys()],
     clear() {

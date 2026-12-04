@@ -5,7 +5,7 @@
 // common surface of dom and reactive, so one specifier covers most of it: the
 // other entries are the graph behind it. `jsx` is absent on purpose: it is the
 // runtime compiled output calls, and nothing compiles in a script-tag page.
-const MIN = ['@fluixi/core', '@fluixi/dom', '@fluixi/utils'];
+const MIN = ['@fluixi/core', '@fluixi/dom'];
 
 export default {
   workspaces: ['packages'],

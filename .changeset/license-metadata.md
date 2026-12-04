@@ -15,7 +15,6 @@
 "@fluixi/session": patch
 "@fluixi/start": patch
 "@fluixi/testing": patch
-"@fluixi/utils": patch
 "@fluixi/vite-plugin": patch
 ---
 

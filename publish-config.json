@@ -1,6 +1,6 @@
 {
   "$schema": "./packages/mix-builder/src/lib/package-publisher/schemas/publish-config.schema.json",
-  "packages": ["reactive", "@fluixi/utils"],
+  "packages": ["reactive"],
   "excluded": [],
   "excluded_packages": ["@bambiste/mix-builder"],
   "content": "./packages/**/*"

@@ -28,12 +28,6 @@
       "@fluixi/reactive/*": [
         "./packages/reactive/lib/*.js"
       ],
-      "@fluixi/utils": [
-        "./packages/utils/src/index.js"
-      ],
-      "@fluixi/utils/*": [
-        "./packages/utils/*.js"
-      ]
     }
   }
 }

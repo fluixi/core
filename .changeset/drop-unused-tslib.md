@@ -5,7 +5,6 @@
 "@fluixi/jsx": patch
 "@fluixi/dom": patch
 "@fluixi/testing": patch
-"@fluixi/utils": patch
 "@fluixi/session": patch
 "@fluixi/vite-plugin": patch
 "@fluixi/reactive": patch

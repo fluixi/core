@@ -94,10 +94,6 @@ export { createTheme, type Theme, type ThemeOptions } from './theme/index.js';
 export { createColorScheme, type ColorScheme, type ColorSchemeChoice, type ColorSchemeOptions } from './theme/color-scheme.js';
 export { ThemeProvider, ColorSchemeProvider, useTheme, useColorScheme } from './theme/provider.js';
 
-// not re-exported from the main entry. `export * from '@fluixi/utils'` here put the
-// whole utility library in every app's graph: 56% of a counter's bundle, 74% of its
-// bytes, because a barrel re-export of a barrel cannot be shaken in practice. Import
-// from `@fluixi/utils` directly, or from `@fluixi/core/utils` for the same surface.
 import {
   Link,
   Router,

@@ -30,8 +30,7 @@
       "@fluixi/dom",
       "@fluixi/dom/directives",
       "@fluixi/core",
-      "@fluixi/core/client",
-      "@fluixi/utils"
+      "@fluixi/core/client"
     ],
     "clean": true,
     "banner": {

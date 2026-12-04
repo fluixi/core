@@ -49,9 +49,8 @@ import { isRouteRedirect, type RouteRedirect } from './redirect.js';
 // Reactive context (not fluixi createProvider, which destructures children
 // eagerly) so a `get children()` getter renders after the context is stamped.
 import { createContext, useContext } from '@fluixi/reactive/signal';
-import { get, type GetAtPath } from '@fluixi/utils/object';
-import type { IsUndefined } from '@fluixi/utils/primitive';
-import { deepEqual } from '@fluixi/utils/compare';
+import { get, type PathValue } from '@utilsbi/object';
+import { deepEqual } from '@utilsbi/equal';
 
 import { keepScroll } from './scroll.js';
 import { createRouteAnnouncer, type AnnounceOptions } from './announce.js';
@@ -988,7 +987,7 @@ export function useSearchParams(): readonly [
 export function select<T, K extends string = never>(
   source: () => T,
   key?: K
-): () => IsUndefined<K> extends true ? T : GetAtPath<T, K> {
+): () => [K] extends [undefined] ? T : PathValue<T, K> {
   const equals = (a: any, b: any) => deepEqual(a, b);
   if (key !== undefined) {
     return createMemo(

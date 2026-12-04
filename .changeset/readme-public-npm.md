@@ -3,7 +3,6 @@
 "@fluixi/reactive": patch
 "@fluixi/start": patch
 "@fluixi/server": patch
-"@fluixi/utils": patch
 "@fluixi/cli": patch
 "@fluixi/babel-plugin-jsx": patch
 "@fluixi/dom": patch

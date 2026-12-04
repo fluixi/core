@@ -1,7 +1,6 @@
 ---
 "@fluixi/dom": patch
 "@fluixi/reactive": patch
-"@fluixi/utils": patch
 ---
 
 Remove export subpaths that pointed at modules that were never there. `@fluixi/dom/dom`,

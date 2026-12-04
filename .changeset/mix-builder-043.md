@@ -23,7 +23,6 @@
 "@fluixi/template-parser": patch
 "@fluixi/template-runtime": patch
 "@fluixi/testing": patch
-"@fluixi/utils": patch
 "@fluixi/vite-plugin": patch
 "@fluixi/web-components": patch
 ---

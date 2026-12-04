@@ -4,7 +4,6 @@
 "@fluixi/core": patch
 "@fluixi/compiler": patch
 "@fluixi/jsx": patch
-"@fluixi/utils": patch
 "@fluixi/vite-plugin": patch
 "@fluixi/babel-plugin-jsx": patch
 "@fluixi/session": patch

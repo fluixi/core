@@ -153,14 +153,7 @@
       "require": "./dist/src/lib/jsx-runtime/jsx-dev-runtime.cjs",
       "default": "./dist/src/lib/jsx-runtime/jsx-dev-runtime.js"
     },
-    "./lib/*": "./src/lib/*",
-    "./utils": {
-      "development": "./src/utils.ts",
-      "types": "./dist/src/utils.d.ts",
-      "import": "./dist/src/utils.mjs",
-      "require": "./dist/src/utils.cjs",
-      "default": "./dist/src/utils.js"
-    }
+    "./lib/*": "./src/lib/*"
   },
   "scripts": {
     "build:typings": "tsc -p tsconfig.lib.json",
@@ -174,7 +167,9 @@
     "format": "prettier --write \"src/**/*.{ts,tsx}\""
   },
   "dependencies": {
-    "@fluixi/utils": "workspace:^"
+    "@utilsbi/cookie": "^0.1.0-alpha.0",
+    "@utilsbi/equal": "^0.1.0-alpha.0",
+    "@utilsbi/object": "^0.1.0-alpha.0"
   },
   "devDependencies": {
     "@bambiste/mix-builder": "^0.5.0",

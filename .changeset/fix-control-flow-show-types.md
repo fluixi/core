@@ -12,7 +12,6 @@
 '@fluixi/server': patch
 '@fluixi/babel-plugin-jsx': patch
 '@fluixi/start': patch
-'@fluixi/utils': patch
 '@fluixi/example-todo': patch
 '@fluixi/auth': patch
 '@fluixi/core': patch

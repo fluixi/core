@@ -8,7 +8,6 @@
 '@fluixi/example-router': patch
 '@fluixi/server': patch
 '@fluixi/babel-plugin-jsx': patch
-'@fluixi/utils': patch
 '@fluixi/example-todo': patch
 '@fluixi/example-ssr': patch
 '@fluixi/dom': patch

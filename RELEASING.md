@@ -140,7 +140,7 @@ To make a package versionable on its own, drop it from `fixed` in
 ```jsonc
 // .changeset/config.json
 {
-  "fixed": [["@fluixi/utils", "@fluixi/reactive"]],  // smaller group, or [] for fully independent
+  "fixed": [["@fluixi/dom", "@fluixi/reactive"]],  // smaller group, or [] for fully independent
   "ignore": ["@fluixi/webui", "@fluixi/core-test"]
 }
 ```
@@ -152,9 +152,9 @@ For a one-off manual publish that bypasses the changeset flow entirely:
 ```bash
 # 1. bump the version in the package's package.json (e.g. 0.0.1 -> 0.0.2)
 # 2. build it
-pnpm nx build @fluixi/utils
+pnpm nx build @fluixi/reactive
 # 3. publish from its folder (publishConfig routes to GitHub Packages)
-cd packages/utils && npm publish
+cd packages/reactive && npm publish
 ```
 
 The version must not already exist on the registry, and `~/.npmrc` must hold a

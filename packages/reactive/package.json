@@ -223,7 +223,6 @@
   },
   "devDependencies": {
     "@bambiste/mix-builder": "^0.5.0",
-    "@fluixi/utils": "workspace:*",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/user-event": "^14.6.1",
     "inquirer": "^13.1.0",
@@ -234,5 +233,8 @@
     "type": "git",
     "url": "https://github.com/fluixi/core.git",
     "directory": "packages/reactive"
+  },
+  "dependencies": {
+    "@utilsbi/object": "^0.1.0-alpha.0"
   }
 }

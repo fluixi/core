@@ -17,7 +17,6 @@ export const FRAMEWORK_PACKAGES = [
   '@fluixi/jsx',
   '@fluixi/server',
   '@fluixi/storage',
-  '@fluixi/utils',
 ] as const;
 
 /** Installed where the app's resolution would find it: its node_modules or a parent's. */

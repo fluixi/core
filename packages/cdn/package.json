@@ -47,7 +47,6 @@
     "implicitDependencies": [
       "@fluixi/core",
       "@fluixi/dom",
-      "@fluixi/utils",
       "@fluixi/reactive",
       "@fluixi/router",
       "@fluixi/head",

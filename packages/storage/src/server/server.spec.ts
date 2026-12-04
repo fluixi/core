@@ -15,8 +15,8 @@ describe('cookieStorage', () => {
     expect(adapter.has('b')).toBe(false);
     expect(adapter.keys().sort()).toEqual(['a']);
     expect(headers.getSetCookie()).toEqual([
-      'a=x; Path=/; HttpOnly; Secure; SameSite=Lax',
-      'b=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/; HttpOnly; Secure; SameSite=Lax',
+      'a=x; Path=/; Secure; HttpOnly; SameSite=Lax',
+      'b=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/; Secure; HttpOnly; SameSite=Lax',
     ]);
   });
 

@@ -30,7 +30,6 @@
       "@fluixi/template-runtime",
       "@fluixi/testing",
       "@fluixi/ts-plugin",
-      "@fluixi/utils",
       "@fluixi/vite-plugin",
       "@fluixi/web-components",
       "create-fluixi"

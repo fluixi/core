@@ -21,7 +21,7 @@ import {
 } from '@fluixi/storage';
 import { documentCookieAdapter, localStorageAdapter, sessionStorageAdapter } from '@fluixi/storage/browser';
 import { cookieStorage, requestStorage, toStorageRequest, type RequestLike } from '@fluixi/storage/server';
-import type { CookieOptions } from '@fluixi/utils/cookie';
+import type { CookieOptions } from '@utilsbi/cookie';
 
 /**
  * Where `useStorage` keeps values.

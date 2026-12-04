@@ -1,12 +1,22 @@
 /**
- * Request-scoped cookie reads. The codec lives in `@fluixi/utils/cookie` and is re-exported
- * here; middleware appends `serializeCookie` output to its Response's `set-cookie` header.
+ * Request-scoped cookie reads, and the cookie codec of `@utilsbi/cookie` with the defaults a server
+ * should send: middleware appends `serializeCookie` output to its Response's `set-cookie` header.
  */
 import { getRequestEvent } from '@fluixi/server';
-import { parseCookies } from '@fluixi/utils/cookie';
+import { deleteCookie as deleteWith, parseCookies, SERVER_COOKIE_DEFAULTS, serializeCookie as serializeWith, type CookieOptions } from '@utilsbi/cookie';
 
-export { parseCookies, serializeCookie, deleteCookie, isValidCookieName } from '@fluixi/utils/cookie';
-export type { CookieOptions } from '@fluixi/utils/cookie';
+export { isCookieName, parseCookies } from '@utilsbi/cookie';
+export type { CookieOptions } from '@utilsbi/cookie';
+
+/** A `Set-Cookie` value: the whole site, HTTPS only, out of page scripts' reach, same-site, unless `options` says otherwise. */
+export function serializeCookie(name: string, value: string, options: CookieOptions = {}): string {
+  return serializeWith(name, value, { ...SERVER_COOKIE_DEFAULTS, ...options });
+}
+
+/** A `Set-Cookie` value that removes a cookie set with the same defaults. */
+export function deleteCookie(name: string, options: Omit<CookieOptions, 'maxAge' | 'expires'> = {}): string {
+  return deleteWith(name, { ...SERVER_COOKIE_DEFAULTS, ...options });
+}
 
 function requestHeaders(): Headers | null {
   const req = getRequestEvent()?.request as { headers?: Headers } | undefined;
