@@ -1,5 +1,13 @@
 # @fluixi/oauth2
 
+## 1.0.0-alpha.117
+
+### Patch Changes
+
+- Updated dependencies [3f63c6d]
+  - @fluixi/auth@1.0.0-alpha.117
+  - @fluixi/session@1.0.0-alpha.117
+
 ## 1.0.0-alpha.116
 
 ### Patch Changes

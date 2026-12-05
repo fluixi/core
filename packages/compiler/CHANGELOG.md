@@ -1,5 +1,16 @@
 # @fluixi/compiler
 
+## 1.0.0-alpha.117
+
+### Minor Changes
+
+- d38862a: The public exports `escapeHTML`, `escapeFxJson`, `VOID_ELEMENTS`, `takesBooleanText`, `isFunction`, and `isPromise` have been removed; the unused exports `getStableElementId`, `generateID`, and `SVG_ELEMENTS` are also gone. Use `escapeHtml` from `@utilsbi/text`, `VOID_ELEMENTS`, `escapeScriptJson` and `isTrueFalseAttribute` from `@utilsbi/html`, and `isFunction` and `isPromise` from `@utilsbi/is` instead. Void elements, escaping and true/false attributes now come from `@utilsbi/html`, with unchanged output.
+
+### Patch Changes
+
+- Updated dependencies [d38862a]
+  - @fluixi/template-parser@1.0.0-alpha.117
+
 ## 1.0.0-alpha.116
 
 ### Patch Changes

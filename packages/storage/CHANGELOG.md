@@ -1,5 +1,11 @@
 # @fluixi/storage
 
+## 1.0.0-alpha.117
+
+### Minor Changes
+
+- 3f63c6d: Helpers now come from `@utilsbi/object`, `@utilsbi/equal` and `@utilsbi/cookie` instead of `@fluixi/utils`. The `@fluixi/core/utils` entry is removed. In `@fluixi/auth`, `isValidCookieName` is renamed to `isCookieName` while `serializeCookie` and `deleteCookie` continue to add the server defaults.
+
 ## 1.0.0-alpha.116
 
 ### Patch Changes

@@ -1,5 +1,25 @@
 # @fluixi/example-web-component
 
+## 0.0.2-alpha.30
+
+### Patch Changes
+
+- Updated dependencies [5d0ae9c]
+- Updated dependencies [c062fdd]
+- Updated dependencies [84a8412]
+- Updated dependencies [d38862a]
+- Updated dependencies [dcf91aa]
+- Updated dependencies [d38862a]
+- Updated dependencies [3f63c6d]
+  - @fluixi/reactive@1.0.0-alpha.117
+  - @fluixi/core@1.0.0-alpha.117
+  - @fluixi/dom@1.0.0-alpha.117
+  - @fluixi/start@1.0.0-alpha.117
+  - @fluixi/jsx@1.0.0-alpha.117
+  - @fluixi/server@1.0.0-alpha.117
+  - @fluixi/web-components@1.0.0-alpha.117
+  - @fluixi/cli@1.0.0-alpha.117
+
 ## 0.0.2-alpha.29
 
 ### Patch Changes
