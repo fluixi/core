@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { createRoot, createSignal, flush, observeReactiveNodes } from '@fluixi/reactive/signal';
 import { createComponent } from './integration.js';
-import { createNativeElement, insert, render } from './runtime.js';
+import { createNativeElement, render } from './runtime.js';
+import { insert } from './insert.js';
 import { createHotModule } from './hot.js';
 
 /** A fake `import.meta.hot`: the data survives between runs of the "module", as Vite's does. */

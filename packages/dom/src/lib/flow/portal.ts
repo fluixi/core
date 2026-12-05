@@ -1,5 +1,6 @@
 import { createRoot, getOwner, onCleanup, runWithOwner } from '@fluixi/reactive/signal';
-import { handleRef, insert } from '../dom/runtime.js';
+import { handleRef } from '../dom/runtime.js';
+import { insert } from '../dom/insert.js';
 import { isServer } from '../dom/server/host.js';
 import { hydration } from '../dom/hydration-state.js';
 

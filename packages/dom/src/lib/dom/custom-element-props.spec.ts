@@ -12,7 +12,8 @@
  * can land after the markup that uses it, so the binding has to work either way.
  */
 import { describe, expect, it } from 'vitest';
-import { createNativeElement, spread } from './runtime.js';
+import { createNativeElement } from './runtime.js';
+import { spread } from './props.js';
 
 let n = 0;
 /** A fresh tag per test, since a registry entry cannot be removed. */
@@ -110,7 +111,8 @@ describe('a plain element is unaffected', () => {
 describe('a custom element rendered on the server', () => {
   it('keeps primitive props as attributes, and leaves the rest for the client', async () => {
     const { renderToString } = await import('./server/render.js');
-    const { createNativeElement: create, spread: apply } = await import('./runtime.js');
+    const { createNativeElement: create } = await import('./runtime.js');
+    const { spread: apply } = await import('./props.js');
     const user = { name: 'ada' };
     const html = renderToString(() => {
       const el = create('fx-server-counter');
@@ -145,7 +147,8 @@ describe('a function-valued property', () => {
 
   it('is not called during a server render', async () => {
     const { renderToString } = await import('./server/render.js');
-    const { createNativeElement: create, spread: apply } = await import('./runtime.js');
+    const { createNativeElement: create } = await import('./runtime.js');
+    const { spread: apply } = await import('./props.js');
     let calls = 0;
     const action = () => void calls++;
     const html = renderToString(() => {
@@ -175,7 +178,7 @@ describe('a custom element whose prop goes back to null', () => {
   }
 
   it('assigns null and undefined through a dynamic binding, keeping the accessor', async () => {
-    const { setProperty } = await import('./runtime.js');
+    const { setProperty } = await import('./props.js');
     const name = tag();
     defineWithAccessor(name);
     const el = createNativeElement(name) as HTMLElement & { user?: unknown };

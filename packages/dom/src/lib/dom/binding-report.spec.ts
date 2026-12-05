@@ -6,7 +6,10 @@
 // on its own.
 import { describe, it, expect, afterEach } from 'vitest';
 import { createRoot, createSignal, createMemo, observeReactiveNodes } from '@fluixi/reactive/signal';
-import { applyUse, handleRef, holeScope, insert, setDynamicAttribute, setDynamicProperty } from './runtime.js';
+import { applyUse, handleRef } from './runtime.js';
+import { holeScope } from './template.js';
+import { insert } from './insert.js';
+import { setDynamicAttribute, setDynamicProperty } from './props.js';
 import { createComponent } from './integration.js';
 import { hydration } from './hydration-state.js';
 import { useHydrationKeys } from './hydration-keys.js';

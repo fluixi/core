@@ -1,5 +1,7 @@
 import { isTrueFalseAttribute } from '@utilsbi/html';
 import { isServer } from './server/host.js';
+import { isSignal } from '@fluixi/reactive/signal';
+import type { Accessor } from './internal.js';
 // `false` in a production browser build (the Vite integration and the CDN builds define it), so
 // a bundler drops the server branches; without it the check asks the runtime. Written inline at
 // each use, as `__DEV__` is: a bundler keeps a function whose only caller sits behind a constant.
@@ -95,7 +97,7 @@ export const JSX_PROPERTIES = new Set([
  * `slot` matters most: it decides where the element lands, so assigning it as a property
  * would leave the element unslotted.
  */
-export const ALWAYS_ATTRIBUTE = new Set([
+const ALWAYS_ATTRIBUTE = new Set([
   'id', 'class', 'className', 'style', 'slot', 'part', 'exportparts', 'is',
   'title', 'role', 'lang', 'dir', 'tabindex', 'hidden',
 ]);
@@ -210,4 +212,34 @@ export function createElement<K extends keyof HTMLElementTagNameMap>(
 
 export function isDOMNode(value: any): value is Node {
   return value instanceof Node;
+}
+
+export function makeArrayFlat(values: any[]) {
+  if (!Array.isArray(values)) return values;
+  if (values.length === 2 && values[1] === ' ') {
+    if (Array.isArray(values[0])) return makeArrayFlat(values[0]);
+    if (typeof values[0] === 'function') return values[0];
+    return values[0];
+  }
+  if (values.length === 1 && typeof values[0] === 'function') return values[0];
+  return values;
+}
+
+export function fnName(fn: Function) {
+  if (typeof fn !== 'function') return null;
+  return (fn as any)._name || fn.name || 'anonymous';
+}
+
+export function isSVGElement(tag: string): boolean {
+  return (
+    tag === 'svg' || tag === 'path' || tag === 'circle' || tag === 'rect' ||
+    tag === 'line' || tag === 'polygon' || tag === 'polyline' || tag === 'ellipse' ||
+    tag === 'g' || tag === 'defs' || tag === 'clipPath' || tag === 'text'
+  );
+}
+
+// isAccessor: deprecated, kept for backward compat
+
+export function isAccessor<T>(value: any): value is Accessor<T> {
+  return typeof value === 'function' && value.length === 0 && isSignal(value);
 }

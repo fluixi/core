@@ -1,7 +1,7 @@
 import { Accessor, createMemo, createChildOwner, disposeScope, getOwner, isSignal, runWithOwner, untrack, type Owner } from '@fluixi/reactive/signal';
 import { createDynamicElement } from '../dom/dynamic-element.js';
 import { createComponent } from '../dom/integration.js';
-import { splitProps } from '../dom/runtime.js';
+import { splitProps } from '../dom/merge-props.js';
 
 export interface DynamicProps<T extends Record<string, any> = Record<string, any>> {
   /**

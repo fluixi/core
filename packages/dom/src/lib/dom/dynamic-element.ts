@@ -14,7 +14,11 @@
  * One implementation, so the two paths can't drift the way `spread` and
  * `applyProps` did.
  */
-import { applyProps, createNativeElement, holeContent, holeEnd, holeScope, insert, isSVGElement } from './runtime.js';
+import { applyProps } from './props.js';
+import { createNativeElement } from './runtime.js';
+import { holeContent, holeEnd, holeScope } from './template.js';
+import { insert } from './insert.js';
+import { isSVGElement } from './utils.js';
 import { hydration, hydrationKeys } from './hydration-state.js';
 import { getServerNodes, isServer } from './server/host.js';
 import { createComponent } from './integration.js';

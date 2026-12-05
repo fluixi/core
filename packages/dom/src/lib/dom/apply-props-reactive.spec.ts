@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRoot } from '@fluixi/reactive/signal';
 import { createSignal } from '@fluixi/reactive/signal';
-import { applyProps } from './runtime.js';
+import { applyProps } from './props.js';
 
 /**
  * `applyProps` is the path a component takes when it forwards a computed value

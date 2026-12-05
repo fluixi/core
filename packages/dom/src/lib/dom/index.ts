@@ -1,5 +1,7 @@
 export * from './utils.js';
 export * from './runtime.js';
+// Shared helpers stay private; these two types were public and remain so.
+export type { Children, KeptServerContent } from './internal.js';
 export * from './integration.js';
 // Client barrel exposes only the server seam (flag + guards). The ServerNode
 // classes are registered through host.ts and exported from @fluixi/dom/server, so

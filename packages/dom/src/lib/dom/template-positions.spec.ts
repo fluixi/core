@@ -4,7 +4,7 @@
 // line the root opens at. The compiler lists the positions instead and the runtime writes them
 // onto the clone; devtools reads them back off the elements.
 import { describe, it, expect } from 'vitest';
-import { templateNode } from './runtime.js';
+import { templateNode } from './template.js';
 
 const at = (el: Element) => (el as unknown as Record<string, unknown>)['__fx_loc'];
 

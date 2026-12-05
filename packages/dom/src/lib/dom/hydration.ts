@@ -11,12 +11,12 @@
  * element is fully built before the next sibling is created).
  */
 import { VOID_ELEMENTS } from '@utilsbi/html';
-import { insert, render } from './runtime.js';
+import { insert } from './insert.js';
+import { render } from './runtime.js';
 import { setResourceIdSource, setServerDataGetter } from '@fluixi/reactive/signal';
 import { getServerData } from './server/fx-data.js';
 import { hydration, registerHydrationWalker, flushAfterHydrationPass, warnTextMismatch } from './hydration-state.js';
 import { clearHydrationKeys, indexHydrationKeys, keySalt, releaseKeyed, removeUnclaimedKeyed, useHydrationKeys } from './hydration-keys.js';
-import { isProduction } from './versions.js';
 // `__DEV__` is folded by a build that defines it, so a bundler drops what it guards; without it
 // the check reads NODE_ENV. Written inline at each use: a bundler keeps a function whose only
 // caller sits behind an imported or local constant.

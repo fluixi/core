@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
 import { signal, createRoot } from '@fluixi/reactive';
-import { insert } from './runtime.js';
+import { insert } from './insert.js';
 import { asComponent } from '../component/modifiers.js';
 
 // The component cache exists so a thunk is called once and its nodes stay

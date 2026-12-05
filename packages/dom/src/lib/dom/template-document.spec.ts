@@ -3,7 +3,7 @@
  * Template copies belong to the page's document from the start, before they are inserted.
  */
 import { describe, expect, it } from 'vitest';
-import { cloneTemplate, createTemplate, template } from './runtime.js';
+import { cloneTemplate, createTemplate, template } from './template.js';
 
 describe('template copies', () => {
   it('belong to the document, so a ref can read its body before insertion', () => {

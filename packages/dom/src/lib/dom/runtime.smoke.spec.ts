@@ -2,7 +2,8 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import * as S from '@fluixi/reactive/signal';
 import * as Store from '@fluixi/reactive/store';
 import { initializeIntegration } from './integration.js';
-import { createNativeElement, insert } from './runtime.js';
+import { createNativeElement } from './runtime.js';
+import { insert } from './insert.js';
 
 // Step-1 safety net for the "compiled fine-grained renderer" migration:
 // prove dom/runtime.ts (createNativeElement + insert + reactive binding) works

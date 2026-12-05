@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createRoot, createSignal } from '@fluixi/reactive/signal';
-import { spread } from './runtime.js';
+import { spread } from './props.js';
 
 describe('spread, a getter that starts undefined', () => {
   it('sets the attribute once the getter has a value, and removes it again', () =>

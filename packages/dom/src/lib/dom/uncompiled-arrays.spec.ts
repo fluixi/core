@@ -5,7 +5,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { createMemo, createRoot, createSignal } from '@fluixi/reactive/signal';
-import { insert } from './runtime.js';
+import { insert } from './insert.js';
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 const el = (tag: string, text: string) => {

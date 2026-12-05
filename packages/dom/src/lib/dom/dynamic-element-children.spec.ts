@@ -2,7 +2,9 @@
 import { describe, it, expect } from 'vitest';
 import { createRoot } from '@fluixi/reactive/signal';
 import { createDynamicElement } from './dynamic-element.js';
-import { applyProps, createNativeElement, splitProps } from './runtime.js';
+import { applyProps } from './props.js';
+import { createNativeElement } from './runtime.js';
+import { splitProps } from './merge-props.js';
 
 /** Children as the compiler passes them: a getter that builds the subtree on each read. */
 function lazyChildren(count: { n: number }) {

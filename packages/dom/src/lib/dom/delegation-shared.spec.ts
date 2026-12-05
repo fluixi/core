@@ -11,7 +11,7 @@
  * The registry is on `globalThis` now, for the reason the reactive graph is.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { addDelegatedEventListener, delegateEvents } from './runtime.js';
+import { addDelegatedEventListener, delegateEvents } from './events.js';
 
 describe('the delegation registry is shared', () => {
   it('lives on globalThis, where a second copy of the module finds it', () => {

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest';
-import { createNativeElement, addDelegatedEventListener, removeDelegatedEventListener } from './runtime.js';
+import { createNativeElement } from './runtime.js';
+import { addDelegatedEventListener, removeDelegatedEventListener } from './events.js';
 
 describe('non-delegated event handlers', () => {
   it('fires focus/blur/pointerenter/pointerleave via a direct listener', () => {

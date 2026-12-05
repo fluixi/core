@@ -21,7 +21,8 @@
  * outside the synchronous island scope and refetches on the client; pass such data via
  * `props` instead.)
  */
-import { createNativeElement, insert } from './runtime.js';
+import { createNativeElement } from './runtime.js';
+import { insert } from './insert.js';
 import { isServer } from './server/host.js';
 import { getRequestContext } from './server/request-context.js';
 import { setAttribute } from './utils.js';

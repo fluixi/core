@@ -8,9 +8,8 @@ import {
   untrack,
   type Owner,
 } from '@fluixi/reactive/signal';
-import { normalizeAccessor, resolveReactiveProp, isTruthy } from './utils.js';
-import { makeArrayFlat } from '../dom/runtime.js';
-import { Accessor, isResource } from '@fluixi/reactive/signal';
+import { resolveReactiveProp } from './utils.js';
+import { Accessor } from '@fluixi/reactive/signal';
 
 /**
  * Extract the resolved value type from Show's `when` prop.

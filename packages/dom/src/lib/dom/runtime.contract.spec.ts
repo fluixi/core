@@ -2,7 +2,10 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import * as S from '@fluixi/reactive/signal';
 import * as Store from '@fluixi/reactive/store';
 import { initializeIntegration, registerCreateComponent, createComponent } from './integration.js';
-import { createNativeElement, insert, spread, delegateEvents } from './runtime.js';
+import { createNativeElement } from './runtime.js';
+import { insert } from './insert.js';
+import { spread } from './props.js';
+import { delegateEvents } from './events.js';
 import { Show } from '../flow/show.js';
 import { For } from '../flow/for.js';
 
