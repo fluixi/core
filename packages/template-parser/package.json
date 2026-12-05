@@ -58,5 +58,8 @@
     "type": "git",
     "url": "https://github.com/fluixi/core.git",
     "directory": "packages/template-parser"
+  },
+  "dependencies": {
+    "@utilsbi/html": "^0.1.0"
   }
 }

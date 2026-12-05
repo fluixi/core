@@ -42,7 +42,6 @@ export {
   serializeResourceData,
   setDataRedactor,
   getServerData,
-  escapeFxJson,
   FX_DATA_ID,
   setRequestStore,
   setRequestStoreIfUnset,

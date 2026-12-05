@@ -198,6 +198,8 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@utilsbi/html": "^0.1.0",
+    "@utilsbi/is": "^0.1.0",
     "stream": "^0.0.3"
   },
   "devDependencies": {

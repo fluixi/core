@@ -3,31 +3,9 @@
  * text/attributes are escaped, style is emitted from cssText + camelCase props,
  * innerHTML is passed through verbatim.
  */
+import { VOID_ELEMENTS, escapeAttribute, escapeText } from '@utilsbi/html';
 import { ServerStyle, NODE_ELEMENT, NODE_TEXT, NODE_COMMENT, renderServerElement } from './nodes.js';
 
-const VOID_ELEMENTS = new Set([
-  'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input',
-  'link', 'meta', 'param', 'source', 'track', 'wbr',
-]);
-
-const AMP = /&/g;
-const LT = /</g;
-const GT = />/g;
-const QUOT = /"/g;
-
-function escapeText(s: string): string {
-  return s.replace(AMP, '&amp;').replace(LT, '&lt;').replace(GT, '&gt;');
-}
-function escapeAttr(s: string): string {
-  // `<` and `>` are escaped too. Not strictly required inside a quoted value, but it
-  // keeps this identical to the compiler's template serializer, so markup produced by
-  // either side round-trips through the other unchanged.
-  return s
-    .replace(AMP, '&amp;')
-    .replace(QUOT, '&quot;')
-    .replace(LT, '&lt;')
-    .replace(GT, '&gt;');
-}
 
 function camelToKebab(k: string): string {
   // leave custom props (--var) and already-kebab keys alone
@@ -55,12 +33,12 @@ function serializeAttrs(el: any): string {
   const inlineStyle = serializeStyle(el.style);
   for (const [name, value] of el.attributes) {
     if (name === 'style' && inlineStyle) continue; // style object wins / merges below
-    out += ` ${name}="${escapeAttr(value)}"`;
+    out += ` ${name}="${escapeAttribute(value)}"`;
   }
   if (inlineStyle) {
     const attrStyle = el.attributes.get('style');
     const merged = attrStyle ? `${attrStyle.replace(/;\s*$/, '')}; ${inlineStyle}` : inlineStyle;
-    out += ` style="${escapeAttr(merged)}"`;
+    out += ` style="${escapeAttribute(merged)}"`;
   }
   return out;
 }

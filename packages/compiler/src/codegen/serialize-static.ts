@@ -6,26 +6,10 @@
  * an expression. That invariant is what makes this safe: the serializer never has to
  * guess, and anything it cannot represent is a bug in the analysis, not a fallback.
  */
+import { VOID_ELEMENTS, escapeAttribute, escapeText, isTrueFalseAttribute } from '@utilsbi/html';
 import type { IRElement, IRNode, IRProp } from '../ir/nodes.js';
 
 /** Elements the HTML parser closes itself; emitting `</br>` would create a second node. */
-const VOID_ELEMENTS = new Set([
-  'area',
-  'base',
-  'br',
-  'col',
-  'embed',
-  'hr',
-  'img',
-  'input',
-  'link',
-  'meta',
-  'param',
-  'source',
-  'track',
-  'wbr',
-]);
-
 /**
  * Attribute names the IR normalises away from their HTML spelling. Serializing to HTML
  * means going back: a template is parsed by the browser, which knows `class`, not
@@ -122,41 +106,17 @@ function serializeChild(child: IRNode): string {
   return serializeStatic(child);
 }
 
-/** Attributes spelled `true`/`false` rather than present or absent. Mirrors `@fluixi/dom`'s setAttribute. */
-const BOOLEAN_TEXT_ATTRIBUTES = new Set(['draggable', 'spellcheck', 'contenteditable']);
-
-function takesBooleanText(name: string): boolean {
-  return name.startsWith('aria-') || BOOLEAN_TEXT_ATTRIBUTES.has(name.toLowerCase());
-}
-
 function serializeProp(prop: IRProp): string {
   const name = HTML_NAME[prop.name] ?? prop.name;
   const value = prop.literal;
   // `draggable=""` means auto, not true.
-  if ((value === true || value === false || value === undefined) && takesBooleanText(name)) {
+  if ((value === true || value === false || value === undefined) && isTrueFalseAttribute(name)) {
     return ` ${name}="${value !== false}"`;
   }
   // A valueless attribute (`disabled`) is `true` in the IR and bare in HTML.
   if (value === true || value === undefined) return ` ${name}`;
   if (value === false || value === null) return '';
-  return ` ${name}="${escapeAttr(String(value))}"`;
-}
-
-/**
- * Escaping is deliberately aggressive. This string is assigned to `innerHTML`, so a
- * literal that happens to contain markup would otherwise become elements, a value like
- * `class="a<b"` must stay one attribute.
- */
-function escapeAttr(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
-
-function escapeText(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return ` ${name}="${escapeAttribute(String(value))}"`;
 }
 
 /**

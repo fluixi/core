@@ -15,7 +15,9 @@
 import  {
   isSignal,
 } from '@fluixi/reactive/signal';
-import { JSX_PROPERTIES, isAttributeOnlyName, setAttribute, applyElementProp, serverCustomElementProp, SVG_NAMESPACE } from './utils.js';
+import { JSX_PROPERTIES, isAttributeOnlyName, setAttribute, applyElementProp, serverCustomElementProp } from './utils.js';
+import { SVG_NAMESPACE } from '@utilsbi/html';
+import { isPromise } from '@utilsbi/is';
 import { VERSION_ATTRIBUTE, stampVersions, warnOnVersionSkew } from './versions.js';
 import { isComponent } from '../component/modifiers.js';
 // Reactive primitives come straight from the signal core (the globalThis-singleton graph makes
@@ -49,61 +51,6 @@ import { isDevelopment } from './dev-env.js';
 // each use, as `__DEV__` is: a bundler keeps a function whose only caller sits behind a constant.
 declare const __FLUIXI_SERVER__: boolean | undefined;
 
-function getElementFingerprint(el: Element): string {
-  const parts: string[] = [];
-
-  while (el && el.nodeType === 1) {
-    let part = el.tagName.toLowerCase();
-
-    // Prefer stable identifiers
-    if (el.id) {
-      part += `#${el.id}`;
-      parts.unshift(part);
-      break; // ID is already unique
-    }
-
-    if (el.getAttribute('data-id')) {
-      part += `[data-id="${el.getAttribute('data-id')}"]`;
-    }
-
-    // Add index among siblings (important)
-    let index = 0;
-    let sibling = el;
-
-    while ((sibling = sibling.previousElementSibling as Element)) {
-      if (sibling.tagName === el.tagName) index++;
-    }
-
-    part += `:nth-of-type(${index + 1})`;
-
-    parts.unshift(part);
-    el = el.parentElement!;
-  }
-
-  return parts.join('>');
-}
-
-function hashString(str: string): string {
-  let hash = 0;
-
-  for (let i = 0; i < str.length; i++) {
-    hash = (hash << 5) - hash + str.charCodeAt(i);
-    hash |= 0; // convert to 32bit int
-  }
-
-  return `el_${Math.abs(hash)}`;
-}
-
-export function getStableElementId(el: Element): string {
-  return hashString(getElementFingerprint(el));
-}
-export const generateID = () => {
-  return 'xxyxxxxxxy-4xx8'.replace(/[xy]/g, function (c) {
-    let r = (Math.random() * 16) | 0;
-    let v = c === 'x' ? r : (r & 0x3) | 0x8;
-    return v.toString(16);
-  });
-};
 
 // Types
 
@@ -286,13 +233,6 @@ export function isDelegatedEvent(name: string): boolean {
 }
 
 // Utilities
-
-/**
- * Check if value is a function
- */
-export function isFunction(value: any): value is Function {
-  return typeof value === 'function';
-}
 
 function createTextNode(value: string, anchor = false): Text {
   if ((typeof __FLUIXI_SERVER__ !== 'undefined' ? __FLUIXI_SERVER__ : isServer())) return getServerNodes().createText(value) as unknown as Text;
@@ -1289,8 +1229,13 @@ function insertBefore(parent: Node, node: Node, marker?: Node) {
 
 // Attributes & Properties
 
+/**
+ * A property, or none for `null` and `undefined` on a plain element. A custom element is given
+ * them as values: its props are accessors on the instance, and deleting one removed the accessor,
+ * so the element kept its last value and never saw a later one.
+ */
 export function setProperty(element: any, name: string, value: any): void {
-  if (value == null) delete element[name];
+  if (value == null && !element.localName?.includes('-')) delete element[name];
   else element[name] = value;
 }
 
@@ -2229,24 +2174,6 @@ export function isSVGElement(tag: string): boolean {
     tag === 'svg' || tag === 'path' || tag === 'circle' || tag === 'rect' ||
     tag === 'line' || tag === 'polygon' || tag === 'polyline' || tag === 'ellipse' ||
     tag === 'g' || tag === 'defs' || tag === 'clipPath' || tag === 'text'
-  );
-}
-
-export function escapeHTML(str: string): string {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-export function isPromise(v: any): v is Promise<any> {
-  return (
-    (v != null &&
-      (typeof v === 'object' || typeof v === 'function') &&
-      typeof (v as any).then === 'function') ||
-    v instanceof Promise
   );
 }
 

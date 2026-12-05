@@ -38,7 +38,8 @@ function ensureServerNodes(): void {
     createComment: (value) => new ServerComment(value),
   });
 }
-import { escapeFxJson, FX_DATA_ID } from './fx-data.js';
+import { escapeScriptJson } from '@utilsbi/html';
+import { FX_DATA_ID } from './fx-data.js';
 import {
   createRequestContext,
   endRequestContext,
@@ -176,7 +177,7 @@ export function serializeResourceData(ctx: RequestContext): string {
   // Non-executable JSON block (CSP-friendly; never runs as JS), escaped with the standard
   // SSR-JSON set so no value can break out of the <script>. The client reads it via
   // getServerData() -> JSON.parse(textContent).
-  const json = escapeFxJson(JSON.stringify(obj));
+  const json = escapeScriptJson(JSON.stringify(obj));
   // Decided on the serialized form, not on the map: the checks above catch the
   // values we know about, and this catches the rest (a nested undefined, a class
   // instance with a toJSON returning nothing). An empty payload still costs a

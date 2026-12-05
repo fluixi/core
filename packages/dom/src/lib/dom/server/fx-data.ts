@@ -20,16 +20,6 @@
 /** The id of the `<script type="application/json">` data block (also the legacy global name). */
 export const FX_DATA_ID = '__FX_DATA__';
 
-/**
- * Escape a JSON string for safe embedding inside a `<script>` element.
- * `<`/`>` -> can't form `</script>`, `<!--` or `-->`; `&` -> no HTML-entity surprises;
- * U+2028/U+2029 -> JS line terminators that would break an inline-script read.
- * JSON.parse decodes every `\uXXXX` back to the original character.
- */
-export function escapeFxJson(json: string): string {
-  return json.replace(/[<>&\u2028\u2029]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
-}
-
 let _scriptCache: Record<string, unknown> | null | undefined;
 
 /** Clear the parsed-script cache. For tests, and SPA route changes that re-read a fresh page. */

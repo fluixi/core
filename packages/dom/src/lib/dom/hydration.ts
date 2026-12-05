@@ -10,6 +10,7 @@
  * This matches the depth-first nested order the imperative codegen emits (each
  * element is fully built before the next sibling is created).
  */
+import { VOID_ELEMENTS } from '@utilsbi/html';
 import { insert, render } from './runtime.js';
 import { setResourceIdSource, setServerDataGetter } from '@fluixi/reactive/signal';
 import { getServerData } from './server/fx-data.js';
@@ -41,13 +42,6 @@ function recoverCursor(): void {
     hydration.cursor = hydration.parents.pop()!.nextSibling;
   }
 }
-
-// Void elements have no children: ascend to nextSibling instead of descending into a
-// null firstChild (which would strand the cursor). Matches VOID_ELEMENTS in the serializer.
-const VOID_ELEMENTS = new Set([
-  'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input',
-  'link', 'meta', 'param', 'source', 'track', 'wbr',
-]);
 
 // Tree-shaken out of production (bundlers replace process.env.NODE_ENV). Not behind
 // `typeof process`, which is undefined in a browser and kept the warnings from ever firing.

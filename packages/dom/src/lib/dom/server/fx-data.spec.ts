@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, afterEach } from 'vitest';
-import { escapeFxJson, getServerData, resetServerDataCache, FX_DATA_ID } from './fx-data.js';
+import { escapeScriptJson } from '@utilsbi/html';
+import { getServerData, resetServerDataCache, FX_DATA_ID } from './fx-data.js';
 
 describe('__FX_DATA__ transport (escaping + reader)', () => {
   afterEach(() => {
@@ -11,7 +12,7 @@ describe('__FX_DATA__ transport (escaping + reader)', () => {
 
   it('escapes the standard SSR-JSON set so a value cannot break out of <script>', () => {
     const raw = '</script><!-- a & b \u2028\u2029';
-    const out = escapeFxJson(JSON.stringify({ x: raw }));
+    const out = escapeScriptJson(JSON.stringify({ x: raw }));
     // No raw breakout / line-terminator characters survive...
     expect(out).not.toContain('</script>');
     expect(out).not.toContain('<!--');
@@ -25,7 +26,7 @@ describe('__FX_DATA__ transport (escaping + reader)', () => {
     const el = document.createElement('script');
     el.type = 'application/json';
     el.id = FX_DATA_ID;
-    el.textContent = escapeFxJson(JSON.stringify(payload));
+    el.textContent = escapeScriptJson(JSON.stringify(payload));
     document.body.appendChild(el);
     expect(getServerData()).toEqual(payload);
   });
@@ -40,7 +41,7 @@ describe('__FX_DATA__ transport (escaping + reader)', () => {
     const el = document.createElement('script');
     el.type = 'application/json';
     el.id = FX_DATA_ID;
-    el.textContent = escapeFxJson(JSON.stringify(payload));
+    el.textContent = escapeScriptJson(JSON.stringify(payload));
     document.body.appendChild(el);
     // What a browser does for an element with an id: window.__FX_DATA__ is the element.
     (globalThis as any).__FX_DATA__ = el;

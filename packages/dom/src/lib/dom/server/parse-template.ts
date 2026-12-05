@@ -12,26 +12,9 @@
  * which is strictly cheaper. This exists for templates with holes, where the server has
  * to produce real nodes for the hole content to be inserted into.
  */
+import { VOID_ELEMENTS } from '@utilsbi/html';
 import { ServerComment, ServerElement, ServerText } from './nodes.js';
 import type { ServerNode } from './nodes.js';
-
-/** Elements the HTML parser closes itself, they never have children. */
-const VOID_ELEMENTS = new Set([
-  'area',
-  'base',
-  'br',
-  'col',
-  'embed',
-  'hr',
-  'img',
-  'input',
-  'link',
-  'meta',
-  'param',
-  'source',
-  'track',
-  'wbr',
-]);
 
 const ENTITIES: Record<string, string> = {
   amp: '&',

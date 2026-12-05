@@ -1,3 +1,4 @@
+import { isTrueFalseAttribute } from '@utilsbi/html';
 import { isServer } from './server/host.js';
 // `false` in a production browser build (the Vite integration and the CDN builds define it), so
 // a bundler drops the server branches; without it the check asks the runtime. Written inline at
@@ -72,60 +73,6 @@ export function shouldSetAsProperty(element: string, key: string): boolean {
 }
 
 /**
- * Self-closing HTML tags
- */
-export const VOID_ELEMENTS = new Set([
-  'area',
-  'base',
-  'br',
-  'col',
-  'embed',
-  'hr',
-  'img',
-  'input',
-  'link',
-  'meta',
-  'param',
-  'source',
-  'track',
-  'wbr',
-]);
-
-/**
- * SVG namespace elements
- */
-export const SVG_ELEMENTS = new Set([
-  'svg',
-  'g',
-  'path',
-  'circle',
-  'rect',
-  'line',
-  'polyline',
-  'polygon',
-  'ellipse',
-  'text',
-  'tspan',
-  'use',
-  'defs',
-  'symbol',
-  'mask',
-  'clipPath',
-  'pattern',
-  'linearGradient',
-  'radialGradient',
-  'stop',
-  'filter',
-  'feGaussianBlur',
-  'feOffset',
-  'feMerge',
-  'feMergeNode',
-  'foreignObject',
-]);
-
-export const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
-
-/**
  * Returns true for custom elements (tag name contains a hyphen per the Web
  * Components spec: e.g. `adf-accounts-selector`).
  */
@@ -150,6 +97,8 @@ export function applyElementProp(
 ): void {
   if (value == null) {
     element.removeAttribute(name);
+    // A custom element's prop going back to null is a value it must see, not only a missing attribute.
+    if (isCustomElement(element) && !(typeof __FLUIXI_SERVER__ !== 'undefined' ? __FLUIXI_SERVER__ : isServer())) (element as any)[name] = value;
     return;
   }
 
@@ -186,13 +135,6 @@ export function serverCustomElementProp(element: Element, name: string, value: u
   else if (typeof value === 'string' || typeof value === 'number') element.setAttribute(name, String(value));
 }
 
-/** Attributes spelled `true`/`false` rather than present or absent. Mirrored in the compiler's serializer. */
-const BOOLEAN_TEXT_ATTRIBUTES = new Set(['draggable', 'spellcheck', 'contenteditable']);
-
-/** Whether a boolean for this attribute is written as the text `true` or `false`. */
-export function takesBooleanText(name: string): boolean {
-  return name.startsWith('aria-') || BOOLEAN_TEXT_ATTRIBUTES.has(name.toLowerCase());
-}
 
 // Properties that should be set as properties, not attributes
 export const JSX_PROPERTIES = new Set([
@@ -356,7 +298,7 @@ export function setAttribute(
   // null/undefined/false REMOVE the attribute (a conditionally-absent attribute must be omitted,
   // not rendered as ="undefined"/"false"); true renders as the empty string. An attribute whose
   // values are the words true and false takes them as text instead: `draggable=""` means auto.
-  if (typeof value === 'boolean' && takesBooleanText(name)) {
+  if (typeof value === 'boolean' && isTrueFalseAttribute(name)) {
     element.setAttribute(name, String(value));
     return;
   }

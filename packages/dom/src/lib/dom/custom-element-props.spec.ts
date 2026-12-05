@@ -158,3 +158,44 @@ describe('a function-valued property', () => {
     expect(html).not.toContain(' action=');
   });
 });
+
+describe('a custom element whose prop goes back to null', () => {
+  /** Keeps its prop behind an accessor on the instance, as @fluixi/web-components elements do. */
+  function defineWithAccessor(name: string): void {
+    customElements.define(
+      name,
+      class extends HTMLElement {
+        #user: unknown = 'default';
+        constructor() {
+          super();
+          Object.defineProperty(this, 'user', { get: () => this.#user, set: (value: unknown) => (this.#user = value), configurable: true, enumerable: true });
+        }
+      },
+    );
+  }
+
+  it('assigns null and undefined through a dynamic binding, keeping the accessor', async () => {
+    const { setProperty } = await import('./runtime.js');
+    const name = tag();
+    defineWithAccessor(name);
+    const el = createNativeElement(name) as HTMLElement & { user?: unknown };
+    setProperty(el, 'user', { id: 1 });
+    setProperty(el, 'user', null);
+    expect(el.user).toBeNull();
+    setProperty(el, 'user', { id: 2 });
+    expect(el.user).toEqual({ id: 2 });
+    setProperty(el, 'user', undefined);
+    expect(el.user).toBeUndefined();
+    expect(Object.getOwnPropertyDescriptor(el, 'user')?.get).toBeTypeOf('function');
+  });
+
+  it('assigns null through a plain binding too', async () => {
+    const { applyElementProp } = await import('./utils.js');
+    const name = tag();
+    defineWithAccessor(name);
+    const el = createNativeElement(name) as HTMLElement & { user?: unknown };
+    applyElementProp(el, 'user', { id: 1 });
+    applyElementProp(el, 'user', null);
+    expect(el.user).toBeNull();
+  });
+});
