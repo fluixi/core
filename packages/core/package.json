@@ -168,6 +168,7 @@
   },
   "dependencies": {
     "@utilsbi/cookie": "^0.1.0",
+    "@utilsbi/dom": "^0.1.0",
     "@utilsbi/equal": "^0.1.0",
     "@utilsbi/object": "^0.1.0"
   },

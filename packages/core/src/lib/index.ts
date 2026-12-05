@@ -116,9 +116,6 @@ export {
   spread,
   setAttribute,
   setProperty,
-  addClass,
-  removeClass,
-  toggleClass,
 
   // Event Handling
   delegateEvents,

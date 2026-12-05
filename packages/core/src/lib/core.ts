@@ -113,28 +113,8 @@ export type { TemplateResult, Reactive, FluixiStyle } from '@fluixi/dom';
 // directly, and nothing in the framework needs the adapter.
 // Re-export reactive directives
 export {
-  query,
-  queryAll,
-  closest,
-  addClass,
-  removeClass,
-  toggleClass,
-  hasClass,
   setAttribute,
-  getAttribute,
-  removeAttribute,
-  setStyles,
-  getStyle,
   createElement as domCreateElement,
-  removeChildren,
-  appendChildren,
-  isVisible,
-  scrollIntoView,
-  getOffset,
-  delegate,
-  waitForElement,
-  observeIntersection,
-  observeResize,
 } from '@fluixi/dom';
 
 // export interface ForProps<T, U = any> {

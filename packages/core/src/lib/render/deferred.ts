@@ -12,7 +12,7 @@
  */
 import { isHydrating, isServer, keepServerContent } from '@fluixi/dom';
 import { createMemo, createSignal, untrack } from '@fluixi/reactive/signal';
-import { observeIntersection } from '@fluixi/dom/utils';
+import { observeIntersection } from '@utilsbi/dom';
 import { lazy } from './lazy.js';
 import { captureInteraction, type InteractionCapture } from './interaction-replay.js';
 

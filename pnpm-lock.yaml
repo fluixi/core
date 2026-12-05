@@ -816,6 +816,9 @@ importers:
       '@utilsbi/cookie':
         specifier: ^0.1.0
         version: 0.1.0
+      '@utilsbi/dom':
+        specifier: ^0.1.0
+        version: 0.1.0
       '@utilsbi/equal':
         specifier: ^0.1.0
         version: 0.1.0
@@ -5144,6 +5147,10 @@ packages:
 
   '@utilsbi/cookie@0.1.0':
     resolution: {integrity: sha512-NjwrntCayExPlsoxl/FlDLr3ZWg4EmgYnIITkea6QGuEJ8GHYkVmfwE0m8yFWgdwrgExm8ShXniezjhXKTNWTQ==}
+    engines: {node: '>=20'}
+
+  '@utilsbi/dom@0.1.0':
+    resolution: {integrity: sha512-yyVU2ZtbUO09B9aFMIgmKmvbQQIM3EIpeJWRJ17S5682XDOFMB2NSNDvZp5F3BVRqOe/T6iJVKSpbO2NE3AJ1w==}
     engines: {node: '>=20'}
 
   '@utilsbi/equal@0.1.0':
@@ -12202,6 +12209,8 @@ snapshots:
     optional: true
 
   '@utilsbi/cookie@0.1.0': {}
+
+  '@utilsbi/dom@0.1.0': {}
 
   '@utilsbi/equal@0.1.0': {}
 
