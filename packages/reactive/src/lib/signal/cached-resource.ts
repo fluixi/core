@@ -31,6 +31,7 @@ import {
   batch,
   untrack,
 } from './graph/compat.js';
+import { getOwner } from './graph/runtime.js';
 // Graph-agnostic SSR hooks, the same ones graph/resource.ts uses.
 import {
   currentResourceCache,
@@ -175,6 +176,16 @@ export function cachedResource<T, S = true>(
   let prevKey: S | typeof UNSET = UNSET;
   let flagRefetch   = false;
   let flagInvalidate = false;
+  // Set while this handle deletes its own entry, so it does not also hear the drop.
+  let droppingOwn = false;
+  const dropOwn = (ck: string): void => {
+    droppingOwn = true;
+    try {
+      cache.delete(ck);
+    } finally {
+      droppingOwn = false;
+    }
+  };
 
   // ── Fetch helper ──────────────────────────────────────────────────────────
   function doFetch(
@@ -271,7 +282,7 @@ export function cachedResource<T, S = true>(
     if (seed && prevKey === UNSET && !cache.get(ck)) cache.set(ck, { value: seed.value, timestamp: Date.now() });
 
     // Clear cache on explicit invalidate
-    if (doInvalidate) cache.delete(ck);
+    if (doInvalidate) dropOwn(ck);
 
     const keyChanged = prevKey === UNSET || (key as unknown) !== prevKey;
     prevKey = key as S;
@@ -358,11 +369,24 @@ export function cachedResource<T, S = true>(
   const invalidate = (): void => {
     const key = untrack(sourceFn);
     if (key !== null && key !== undefined && key !== false) {
-      cache.delete(buildKey(key as S));
+      dropOwn(buildKey(key as S));
     }
     flagInvalidate = true;
     setTick(v => v + 1);
   };
+
+  // ── Drops made elsewhere ──────────────────────────────────────────────────
+  // An entry dropped by `revalidate`, `clearCachedResources` or another handle's `invalidate`
+  // is fetched again here, the current value staying visible. Without it, a handle on screen
+  // kept serving its old value until its own key changed.
+  const unsubscribe = cache.onDrop?.((dropped) => {
+    if (droppingOwn) return;
+    const key = untrack(sourceFn);
+    if (key === null || key === undefined || key === false) return;
+    if (dropped !== null && dropped !== buildKey(key as S)) return;
+    setTick(v => v + 1);
+  });
+  if (unsubscribe && getOwner()) onCleanup(unsubscribe);
 
   return Object.assign(resource, { mutate: setValue, refetch, invalidate }) as CachedResourceHandle<T>;
 }
@@ -379,4 +403,4 @@ export function clearCachedResources(name?: string, cache: ResourceCache = curre
   for (const key of [...cache.keys()]) if (key.startsWith(prefix)) cache.delete(key);
 }
 
-export { createResourceCache, type ResourceCache, type ResourceCacheEntry } from './graph/ssr-hooks.js';
+export { createDropListeners, createResourceCache, type ResourceCache, type ResourceCacheEntry } from './graph/ssr-hooks.js';

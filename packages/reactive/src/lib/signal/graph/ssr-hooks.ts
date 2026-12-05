@@ -60,22 +60,47 @@ export interface ResourceCache {
   clear(): void;
   /** Fetches running now, by key, so two readers share one request. Same scope as the entries. */
   readonly inflight: Map<string, Promise<unknown>>;
+  /**
+   * Calls `listener` when an entry is deleted (with its key) or the cache is cleared (with
+   * `null`), so the resources showing it can fetch again. Optional: a cache without it still
+   * works, and its resources refresh only when their own key changes.
+   */
+  onDrop?(listener: (key: string | null) => void): () => void;
+}
+
+/** The listeners of a cache's drops, for a `ResourceCache` to delegate `onDrop` to. */
+export function createDropListeners(): { onDrop: NonNullable<ResourceCache['onDrop']>; notify: (key: string | null) => void } {
+  const listeners = new Set<(key: string | null) => void>();
+  return {
+    onDrop(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    notify: (key) => {
+      for (const listener of [...listeners]) listener(key);
+    },
+  };
 }
 
 /** A cache held in memory, values kept as they are (Dates, class instances). */
 export function createResourceCache(): ResourceCache {
   const entries = new Map<string, ResourceCacheEntry>();
   const inflight = new Map<string, Promise<unknown>>();
+  const drops = createDropListeners();
   return {
     get: (key) => entries.get(key),
     set: (key, entry) => void entries.set(key, entry),
-    delete: (key) => void entries.delete(key),
+    delete: (key) => {
+      if (entries.delete(key)) drops.notify(key);
+    },
     keys: () => entries.keys(),
     clear: () => {
       entries.clear();
       inflight.clear();
+      drops.notify(null);
     },
     inflight,
+    onDrop: drops.onDrop,
   };
 }
 

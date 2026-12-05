@@ -1,4 +1,4 @@
-import type { ResourceCache } from '@fluixi/reactive/cached-resource';
+import { createDropListeners, type ResourceCache } from '@fluixi/reactive/cached-resource';
 import type { TypedStorage } from '@fluixi/storage';
 
 /**
@@ -15,6 +15,7 @@ import type { TypedStorage } from '@fluixi/storage';
  */
 export function storageCache(storage: TypedStorage<any>, options: { ttl?: number } = {}): ResourceCache {
   const inflight = new Map<string, Promise<unknown>>();
+  const drops = createDropListeners();
   return {
     get(key) {
       try {
@@ -32,12 +33,17 @@ export function storageCache(storage: TypedStorage<any>, options: { ttl?: number
         /* quota, or a value the serializer refuses: kept for this page only by the fetch itself */
       }
     },
-    delete: (key) => storage.remove(key),
+    delete(key) {
+      storage.remove(key);
+      drops.notify(key);
+    },
     keys: () => storage.keys(),
     clear() {
       storage.clear();
       inflight.clear();
+      drops.notify(null);
     },
     inflight,
+    onDrop: drops.onDrop,
   };
 }

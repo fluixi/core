@@ -35,4 +35,20 @@ describe('storageCache', () => {
     expect(adapter.keys()).toEqual([]);
     second.dispose();
   });
+
+  it('tells the resources on screen when an entry is dropped, so they fetch again', async () => {
+    const cache = storageCache(createStorage({ adapter: memoryStorage(), namespace: 'cache' }), { ttl: 60_000 });
+    let calls = 0;
+    let handle!: ReturnType<typeof cachedResource<string>>;
+    const dispose = createRoot((d) => {
+      handle = cachedResource(async () => `orgs-${++calls}`, { name: 'orgs', cache });
+      createEffect(() => void handle.latest);
+      return d;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    clearCachedResources('orgs', cache);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect([handle.latest, calls]).toEqual(['orgs-2', 2]);
+    dispose();
+  });
 });
