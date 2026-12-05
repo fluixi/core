@@ -66,13 +66,7 @@
         "require": "./dist/src/lib/jsx-runtime/jsx-dev-runtime.cjs",
         "default": "./dist/src/lib/jsx-runtime/jsx-dev-runtime.js"
       },
-      "./lib/*": "./src/lib/*",
-      "./utils": {
-        "types": "./dist/src/utils.d.ts",
-        "import": "./dist/src/utils.mjs",
-        "require": "./dist/src/utils.cjs",
-        "default": "./dist/src/utils.js"
-      }
+      "./lib/*": "./src/lib/*"
     }
   },
   "type": "module",
