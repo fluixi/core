@@ -19,6 +19,12 @@ const { version } = JSON.parse(
 const LAYERS = ['min', 'templates', 'full'];
 /** `https://unpkg.com/@fluixi/dom@<version>/dist/index.mjs` → `dom`, `dist/index.mjs` */
 const PACKAGE_URL = /^https:\/\/unpkg\.com\/@fluixi\/([^@/]+)@[^/]+\/(.+)$/;
+/**
+ * A package the Fluixi packages depend on (`@utilsbi/equal`): bundled into the chunks through
+ * the entries that import it, so it needs no entry of its own. Its map line keeps pointing at
+ * its own unpkg file, for a page that imports it directly.
+ */
+const DEPENDENCY_URL = /^https:\/\/unpkg\.com\/(?!@fluixi\/)(@[^/@]+\/)?[^/@]+@[^/]+\/.+$/;
 
 const maps = Object.fromEntries(
   LAYERS.map((layer) => [
@@ -32,6 +38,7 @@ const entries = new Map();
 for (const imports of Object.values(maps)) {
   for (const [specifier, url] of Object.entries(imports)) {
     const match = PACKAGE_URL.exec(url);
+    if (!match && DEPENDENCY_URL.test(url)) continue;
     if (!match)
       throw new Error(
         `bundle: ${specifier} maps to ${url}, not a @fluixi package file`
@@ -104,6 +111,7 @@ for (const flavour of FLAVOURS) {
     for (const ext of ['json', 'js']) {
       let text = sources.get(`${layer}.${ext}`);
       for (const specifier of Object.keys(maps[layer])) {
+        if (!entries.has(specifier)) continue;
         text = text
           .split(entries.get(specifier).url)
           .join(`${base}/${nameOf(specifier)}.js`);
