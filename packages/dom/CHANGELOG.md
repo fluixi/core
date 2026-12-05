@@ -1,5 +1,17 @@
 # @fluixi/dom
 
+## 1.0.0-alpha.117
+
+### Minor Changes
+
+- c062fdd: `query`, `queryAll`, `closest`, `addClass`, `removeClass`, `toggleClass`, `hasClass`, `getAttribute`, `removeAttribute`, `setStyles`, `getStyle`, `removeChildren`, `appendChildren`, `scrollIntoView`, `toAttributeName`, `isEventHandler`, `shouldSetAsProperty`, `isReactElement`, `isJSXTemplate`, `registerGlobal`, and `getGlobal` are no longer exported from `@fluixi/dom` or re-exported by `@fluixi/core`. Import `delegate`, `waitForElement`, `observeIntersection`, `observeResize`, `getOffset` (as `pageOffset`) and `isVisible` (as `isInViewport`, since it tested the viewport) from `@utilsbi/dom` instead.
+- d38862a: The public exports `escapeHTML`, `escapeFxJson`, `VOID_ELEMENTS`, `takesBooleanText`, `isFunction`, and `isPromise` have been removed; the unused exports `getStableElementId`, `generateID`, and `SVG_ELEMENTS` are also gone. Use `escapeHtml` from `@utilsbi/text`, `VOID_ELEMENTS`, `escapeScriptJson` and `isTrueFalseAttribute` from `@utilsbi/html`, and `isFunction` and `isPromise` from `@utilsbi/is` instead. Void elements, escaping and true/false attributes now come from `@utilsbi/html`, with unchanged output.
+
+### Patch Changes
+
+- 84a8412: `isNativeElement`, `iterateFn` and `ALWAYS_ATTRIBUTE` are no longer exported.
+- d38862a: A custom element prop set back to `null` or `undefined` now reaches the element instead of being ignored.
+
 ## 1.0.0-alpha.116
 
 ### Patch Changes

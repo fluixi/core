@@ -1,5 +1,14 @@
 # @fluixi/start
 
+## 1.0.0-alpha.117
+
+### Patch Changes
+
+- dcf91aa: The route scanner now includes `routeData` when it appears in an export list, fixing missing data on re-exported routes.
+- Updated dependencies [d38862a]
+  - @fluixi/compiler@1.0.0-alpha.117
+  - @fluixi/vite-plugin@1.0.0-alpha.117
+
 ## 1.0.0-alpha.116
 
 ### Patch Changes

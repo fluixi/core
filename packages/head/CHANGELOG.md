@@ -1,5 +1,11 @@
 # @fluixi/head
 
+## 1.0.0-alpha.117
+
+### Patch Changes
+
+- b7a0960: The client now removes `data-fh-original` from `<html>` after reading the template's original values.
+
 ## 1.0.0-alpha.116
 
 ## 1.0.0-alpha.115

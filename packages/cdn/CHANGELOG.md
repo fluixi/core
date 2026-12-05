@@ -1,5 +1,7 @@
 # @fluixi/cdn
 
+## 1.0.0-alpha.117
+
 ## 1.0.0-alpha.116
 
 ## 1.0.0-alpha.115
