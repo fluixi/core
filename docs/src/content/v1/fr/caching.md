@@ -63,8 +63,8 @@ les mêmes entrées et rechargent leurs routes : créer une organisation dans un
 la liste dans un autre.
 
 Dans le chargement des données d'une route, ou dans tout ce qui recharge déjà, retirez les
-entrées sans recharger : `clearCachedResources('orgs')` depuis
-`@fluixi/reactive/cached-resource`. À la connexion, videz tout avec `clearCachedResources()`,
+entrées sans recharger : `clearQueries('orgs')` depuis
+`@fluixi/reactive/query`. À la connexion, videz tout avec `clearQueries()`,
 pour que rien de ce qui a été chargé pour l'utilisateur précédent ne soit servi au suivant.
 
 ## Quand le serveur sait
@@ -110,12 +110,14 @@ entre-temps.
 
 ## Dans un composant
 
-`cachedResource` est une ressource dont les résultats sont gardés de la même façon :
+`query` est une ressource dont les résultats sont gardés de la même façon. Elle appartient à
+`@fluixi/reactive`, pas au routeur : tout composant, élément ou paquet peut l'utiliser, avec ou
+sans route. (Dans Solid Router, `query` désigne l'enveloppe de fonction que Fluixi appelle `cache`.)
 
 ```ts
-import { cachedResource } from '@fluixi/reactive/cached-resource';
+import { query } from '@fluixi/reactive/query';
 
-const workspace = cachedResource(workspaceId, (id) => api.get(`/workspaces/${id}`), {
+const workspace = query(workspaceId, (id) => api.get(`/workspaces/${id}`), {
   name: 'workspace',
   ttl: 5 * 60_000,
   deps: [userId],
@@ -134,7 +136,7 @@ seule clé de la source.
 
 Une valeur chargée pendant le rendu serveur voyage vers le navigateur avec la page, comme celle
 d'une ressource ordinaire, et la première lecture là-bas la prend au lieu de recharger. Dans une
-application start, `$cachedResource` n'a pas besoin d'import.
+application start, `$query` n'a pas besoin d'import.
 
 ## Garder le cache d'un rechargement à l'autre
 
@@ -144,7 +146,7 @@ application start, `$cachedResource` n'a pas besoin d'import.
 import { storageCache, useStorage } from '@fluixi/core/storage';
 
 const cache = storageCache(useStorage({ scope: 'session', namespace: 'cache' }), { ttl: 10 * 60_000 });
-const orgs = cachedResource(() => api.get('/orgs'), { name: 'orgs', ttl: 60_000, cache });
+const orgs = query(() => api.get('/orgs'), { name: 'orgs', ttl: 60_000, cache });
 ```
 
 Les valeurs passent par le sérialiseur du stockage : elles doivent être des données simples.

@@ -12,10 +12,10 @@ import { createSignal as archiveSignal } from './signal.js';
  * one side inside a computation from the other therefore registers nothing, and the
  * reader never re-runs.
  *
- * `cached-resource.ts` was the one published subpath this bit: a cached resource's
+ * `query.ts` was the one published subpath this bit: a cached resource's
  * signals lived over there, so `createEffect(() => data())` subscribed to nothing and
  * a binding kept whatever it first rendered. It is on the live graph now, and
- * `cached-resource-live-graph.spec.ts` holds that down.
+ * `query-live-graph.spec.ts` holds that down.
  *
  * What remains here is the hazard itself, asserted so the next module built on the
  * archive is a deliberate choice rather than a surprise. Retiring `signal.ts` should

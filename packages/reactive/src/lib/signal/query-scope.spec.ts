@@ -10,12 +10,12 @@ import {
   setServerDataGetter,
   type ResourceCache,
 } from './graph/ssr-hooks.js';
-import { cachedResource, clearCachedResources } from './cached-resource.js';
+import { query, clearQueries } from './query.js';
 
 const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
-const read = (fn: () => ReturnType<typeof cachedResource<string>>) => {
-  let handle!: ReturnType<typeof cachedResource<string>>;
+const read = (fn: () => ReturnType<typeof query<string>>) => {
+  let handle!: ReturnType<typeof query<string>>;
   const dispose = createRoot((d) => {
     handle = fn();
     createEffect(() => void handle.latest);
@@ -31,7 +31,7 @@ afterEach(() => {
   setResourceDataSink(null);
 });
 
-describe('cachedResource scopes', () => {
+describe('query scopes', () => {
   it('shares entries and in-flight fetches within a scope only', async () => {
     let calls = 0;
     const fetchUser = async () => `user-${++calls}`;
@@ -39,10 +39,10 @@ describe('cachedResource scopes', () => {
     const two: ResourceCache = createResourceCache();
 
     setResourceCacheScope(() => one);
-    const a = read(() => cachedResource(fetchUser, { name: 'me' }));
-    const b = read(() => cachedResource(fetchUser, { name: 'me' }));
+    const a = read(() => query(fetchUser, { name: 'me' }));
+    const b = read(() => query(fetchUser, { name: 'me' }));
     setResourceCacheScope(() => two);
-    const c = read(() => cachedResource(fetchUser, { name: 'me' }));
+    const c = read(() => query(fetchUser, { name: 'me' }));
     await settled();
 
     expect(a.handle.latest).toBe('user-1');
@@ -54,8 +54,8 @@ describe('cachedResource scopes', () => {
 
   it('shares nothing on a server with no scope injected', async () => {
     let calls = 0;
-    const a = read(() => cachedResource(async () => `v${++calls}`, { name: 'x' }));
-    const b = read(() => cachedResource(async () => `v${++calls}`, { name: 'x' }));
+    const a = read(() => query(async () => `v${++calls}`, { name: 'x' }));
+    const b = read(() => query(async () => `v${++calls}`, { name: 'x' }));
     await settled();
     expect(calls).toBe(2);
     [a, b].forEach((r) => r.dispose());
@@ -66,7 +66,7 @@ describe('cachedResource scopes', () => {
     setResourceCacheScope(() => createResourceCache());
     setResourceIdSource(() => 'r0');
     setResourceDataSink((id, value) => sent.set(id, value));
-    const server = read(() => cachedResource(async () => 'from-server', { name: 'page' }));
+    const server = read(() => query(async () => 'from-server', { name: 'page' }));
     await settled();
     expect(sent.get('r0')).toBe('from-server');
     server.dispose();
@@ -74,7 +74,7 @@ describe('cachedResource scopes', () => {
     setResourceDataSink(null);
     setServerDataGetter((id) => (sent.has(id) ? { value: sent.get(id) } : undefined));
     let fetched = false;
-    const client = read(() => cachedResource(async () => ((fetched = true), 'refetched'), { name: 'page' }));
+    const client = read(() => query(async () => ((fetched = true), 'refetched'), { name: 'page' }));
     expect(client.handle.latest).toBe('from-server');
     await settled();
     expect(fetched).toBe(false);
@@ -87,7 +87,7 @@ describe('cachedResource scopes', () => {
     const [user, setUser] = createSignal('ann');
     const fetched: string[] = [];
     const r = read(() =>
-      cachedResource(async () => (fetched.push(user()), `orgs of ${user()}`), { name: 'orgs', deps: [user] }),
+      query(async () => (fetched.push(user()), `orgs of ${user()}`), { name: 'orgs', deps: [user] }),
     );
     await settled();
     expect(r.handle.latest).toBe('orgs of ann');
@@ -106,15 +106,15 @@ describe('cachedResource scopes', () => {
     const cache = createResourceCache();
     setResourceCacheScope(() => cache);
     let n = 0;
-    const r = read(() => cachedResource(async () => `n${++n}`, { name: 'list' }));
+    const r = read(() => query(async () => `n${++n}`, { name: 'list' }));
     await settled();
     expect([...cache.keys()]).toEqual(['list:true']);
-    clearCachedResources('other');
+    clearQueries('other');
     expect([...cache.keys()]).toHaveLength(1);
     r.handle.invalidate();
     await settled();
     expect(r.handle.latest).toBe('n2');
-    clearCachedResources();
+    clearQueries();
     expect([...cache.keys()]).toHaveLength(0);
     r.dispose();
   });

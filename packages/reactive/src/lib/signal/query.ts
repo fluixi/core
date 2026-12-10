@@ -1,11 +1,11 @@
 /**
- * `cachedResource`: a resource whose results are kept, by key, for a TTL.
+ * `query`: a resource whose results are kept, by key, for a TTL.
  *
  * Fetches once and serves the cached result to later reads within the TTL; after it, the
  * next read fetches again, showing the stale value meanwhile unless `staleWhileRevalidate`
  * is off. Readers of the same key share one request in flight.
  *
- *   const workspace = cachedResource(workspaceId, (id) => api.get(`/workspaces/${id}`), {
+ *   const workspace = query(workspaceId, (id) => api.get(`/workspaces/${id}`), {
  *     name: 'workspace',
  *     ttl: 5 * 60_000,
  *   });
@@ -48,7 +48,7 @@ let _autoId = 0;
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-export interface CachedResourceOptions {
+export interface QueryOptions {
   /**
    * Cache lifetime in milliseconds.
    * Default: `Infinity`, data lives until `invalidate()` is called.
@@ -56,7 +56,7 @@ export interface CachedResourceOptions {
   ttl?: number;
   /**
    * Cache namespace. Two calls that share the same `name` share their cache
-   * entries. When omitted, each `cachedResource` call gets a
+   * entries. When omitted, each `query` call gets a
    * private cache isolated from all others.
    */
   name?: string;
@@ -81,12 +81,12 @@ export interface CachedResourceOptions {
   deps?: ReadonlyArray<() => unknown>;
 }
 
-export type CachedResource<T> = Resource<T> & {
+export type Query<T> = Resource<T> & {
   /** `true` while serving stale data during a background re-fetch. */
   stale: boolean;
 };
 
-export interface CachedResourceActions<T> {
+export interface QueryActions<T> {
   mutate: Setter<T | undefined>;
   /** Fetch again now, whatever the TTL. The current value stays visible. */
   refetch: () => void;
@@ -95,7 +95,7 @@ export interface CachedResourceActions<T> {
 }
 
 /** One binding: the accessor, with the actions on it. */
-export type CachedResourceHandle<T> = CachedResource<T> & CachedResourceActions<T>;
+export type QueryHandle<T> = Query<T> & QueryActions<T>;
 
 // ── Brand symbols ─────────────────────────────────────────────────────────────
 // Registry symbols, so every copy of every graph agrees on them without importing
@@ -106,30 +106,30 @@ const $RESOURCE = Symbol.for('resource');
 // ── Implementation ─────────────────────────────────────────────────────────────
 
 /** Not keyed by a reactive value. */
-export function cachedResource<T>(
+export function query<T>(
   fetcher: () => Promise<T> | T,
-  options?: CachedResourceOptions,
-): CachedResourceHandle<T>;
+  options?: QueryOptions,
+): QueryHandle<T>;
 
 /**
  * Keyed by `source`: a new key reads its own entry, or fetches. A falsy source holds the
  * fetch, as for `resource`.
  */
-export function cachedResource<T, S>(
+export function query<T, S>(
   source: () => S | false | null | undefined,
   fetcher: (key: S) => Promise<T> | T,
-  options?: CachedResourceOptions,
-): CachedResourceHandle<T>;
+  options?: QueryOptions,
+): QueryHandle<T>;
 
-export function cachedResource<T, S = true>(
+export function query<T, S = true>(
   sourceOrFetcher: (() => S | false | null | undefined) | (() => Promise<T> | T),
-  fetcherOrOptions?: ((key: S) => Promise<T> | T) | CachedResourceOptions,
-  opts: CachedResourceOptions = {},
-): CachedResourceHandle<T> {
+  fetcherOrOptions?: ((key: S) => Promise<T> | T) | QueryOptions,
+  opts: QueryOptions = {},
+): QueryHandle<T> {
   // ── Normalise overloads ──────────────────────────────────────────────────
   let sourceFn: () => S | false | null | undefined;
   let fetchFn: (key: S) => Promise<T> | T;
-  let options: CachedResourceOptions;
+  let options: QueryOptions;
 
   if (typeof fetcherOrOptions === 'function') {
     sourceFn = sourceOrFetcher as () => S;
@@ -139,7 +139,7 @@ export function cachedResource<T, S = true>(
     // No source: treat the first arg as fetcher, source = () => true
     sourceFn = () => true as unknown as S;
     fetchFn = sourceOrFetcher as unknown as (key: S) => Promise<T> | T;
-    options = (fetcherOrOptions as CachedResourceOptions) ?? opts;
+    options = (fetcherOrOptions as QueryOptions) ?? opts;
   }
 
   const {
@@ -352,7 +352,7 @@ export function cachedResource<T, S = true>(
       if (p) throw p;
     }
     return value();
-  }) as CachedResource<T>;
+  }) as Query<T>;
 
   Object.defineProperty(resource, $RESOURCE, { value: true, enumerable: true });
   Object.defineProperty(resource, $SIGNAL,   { value: true, enumerable: true });
@@ -381,7 +381,7 @@ export function cachedResource<T, S = true>(
   };
 
   // ── Drops made elsewhere ──────────────────────────────────────────────────
-  // An entry dropped by `revalidate`, `clearCachedResources` or another handle's `invalidate`
+  // An entry dropped by `revalidate`, `clearQueries` or another handle's `invalidate`
   // is fetched again here, the current value staying visible. Without it, a handle on screen
   // kept serving its old value until its own key changed.
   const unsubscribe = cache.onDrop?.((dropped) => {
@@ -393,7 +393,7 @@ export function cachedResource<T, S = true>(
   });
   if (unsubscribe && getOwner()) onCleanup(unsubscribe);
 
-  return Object.assign(resource, { mutate: setValue, refetch, invalidate }) as CachedResourceHandle<T>;
+  return Object.assign(resource, { mutate: setValue, refetch, invalidate }) as QueryHandle<T>;
 }
 
 // ── Cache utilities ────────────────────────────────────────────────────────────
@@ -402,7 +402,7 @@ export function cachedResource<T, S = true>(
  * Drops cached entries in the current scope: those of one `name`, or all of them. On a
  * logout or a workspace switch, so nothing fetched for the previous one is served.
  */
-export function clearCachedResources(name?: string, cache: ResourceCache = currentResourceCache()): void {
+export function clearQueries(name?: string, cache: ResourceCache = currentResourceCache()): void {
   if (name === undefined) return cache.clear();
   const prefix = `${name}:`;
   // Requests still running count too: one may have been answered before the change.

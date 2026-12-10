@@ -9,4 +9,4 @@ export * from './store/index.js';
 // exports nobody browsing the package would have found. They cost nothing here: every
 // one is a separate binding, so a bundler drops what an app does not import.
 export * from './signal/utilities.js';
-export * from './signal/cached-resource.js';
+export * from './signal/query.js';

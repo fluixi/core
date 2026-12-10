@@ -87,16 +87,16 @@
         "require": "./dist/lib/signal/utilities.cjs",
         "default": "./dist/lib/signal/utilities.js"
       },
-      "./cached-resource": {
-        "types": "./dist/lib/signal/cached-resource.d.ts",
+      "./query": {
+        "types": "./dist/lib/signal/query.d.ts",
         "development": {
-          "import": "./dist/dev/lib/signal/cached-resource.mjs",
-          "require": "./dist/dev/lib/signal/cached-resource.cjs",
-          "default": "./dist/dev/lib/signal/cached-resource.mjs"
+          "import": "./dist/dev/lib/signal/query.mjs",
+          "require": "./dist/dev/lib/signal/query.cjs",
+          "default": "./dist/dev/lib/signal/query.mjs"
         },
-        "import": "./dist/lib/signal/cached-resource.mjs",
-        "require": "./dist/lib/signal/cached-resource.cjs",
-        "default": "./dist/lib/signal/cached-resource.js"
+        "import": "./dist/lib/signal/query.mjs",
+        "require": "./dist/lib/signal/query.cjs",
+        "default": "./dist/lib/signal/query.js"
       },
       "./tc39": {
         "types": "./dist/lib/signal/graph/index.d.ts",
@@ -185,12 +185,12 @@
       "require": "./dist/lib/signal/utilities.cjs",
       "default": "./dist/lib/signal/utilities.js"
     },
-    "./cached-resource": {
-      "development": "./src/lib/signal/cached-resource.ts",
-      "types": "./dist/lib/signal/cached-resource.d.ts",
-      "import": "./dist/lib/signal/cached-resource.mjs",
-      "require": "./dist/lib/signal/cached-resource.cjs",
-      "default": "./dist/lib/signal/cached-resource.js"
+    "./query": {
+      "development": "./src/lib/signal/query.ts",
+      "types": "./dist/lib/signal/query.d.ts",
+      "import": "./dist/lib/signal/query.mjs",
+      "require": "./dist/lib/signal/query.cjs",
+      "default": "./dist/lib/signal/query.js"
     },
     "./observable": {
       "development": "./src/lib/observable/index.ts",

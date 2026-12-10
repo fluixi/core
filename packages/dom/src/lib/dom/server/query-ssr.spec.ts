@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { cachedResource } from '@fluixi/reactive/cached-resource';
+import { query } from '@fluixi/reactive/query';
 import { createMemo } from '@fluixi/reactive/signal';
 import { renderToStringAsync, createNativeElement, insert, createComponent, registerCreateComponent, setRequestStore, type Children } from '@fluixi/dom';
 
@@ -17,13 +17,13 @@ const el = (tag: string, child: Children) => {
   return node;
 };
 
-describe('cachedResource during server renders', () => {
+describe('query during server renders', () => {
   it('keeps each request to its own entries, even when they run at once', async () => {
     let calls = 0;
     const app = (user: string) => () =>
       createMemo(() =>
         createComponent((() => {
-          const me = cachedResource(async () => {
+          const me = query(async () => {
             calls++;
             await new Promise((r) => setTimeout(r, user === 'ann' ? 20 : 0));
             return user;

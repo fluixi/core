@@ -63,8 +63,8 @@ entries and reload their routes: creating an organisation in one tab updates the
 another.
 
 Inside a route's own data load, or anything that is already reloading, drop entries without
-a reload: `clearCachedResources('orgs')` from `@fluixi/reactive/cached-resource`. On sign-in,
-clear everything with `clearCachedResources()`, so nothing fetched for the previous user is
+a reload: `clearQueries('orgs')` from `@fluixi/reactive/query`. On sign-in,
+clear everything with `clearQueries()`, so nothing fetched for the previous user is
 served to the next.
 
 ## When the server knows
@@ -110,12 +110,14 @@ When they change, the route loads its data again, keeping the page on screen mea
 
 ## In a component
 
-`cachedResource` is a resource whose results are kept the same way:
+`query` is a resource whose results are kept the same way. It belongs to
+`@fluixi/reactive`, not to the router: any component, element or package can use it, with or
+without a route. (In Solid Router, `query` names the function wrapper that Fluixi calls `cache`.)
 
 ```ts
-import { cachedResource } from '@fluixi/reactive/cached-resource';
+import { query } from '@fluixi/reactive/query';
 
-const workspace = cachedResource(workspaceId, (id) => api.get(`/workspaces/${id}`), {
+const workspace = query(workspaceId, (id) => api.get(`/workspaces/${id}`), {
   name: 'workspace',
   ttl: 5 * 60_000,
   deps: [userId],
@@ -133,7 +135,7 @@ switching back to one is served from it. The fetcher still receives only the sou
 
 A value fetched during the server render travels to the browser with the page, like a plain
 resource's, and the first read there takes it instead of fetching again. In a start app,
-`$cachedResource` needs no import.
+`$query` needs no import.
 
 ## Keeping the cache across reloads
 
@@ -143,7 +145,7 @@ resource's, and the first read there takes it instead of fetching again. In a st
 import { storageCache, useStorage } from '@fluixi/core/storage';
 
 const cache = storageCache(useStorage({ scope: 'session', namespace: 'cache' }), { ttl: 10 * 60_000 });
-const orgs = cachedResource(() => api.get('/orgs'), { name: 'orgs', ttl: 60_000, cache });
+const orgs = query(() => api.get('/orgs'), { name: 'orgs', ttl: 60_000, cache });
 ```
 
 Values pass through the storage's serializer, so they must be plain data. Give it its own

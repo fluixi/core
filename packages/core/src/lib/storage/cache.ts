@@ -1,17 +1,17 @@
-import { createDropListeners, type ResourceCache } from '@fluixi/reactive/cached-resource';
+import { createDropListeners, type ResourceCache } from '@fluixi/reactive/query';
 import type { TypedStorage } from '@fluixi/storage';
 
 /**
- * A `cachedResource` cache kept in a storage, so fetched data outlives the page: session
+ * A `query` cache kept in a storage, so fetched data outlives the page: session
  * storage for the tab, local storage across visits. Values pass through the storage's
  * serializer, so they must be plain data. In-flight fetches stay in memory.
  *
- * Give it its own namespace, since `clearCachedResources()` clears that storage, and a `ttl`
+ * Give it its own namespace, since `clearQueries()` clears that storage, and a `ttl`
  * so entries do not pile up after the resource that wrote them is gone.
  *
  * @example
  * const cache = storageCache(useStorage({ scope: 'session', namespace: 'cache' }), { ttl: 10 * 60_000 });
- * const orgs = cachedResource(() => api.get('/orgs'), { name: 'orgs', ttl: 60_000, cache });
+ * const orgs = query(() => api.get('/orgs'), { name: 'orgs', ttl: 60_000, cache });
  */
 export function storageCache(storage: TypedStorage<any>, options: { ttl?: number } = {}): ResourceCache {
   const inflight = new Map<string, Promise<unknown>>();

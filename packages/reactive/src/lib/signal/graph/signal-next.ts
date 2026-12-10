@@ -32,9 +32,9 @@ export type {
   LazySignal, SignalWithHistory,
   SuspenseContextType, SuspenseListContextType, SuspenseListRegisteredState,
 } from '../signal.js';
-// Signal operators (`@fluixi/reactive/operators`) and the cached-resource helper
-// (`@fluixi/reactive/cached-resource`) keep their own subpaths so the default entry
-// stays small. cached-resource runs on this graph now, so it no longer pulls the
+// Signal operators (`@fluixi/reactive/operators`) and the query helper
+// (`@fluixi/reactive/query`) keep their own subpaths so the default entry
+// stays small. query runs on this graph now, so it no longer pulls the
 // archive in either; the subpath is about entry size rather than tree-shaking, and
 // moving it here is a decision nobody has taken. `list.ts` stays: dom <For> and
 // <Index> use it.

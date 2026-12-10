@@ -7,5 +7,5 @@
  */
 export * from './signal.js';
 export * from './utilities.js';
-export * from './cached-resource.js';
+export * from './query.js';
 export * from './list.js';

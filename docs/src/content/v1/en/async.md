@@ -100,7 +100,7 @@ for the first time has no value to keep, so it suspends as usual.
 |---|---|
 | data the page needs before it shows | the route's `routeData`, with `cache()` |
 | data a widget loads for itself | a resource, inside its own `Suspense` |
-| data several components read | `cachedResource` with a key, or `cache()` ([Caching](/v1/en/caching)) |
+| data several components read | `query` with a key, or `cache()` ([Caching](/v1/en/caching)) |
 | the page kept on screen while a filter reloads it | `startTransition`, or `.latest` |
 | a write to the server | a server function or an action, not a resource |
 

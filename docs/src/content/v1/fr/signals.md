@@ -185,7 +185,7 @@ le compilateur le signale.
 | --- | --- | --- |
 | `$signal`, `$memo`, `$effect` | `signal`, `memo`, `effect` | `@fluixi/reactive/signal` |
 | `$resource` | `resource` | `@fluixi/reactive/signal` |
-| `$cachedResource` | `cachedResource` | `@fluixi/reactive/cached-resource` |
+| `$query` | `query` | `@fluixi/reactive/query` |
 | `$store`, `$untrackStore` | `store`, `untrackStore` | `@fluixi/reactive/store` |
 | `$untrack`, `$batch`, `$root`, `$context` | `untrack`, `batch`, `root`, `context` | `@fluixi/reactive/signal` |
 | `$cleanup` | `onCleanup` | `@fluixi/reactive/signal` |

@@ -108,7 +108,7 @@ comme d'habitude.
 |---|---|
 | des données dont la page a besoin avant de s'afficher | le `routeData` de la route, avec `cache()` |
 | des données qu'un widget charge pour lui-même | une ressource, dans son propre `Suspense` |
-| des données lues par plusieurs composants | `cachedResource` avec une clé, ou `cache()` ([Mise en cache](/v1/fr/caching)) |
+| des données lues par plusieurs composants | `query` avec une clé, ou `cache()` ([Mise en cache](/v1/fr/caching)) |
 | garder la page affichée pendant qu'un filtre la recharge | `startTransition`, ou `.latest` |
 | une écriture vers le serveur | une fonction serveur ou une action, pas une ressource |
 

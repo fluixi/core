@@ -30,7 +30,7 @@
       "include": [
         "src/lib/index.ts",
         "src/lib/observable/index.ts",
-        "src/lib/signal/cached-resource.ts",
+        "src/lib/signal/query.ts",
         "src/lib/signal/graph/compat.ts",
         "src/lib/signal/graph/core.ts",
         "src/lib/signal/graph/index.ts",

@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * A mounted cached resource whose entry is dropped elsewhere (a `revalidate` after a write, a
- * `clearCachedResources`, another handle's `invalidate`) fetches again and shows the new value,
+ * `clearQueries`, another handle's `invalidate`) fetches again and shows the new value,
  * keeping its current one on screen meanwhile. Before, it heard nothing: it served the old value
  * until its own key changed, so a page never showed what a write had changed.
  */
@@ -9,15 +9,15 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createEffect } from './graph/compat.js';
 import { createRoot } from './graph/runtime.js';
 import { createResourceCache, setResourceCacheScope, type ResourceCache } from './graph/ssr-hooks.js';
-import { cachedResource, clearCachedResources } from './cached-resource.js';
+import { query, clearQueries } from './query.js';
 
 const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 function mount(name: string, fetcher: () => Promise<string>) {
-  let handle!: ReturnType<typeof cachedResource<string>>;
+  let handle!: ReturnType<typeof query<string>>;
   const seen: (string | undefined)[] = [];
   const dispose = createRoot((d) => {
-    handle = cachedResource(fetcher, { name });
+    handle = query(fetcher, { name });
     createEffect(() => void seen.push(handle.latest));
     return d;
   });
@@ -37,7 +37,7 @@ describe('a dropped entry', () => {
     await settled();
     expect([a.handle.latest, b.handle.latest, calls]).toEqual(['deals-1', 'deals-1', 1]);
 
-    clearCachedResources('deals');
+    clearQueries('deals');
     expect(a.handle.latest).toBe('deals-1');
     await settled();
     expect([a.handle.latest, b.handle.latest]).toEqual(['deals-2', 'deals-2']);
@@ -69,11 +69,11 @@ describe('a dropped entry', () => {
     const d = mount('deals', async () => `d${++deals}`);
     const s = mount('stages', async () => `s${++stages}`);
     await settled();
-    clearCachedResources('deals');
+    clearQueries('deals');
     await settled();
     expect([deals, stages]).toEqual([2, 1]);
     d.dispose();
-    clearCachedResources('deals');
+    clearQueries('deals');
     await settled();
     expect(deals).toBe(2);
     s.dispose();
@@ -85,7 +85,7 @@ describe('a dropped entry', () => {
     let calls = 0;
     const a = mount('me', async () => `me${++calls}`);
     await settled();
-    clearCachedResources();
+    clearQueries();
     await settled();
     expect(a.handle.latest).toBe('me2');
     a.dispose();
@@ -103,11 +103,11 @@ describe('a drop while the entry is being fetched', () => {
     await settled();
     expect(a.handle.latest).toBe('stages-1');
 
-    clearCachedResources('stages');
+    clearQueries('stages');
     await settled();
     expect(answers).toHaveLength(2);
     // A second change lands while the refetch it caused is still running.
-    clearCachedResources('stages');
+    clearQueries('stages');
     await settled();
     expect(answers).toHaveLength(3);
 
