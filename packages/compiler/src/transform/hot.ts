@@ -60,8 +60,15 @@ export function hotRewrite(code: string, id: string, options: HotRewriteOptions 
   const exports: Export[] = [];
   let definesElement = false;
 
+  const locals = topLevelValues(program.body);
   const classify = (exported: string, local: string): boolean => {
-    if (exported === 'default' || isComponentName(exported)) exports.push({ exported, local, kind: 'component' });
+    if (exported === 'default' || isComponentName(exported)) {
+      // A capitalised function returning an object literal is options, not a component: wrapped
+      // as one, a call returned a render accessor instead of the object.
+      const value = locals.get(local);
+      if (value && isFunction(value) && returnsObject(value)) return false;
+      exports.push({ exported, local, kind: 'component' });
+    }
     else if (ROUTE_EXPORTS.has(exported)) exports.push({ exported, local, kind: 'data' });
     else return false;
     return true;
@@ -96,12 +103,13 @@ export function hotRewrite(code: string, id: string, options: HotRewriteOptions 
       const declaration = node.declaration as Node;
       if (declaration.type.startsWith('Class')) return null;
       if (declaration.type === 'FunctionDeclaration' && declaration.id) {
-        classify('default', declaration.id.name);
+        if (!classify('default', declaration.id.name)) return null;
         blanks.push([node.start, declaration.start]);
       } else {
         const width = declaration.start - node.start;
         if (width < 'const __fxd ='.length) return null;
-        classify('default', '__fxd');
+        locals.set('__fxd', declaration);
+        if (!classify('default', '__fxd')) return null;
         blanks.push([node.start, declaration.start, 'const __fxd ='.padEnd(width, ' ')]);
       }
     }
@@ -129,6 +137,56 @@ export function hotRewrite(code: string, id: string, options: HotRewriteOptions 
   // usually is, so no other line or column moves.
   const head = definesElement && options.keepState && RESET.test(code) ? `if (import.meta.hot) globalThis[Symbol.for('fluixi.hot')]?.reset?.(true); ` : '';
   return `${head}${out}\n${lines.join('\n')}\n`;
+}
+
+/** Each top-level name's value: a function declaration, or a variable's initialiser. */
+function topLevelValues(body: Node[]): Map<string, Node> {
+  const values = new Map<string, Node>();
+  for (const node of body) {
+    const statement = node.type.startsWith('Export') && node.declaration ? (node.declaration as Node) : node;
+    if (statement.type === 'FunctionDeclaration' && statement.id) values.set(statement.id.name, statement);
+    if (statement.type === 'VariableDeclaration') {
+      for (const declarator of statement.declarations as Node[]) {
+        if (declarator.id.type === 'Identifier' && declarator.init) values.set(declarator.id.name, declarator.init);
+      }
+    }
+  }
+  return values;
+}
+
+function isFunction(node: Node): boolean {
+  return node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression' || node.type === 'ArrowFunctionExpression';
+}
+
+/**
+ * Whether a function returns an object literal: options or settings, never something a view can
+ * render. Returns inside nested functions belong to those functions and are skipped.
+ */
+function returnsObject(node: Node): boolean {
+  const unwrap = (value: Node | null | undefined): Node | null | undefined => {
+    while (value && (value.type === 'TSAsExpression' || value.type === 'TSSatisfiesExpression' || value.type === 'ParenthesizedExpression')) {
+      value = value.expression as Node;
+    }
+    return value;
+  };
+  const body = node.body as Node;
+  if (body.type !== 'BlockStatement') return unwrap(body)?.type === 'ObjectExpression';
+  const stack: unknown[] = [body];
+  while (stack.length) {
+    const current = stack.pop();
+    if (!current || typeof current !== 'object') continue;
+    if (Array.isArray(current)) {
+      stack.push(...current);
+      continue;
+    }
+    const child = current as Node;
+    if (isFunction(child) || child.type === 'ClassMethod' || child.type === 'ObjectMethod') continue;
+    if (child.type === 'ReturnStatement' && unwrap(child.argument as Node | null)?.type === 'ObjectExpression') return true;
+    for (const key in child) {
+      if (key !== 'loc' && key !== 'leadingComments' && key !== 'trailingComments') stack.push(child[key]);
+    }
+  }
+  return false;
 }
 
 /**

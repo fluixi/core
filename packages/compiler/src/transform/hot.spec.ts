@@ -46,6 +46,23 @@ describe('hotRewrite', () => {
     expect(hotRewrite('export const MAX_ITEMS = 3;\nexport function Card() { return null; }\n', id)).toBeNull();
   });
 
+  it('leaves a capitalised function returning an object alone: it is not a component', () => {
+    const options = 'export const Opts = () => ({ name: "cube", data: () => "x" });\n';
+    expect(hotRewrite(options, '/app/src/cube.ts')).toBeNull();
+    expect(hotRewrite('export function Settings() { return { size: 1 }; }\n', '/app/src/a.ts')).toBeNull();
+    expect(hotRewrite('const Opts = () => ({ a: 1 });\nexport { Opts };\n', '/app/src/a.ts')).toBeNull();
+    expect(hotRewrite('export default function config() { if (x) return { a: 1 }; return { a: 2 }; }\n', '/app/src/a.ts')).toBeNull();
+    expect(hotRewrite('export const Opts = () => ({ a: 1 }) as const;\n', '/app/src/a.ts')).toBeNull();
+  });
+
+  it('still wraps components, including ones whose inner functions return objects', () => {
+    expect(hotRewrite('export const Card = (p) => <div>{p.title}</div>;\n', '/app/src/a.tsx')).toContain('__fxh.component("Card", Card)');
+    expect(hotRewrite('export function Canvas() { return $html`<canvas />`; }\n', '/app/src/a.ts')).toContain('__fxh.component("Canvas", Canvas)');
+    expect(hotRewrite('export const Empty = () => null;\n', '/app/src/a.ts')).toContain('__fxh.component("Empty", Empty)');
+    const inner = 'export function Chart(p) { const style = () => { return { color: p.c }; }; return <div style={style()} />; }\n';
+    expect(hotRewrite(inner, '/app/src/a.tsx')).toContain('__fxh.component("Chart", Chart)');
+  });
+
   it('leaves a module alone when it holds state of its own', () => {
     expect(hotRewrite('const [n] = createSignal(0);\nexport function Card() { return n(); }\n', id)).toBeNull();
     expect(hotRewrite('const theme = _createContext();\nexport function Card() { return null; }\n', id)).toBeNull();
