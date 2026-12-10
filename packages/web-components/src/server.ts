@@ -26,11 +26,13 @@ interface ServerNodeLike {
   childNodes: unknown[];
   getAttribute(name: string): string | null;
   setAttribute(name: string, value: string): void;
+  removeAttribute(name: string): void;
   removeChild(child: unknown): unknown;
 }
 
 /** Where @fluixi/dom looks for the renderer it hands each attached custom element node to. */
 const ELEMENT_RENDERER = Symbol.for('fluixi.serverElementRenderer');
+const SERVER_PROP_SINK = Symbol.for('fluixi.serverPropSink');
 
 /**
  * Whether a value comes back from JSON as it went in: primitives, arrays, and objects with no
@@ -169,13 +171,28 @@ function renderOnServer(
   );
 
   node.setAttribute(SSR_ATTRIBUTE, '');
-  if (Object.keys(carried).length) {
+  const carry = () => {
+    if (!Object.keys(carried).length) return node.removeAttribute(SSR_PROPS_ATTRIBUTE);
     try {
       node.setAttribute(SSR_PROPS_ATTRIBUTE, JSON.stringify(carried));
     } catch {
       // A cycle: the client waits for hydration to assign it.
+      node.removeAttribute(SSR_PROPS_ATTRIBUTE);
     }
-  }
+  };
+  carry();
+  // A prop written after this render, such as route data that settled while the page rendered:
+  // the element takes it and renders again, and the client is handed the value it ended with.
+  // Before, the element kept its first props, so the page went out without its data.
+  const states = serverAccess.states(element);
+  (node as unknown as Record<symbol, (name: string, value: unknown) => void>)[SERVER_PROP_SINK] = (name, value) => {
+    const state = states[name];
+    if (!state) return;
+    state.write(value);
+    if (value !== null && typeof value === 'object' && isPlainData(value)) carried[name] = value;
+    else delete carried[name];
+    carry();
+  };
 }
 
 // One renderer for every copy: a class is rendered through the access of the copy it extends.

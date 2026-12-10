@@ -47,6 +47,24 @@ describe('an element the server rendered', () => {
     expect([...host.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['A', 'B', 'C']);
   });
 
+  it('keeps a value the page assigned before upgrade over the one the server carried', async () => {
+    class Chooser extends typedElement({ items: prop.object<string[]>([]) }) {
+      protected override render(): unknown {
+        return h('ul', () => this.items.map((item) => h('li', item)));
+      }
+    }
+    // The server rendered before the page had its data, and carried the empty list.
+    document.body.innerHTML = '<fx-hydrate-chooser data-fx-ssr data-fx-props="{&quot;items&quot;:[]}"><ul></ul></fx-hydrate-chooser>';
+    const host = document.querySelector('fx-hydrate-chooser') as HTMLElement & { items: string[] };
+    host.items = ['admin tabaxal', 'org 1'];
+
+    defineCustomElement('fx-hydrate-chooser', Chooser);
+    await Promise.resolve();
+
+    expect(host.items).toEqual(['admin tabaxal', 'org 1']);
+    expect([...host.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['admin tabaxal', 'org 1']);
+  });
+
   it('adopts a node built before a list that follows it', async () => {
     class Rail extends typedElement({ items: prop.object<string[]>([]) }) {
       protected override render(): unknown {

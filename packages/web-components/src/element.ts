@@ -387,6 +387,7 @@ export class HTMLReactiveElement extends BaseElement {
   #deferred: Map<string, () => void> | null = null;
 
   #writeFromOutside(name: string, value: unknown, apply: () => void = () => stateOf(this, name).write(value)): void {
+    if (!this.#built) this.#assigned.add(name);
     // Only a page that hydrates can be mid-hydration, and only element hydration makes one wait.
     const hydrator = installedHydrator();
     if (!this.#built || !hydrator?.pending?.()) {
@@ -407,6 +408,8 @@ export class HTMLReactiveElement extends BaseElement {
   #statesCache: Record<string, PropState<unknown>> | null = null;
   /** Prop values kept across a real removal, for the signals the next scope re-creates. */
   #carried: Record<string, unknown> | null = null;
+  /** Props the page assigned before the element was built: they win over the server's carried copy. */
+  #assigned = new Set<string>();
   #dispose: (() => void) | null = null;
   #root: ShadowRoot | HTMLElement = this;
   #authored: ChildNode[] = [];
@@ -584,6 +587,7 @@ export class HTMLReactiveElement extends BaseElement {
       if (!Object.prototype.hasOwnProperty.call(this, name)) continue;
       const value = (this as unknown as Record<string, unknown>)[name];
       delete (this as unknown as Record<string, unknown>)[name];
+      this.#assigned.add(name);
       if (warn && (typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment())) {
         console.warn(
           `[fluixi] <${this.localName}> has a class field named "${name}", which hides the declared prop. ` +
@@ -638,7 +642,11 @@ export class HTMLReactiveElement extends BaseElement {
       if (json) {
         try {
           const states = this.#states();
-          for (const [name, value] of Object.entries(JSON.parse(json) as Record<string, unknown>)) states[name]?.write(value);
+          // The page's own value for a prop is newer than the server's: the server rendered
+          // before it had it, or the value changed since.
+          for (const [name, value] of Object.entries(JSON.parse(json) as Record<string, unknown>)) {
+            if (!this.#assigned.has(name)) states[name]?.write(value);
+          }
         } catch {
           // Malformed: hydration assigns them as properties.
         }

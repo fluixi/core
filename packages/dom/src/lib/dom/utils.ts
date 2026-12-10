@@ -56,6 +56,11 @@ export function applyElementProp(
 
 /** Where a server node keeps the props its custom element was given. Read by @fluixi/web-components. */
 export const SERVER_PROPS = Symbol.for('fluixi.serverProps');
+/**
+ * Set by @fluixi/web-components on a node it has rendered: a prop written after that render
+ * (route data that settled, a signal that changed) reaches the element, which renders again.
+ */
+export const SERVER_PROP_SINK = Symbol.for('fluixi.serverPropSink');
 
 /**
  * A custom element's prop during a server render.
@@ -70,6 +75,7 @@ export function serverCustomElementProp(element: Element, name: string, value: u
   // Every value, objects included, for the element's own server render to read back.
   const recorded = ((element as unknown as Record<symbol, Record<string, unknown>>)[SERVER_PROPS] ??= {});
   recorded[name] = value;
+  (element as unknown as Record<symbol, ((name: string, value: unknown) => void) | undefined>)[SERVER_PROP_SINK]?.(name, value);
   if (value == null || value === false) element.removeAttribute(name);
   else if (value === true) element.setAttribute(name, '');
   else if (typeof value === 'string' || typeof value === 'number') element.setAttribute(name, String(value));

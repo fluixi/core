@@ -40,6 +40,46 @@ describe('an element rendered on the server', () => {
     expect(out).toMatch(/data-fx-props="\{&quot;items&quot;:\[&quot;Maison Ndiaye&quot;,&quot;Keur Tech&quot;\]\}"/);
   });
 
+  it('renders again with props that settle during an async render, and carries the final ones', async () => {
+    const { typedElement, prop, defineCustomElement } = await import('./index.js');
+    const { createNativeElement, insert, spread } = await import('@fluixi/dom');
+    const { renderToStringAsync } = await import('@fluixi/dom/server');
+    const { createResource } = await import('@fluixi/reactive/signal');
+    const h = (tag: string, children: unknown) => {
+      const node = createNativeElement(tag);
+      insert(node, children as never);
+      return node;
+    };
+    class Chooser extends typedElement({ heading: prop.string(''), items: prop.object<string[]>([]) }) {
+      protected override render(): unknown {
+        return [h('h2', () => this.heading), h('ul', () => this.items.map((item) => h('li', item)))];
+      }
+    }
+    defineCustomElement('fx-ssr-chooser', Chooser);
+
+    const out = await renderToStringAsync(() => {
+      // Route data: empty when the element is first rendered, there once the fetch settles.
+      const [memberships] = createResource(async () => ['admin tabaxal', 'org 1']);
+      const chooser = createNativeElement('fx-ssr-chooser');
+      spread({
+        element: chooser,
+        props: {
+          heading: () => ((memberships() ?? []).length > 1 ? 'Several' : 'One'),
+          items: () => memberships() ?? [],
+        },
+        isCustomElement: true,
+        accessors: ['heading', 'items'],
+      });
+      const section = createNativeElement('section');
+      section.appendChild(chooser);
+      return section;
+    }, { hydrationKeys: false });
+
+    expect(out).toContain('<h2>Several</h2>');
+    expect(out).toMatch(/<li[^>]*>admin tabaxal<\/li><li[^>]*>org 1<\/li>/);
+    expect(out).toMatch(/data-fx-props="\{&quot;items&quot;:\[&quot;admin tabaxal&quot;,&quot;org 1&quot;\]\}"/);
+  });
+
   it('puts what render() writes to its host into the server HTML', async () => {
     const { HTMLReactiveElement, defineCustomElement } = await import('./index.js');
     const { createNativeElement } = await import('@fluixi/dom');
