@@ -22,6 +22,15 @@ interface Collector {
 }
 
 const collectors = new WeakMap<ResourceCache, Collector>();
+const unreadListeners = new WeakMap<ResourceCache, Set<(key: string) => void>>();
+
+/** Calls `listener` with a key no mounted query reads any more. A query that reads it again at once (an effect running again) does not count as leaving. */
+export function onUnread(cache: ResourceCache, listener: (key: string) => void): () => void {
+  let listeners = unreadListeners.get(cache);
+  if (!listeners) unreadListeners.set(cache, (listeners = new Set()));
+  listeners.add(listener);
+  return () => void listeners!.delete(listener);
+}
 
 function collectorOf(cache: ResourceCache): Collector | undefined {
   if (typeof window === 'undefined') return undefined;
@@ -60,6 +69,11 @@ export function retain(cache: ResourceCache, key: string, keep: number): () => v
     if (left > 0) collector.readers.set(key, left);
     else collector.readers.delete(key);
     collector.lastRead.set(key, Date.now());
+    if (left > 0) return;
+    queueMicrotask(() => {
+      if (collector.readers.has(key)) return;
+      for (const listener of [...(unreadListeners.get(cache) ?? [])]) listener(key);
+    });
   };
 }
 

@@ -138,6 +138,17 @@ When the tab comes back into view or the network comes back, a query on screen f
 its value is past its `ttl` or its last fetch failed; a fresh value is left alone. `refreshOn`
 chooses the moments: `['focus', 'online']` by default, `[]` for none.
 
+A failed fetch is tried again: twice in a browser, after 1 s then 2 s (the wait doubles, at most
+30 s), never in a server render. An error whose `status` is from 400 to 499 is not retried, since
+asking again gets the same answer. `retry` takes a count, or `(count, error) => boolean` to decide.
+
+The fetcher also receives `{ signal }`, after the key when there is one. It aborts when the entry
+is dropped or no query on screen reads it any more; pass it to `fetch` so the request stops:
+
+```ts
+const deal = query(dealId, (id, { signal }) => fetch(`/api/deals/${id}`, { signal }).then((r) => r.json()));
+```
+
 A value fetched during the server render travels to the browser with the page, like a plain
 resource's, and the first read there takes it instead of fetching again. In a start app,
 `$query` needs no import.

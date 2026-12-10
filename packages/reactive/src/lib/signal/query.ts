@@ -32,7 +32,8 @@ import {
   untrack,
 } from './graph/compat.js';
 import { getOwner } from './graph/runtime.js';
-import { keepFor, retain } from './collect.js';
+import { keepFor, onUnread, retain } from './collect.js';
+import { defaultRetry, withRetry, type FetchInfo, type RetryOption } from './retry.js';
 import { onRefresh, REFRESH_EVENTS, type RefreshEvent } from './refresh.js';
 // Graph-agnostic SSR hooks, the same ones graph/resource.ts uses.
 import {
@@ -66,6 +67,12 @@ export interface QueryOptions {
    * tab coming back into view, the network coming back. Default both; `[]` turns it off.
    */
   refreshOn?: readonly RefreshEvent[];
+  /**
+   * How many times to try a failed fetch again, waiting 1 s, 2 s, 4 s and so on (at most 30 s), or
+   * a function of the attempt count and the error. A number never retries an error whose `status`
+   * is 4xx. Default 2 in a browser, 0 in a server render.
+   */
+  retry?: RetryOption;
   /**
    * Cache namespace. Two calls that share the same `name` share their cache
    * entries. When omitted, each `query` call gets a
@@ -115,11 +122,37 @@ export type QueryHandle<T> = Query<T> & QueryActions<T>;
 const $SIGNAL = Symbol.for('signal');
 const $RESOURCE = Symbol.for('resource');
 
+/**
+ * The abort controller of each request running in a cache. A request stops when its entry is
+ * dropped or nobody reads it any more, so it no longer uses the network for nothing.
+ */
+const requestControllers = new WeakMap<ResourceCache, Map<string, AbortController>>();
+
+function controllersOf(cache: ResourceCache): Map<string, AbortController> {
+  let controllers = requestControllers.get(cache);
+  if (controllers) return controllers;
+  const map = new Map<string, AbortController>();
+  requestControllers.set(cache, map);
+  const stop = (key: string) => {
+    const controller = map.get(key);
+    if (!controller) return;
+    map.delete(key);
+    if (cache.inflight.has(key)) cache.inflight.delete(key);
+    controller.abort();
+  };
+  cache.onDrop?.((key) => {
+    if (key === null) for (const each of [...map.keys()]) stop(each);
+    else stop(key);
+  });
+  onUnread(cache, stop);
+  return map;
+}
+
 // ── Implementation ─────────────────────────────────────────────────────────────
 
 /** Not keyed by a reactive value. */
 export function query<T>(
-  fetcher: () => Promise<T> | T,
+  fetcher: (info: FetchInfo) => Promise<T> | T,
   options?: QueryOptions,
 ): QueryHandle<T>;
 
@@ -129,18 +162,18 @@ export function query<T>(
  */
 export function query<T, S>(
   source: () => S | false | null | undefined,
-  fetcher: (key: S) => Promise<T> | T,
+  fetcher: (key: S, info: FetchInfo) => Promise<T> | T,
   options?: QueryOptions,
 ): QueryHandle<T>;
 
 export function query<T, S = true>(
-  sourceOrFetcher: (() => S | false | null | undefined) | (() => Promise<T> | T),
-  fetcherOrOptions?: ((key: S) => Promise<T> | T) | QueryOptions,
+  sourceOrFetcher: (() => S | false | null | undefined) | ((info: FetchInfo) => Promise<T> | T),
+  fetcherOrOptions?: ((key: S, info: FetchInfo) => Promise<T> | T) | QueryOptions,
   opts: QueryOptions = {},
 ): QueryHandle<T> {
   // ── Normalise overloads ──────────────────────────────────────────────────
   let sourceFn: () => S | false | null | undefined;
-  let fetchFn: (key: S) => Promise<T> | T;
+  let fetchFn: (key: S, info: FetchInfo) => Promise<T> | T;
   let options: QueryOptions;
 
   if (typeof fetcherOrOptions === 'function') {
@@ -150,7 +183,8 @@ export function query<T, S = true>(
   } else {
     // No source: treat the first arg as fetcher, source = () => true
     sourceFn = () => true as unknown as S;
-    fetchFn = sourceOrFetcher as unknown as (key: S) => Promise<T> | T;
+    const fetcher = sourceOrFetcher as (info: FetchInfo) => Promise<T> | T;
+    fetchFn = (_key, info) => fetcher(info);
     options = (fetcherOrOptions as QueryOptions) ?? opts;
   }
 
@@ -161,9 +195,11 @@ export function query<T, S = true>(
   } = options;
   const keep = keepFor(options.gcTime, ttl);
   const refreshOn = options.refreshOn ?? REFRESH_EVENTS;
+  const retry = options.retry ?? defaultRetry();
 
   const ns = name;
   const cache = options.cache ?? currentResourceCache();
+  const controllers = controllersOf(cache);
   const inflight = cache.inflight;
   // The same transport as a plain resource: an id in creation order, matched on both sides.
   const ssrId = options.transport === false ? undefined : nextResourceId();
@@ -224,8 +260,13 @@ export function query<T, S = true>(
 
     // A request dropped while it ran no longer writes: a newer one owns the key.
     const current = () => inflight.get(ck) === promise;
-    const promise: Promise<T> = Promise.resolve(fetchFn(key)).then(
+    const controller = new AbortController();
+    const done = () => {
+      if (controllers.get(ck) === controller) controllers.delete(ck);
+    };
+    const promise: Promise<T> = withRetry(() => fetchFn(key, { signal: controller.signal }), controller.signal, retry).then(
       (v) => {
+        done();
         if (current()) {
           cache.set(ck, { value: v, timestamp: Date.now() });
           inflight.delete(ck);
@@ -233,11 +274,13 @@ export function query<T, S = true>(
         return v;
       },
       (e) => {
+        done();
         if (current()) inflight.delete(ck);
         throw e;
       },
     );
     inflight.set(ck, promise);
+    controllers.set(ck, controller);
 
     if (!background) {
       trackResourcePromise(promise); // server async SSR: collect & await

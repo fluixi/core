@@ -139,6 +139,19 @@ Quand l'onglet redevient visible ou que le réseau revient, une query affichée 
 valeur a dépassé son `ttl` ou si son dernier chargement a échoué ; une valeur fraîche reste.
 `refreshOn` choisit ces moments : `['focus', 'online']` par défaut, `[]` pour aucun.
 
+Un chargement qui échoue est retenté : deux fois dans le navigateur, après 1 s puis 2 s (l'attente
+double, 30 s au plus), jamais dans un rendu serveur. Une erreur dont le `status` va de 400 à 499
+n'est pas retentée : redemander donne la même réponse. `retry` prend un nombre, ou
+`(count, error) => boolean` pour décider.
+
+Le fetcher reçoit aussi `{ signal }`, après la clé quand il y en a une. Il est annulé quand l'entrée
+est supprimée ou qu'aucune query affichée ne la lit plus ; passez-le à `fetch` pour arrêter la
+requête :
+
+```ts
+const deal = query(dealId, (id, { signal }) => fetch(`/api/deals/${id}`, { signal }).then((r) => r.json()));
+```
+
 Une valeur chargée pendant le rendu serveur voyage vers le navigateur avec la page, comme celle
 d'une ressource ordinaire, et la première lecture là-bas la prend au lieu de recharger. Dans une
 application start, `$query` n'a pas besoin d'import.

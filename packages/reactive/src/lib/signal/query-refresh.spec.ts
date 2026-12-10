@@ -52,7 +52,7 @@ describe('refreshing on focus and reconnect', () => {
       if (fail) throw new Error('offline');
       return 'v';
     });
-    const { handle, dispose } = mount(fetcher);
+    const { handle, dispose } = mount(fetcher, { retry: 0 });
     await settle();
     expect(handle.error).toBeInstanceOf(Error);
     fail = false;
