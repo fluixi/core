@@ -137,7 +137,8 @@ const requestControllers = new WeakMap<ResourceCache, Map<string, AbortControlle
 /** Queries reading a cache hear of each write made by `update` or `updateQueries`, by key. */
 const writeListeners = new WeakMap<ResourceCache, Set<(key: string) => void>>();
 
-function onWrite(cache: ResourceCache, listener: (key: string) => void): () => void {
+/** @internal For `cache()` in `@fluixi/core`: hears each write made by `update` or `updateQueries`. */
+export function onWrite(cache: ResourceCache, listener: (key: string) => void): () => void {
   let listeners = writeListeners.get(cache);
   if (!listeners) writeListeners.set(cache, (listeners = new Set()));
   listeners.add(listener);

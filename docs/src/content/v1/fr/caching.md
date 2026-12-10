@@ -166,7 +166,8 @@ try {
 ```
 
 `updateQueries('deals', (value, key) => next)` fait de même pour toutes les entrées d'un nom,
-comme chaque liste filtrée qui contient l'affaire, et rend un seul `undo()`.
+comme chaque liste filtrée qui contient l'affaire, et rend un seul `undo()`. Elle écrit aussi les
+entrées `cache()` de ce nom ; les routes affichées rechargent alors et montrent la valeur écrite.
 
 Une liste lue page par page (« charger plus ») est une seule entrée, qui contient les pages déjà
 chargées :

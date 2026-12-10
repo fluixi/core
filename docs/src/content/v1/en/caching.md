@@ -163,7 +163,8 @@ try {
 ```
 
 `updateQueries('deals', (value, key) => next)` does the same for every entry of a name, such as
-each filtered list holding the deal, and returns one `undo()`.
+each filtered list holding the deal, and returns one `undo()`. It also writes `cache()` entries of
+that name; the routes on screen then load again and show the written value.
 
 A list read a page at a time ("load more") is one entry holding the pages loaded so far:
 

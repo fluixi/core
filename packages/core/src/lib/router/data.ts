@@ -11,7 +11,7 @@ import {
 } from '@fluixi/reactive/signal';
 
 import { currentResourceCache, type ResourceCache } from '@fluixi/reactive/signal';
-import { keepFor, noteRead } from '@fluixi/reactive/query';
+import { keepFor, noteRead, onWrite } from '@fluixi/reactive/query';
 
 import { useContext, createContext } from '../context/context.js';
 
@@ -65,6 +65,26 @@ export function onRevalidate(listener: () => void): () => void {
 const reloadMounted = () => {
   for (const listener of [...revalidationListeners]) listener();
 };
+
+// Names made with `cache()`, and the stores whose writes are followed: an entry written by
+// `update` or `updateQueries` reloads the routes on screen, so they show the written value.
+const cacheNames = new Set<string>();
+const followed = new WeakSet<ResourceCache>();
+let reloadQueued = false;
+function followWrites(store: ResourceCache): void {
+  if (followed.has(store)) return;
+  followed.add(store);
+  onWrite(store, (key) => {
+    const name = key.slice(0, key.indexOf(':'));
+    if (!cacheNames.has(name) || reloadQueued) return;
+    // One reload for all the entries a single `updateQueries` writes.
+    reloadQueued = true;
+    queueMicrotask(() => {
+      reloadQueued = false;
+      reloadMounted();
+    });
+  });
+}
 // Hot reload calls it when a route's `routeData` changes (`@fluixi/dom/hot`), by a global key
 // so neither package imports the other.
 (globalThis as Record<symbol, unknown>)[Symbol.for('fluixi.hot.reloadRouteData')] = reloadMounted;
@@ -91,6 +111,7 @@ export function cache<T, Args extends any[]>(
 ): (...args: Args) => Promise<T> {
   const { ttl = Infinity, staleWhileRevalidate = true } = options;
   const keep = keepFor(options.gcTime, ttl);
+  cacheNames.add(name);
   return (...args: Args): Promise<T> => {
     const store = options.cache ?? currentResourceCache();
     const key = name + ':' + JSON.stringify(args);
@@ -117,6 +138,7 @@ export function cache<T, Args extends any[]>(
     };
 
     noteRead(store, key, keep);
+    followWrites(store);
     const hit = store.get(key);
     if (hit && (ttl === Infinity || Date.now() - hit.timestamp <= ttl)) return Promise.resolve(hit.value as T);
     if (hit && staleWhileRevalidate) {
