@@ -1,6 +1,6 @@
 import { createServer as createHttp } from 'node:http';
-import { readFileSync, existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { readFileSync, existsSync, realpathSync } from 'node:fs';
+import { resolve, sep } from 'node:path';
 import { createRequire } from 'node:module';
 import { aliasesFromTsconfig } from '../tsconfig-paths.js';
 import { SERVER_BUNDLED } from '../adapter.js';
@@ -275,21 +275,22 @@ export async function dev(config: FluixiConfig = {}): Promise<void> {
  * static imports, and routes are lazy imports of a plugin virtual: a dependency first imported by
  * a route was found only when that route was opened, and Vite then reloaded the whole page to
  * add it. The route files are scanned up front instead, and the hydration import this plugin
- * adds to the client entry, which the scanner cannot read, is named outright.
+ * adds to the client entry, which the scanner cannot read, is named outright when installed.
  */
 export function devOptimizeDeps(
   cfg: Pick<ResolvedConfig, 'root' | 'clientEntry' | 'routesDir'>,
-  installed: (id: string) => boolean = (id) => {
+  prebundled: (id: string) => boolean = (id) => {
     try {
-      createRequire(resolve(cfg.root, 'package.json')).resolve(id);
-      return true;
+      return realpathSync(createRequire(resolve(cfg.root, 'package.json')).resolve(id)).includes(`${sep}node_modules${sep}`);
     } catch {
       return false;
     }
   },
 ): { entries: string[]; include: string[] } {
-  // Not installed: the client entry imports nothing for elements.
-  const include = installed(ELEMENT_HYDRATION) ? [ELEMENT_HYDRATION] : [];
+  // Only a package Vite pre-bundles anyway. Not installed, the client entry imports nothing for
+  // elements; linked from a workspace, Vite serves the package from source, and naming its
+  // subpath here bundled a second copy of the element runtime, so no element rendered.
+  const include = prebundled(ELEMENT_HYDRATION) ? [ELEMENT_HYDRATION] : [];
   return {
     entries: [cfg.clientEntry, `${cfg.routesDir}/**/*.{ts,tsx,js,jsx}`, `!${cfg.routesDir}/**/*.{spec,test}.*`],
     include,

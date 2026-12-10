@@ -8,7 +8,7 @@ describe('devOptimizeDeps', () => {
     expect(devOptimizeDeps(cfg, () => false).entries).toEqual(['src/entry-client.tsx', 'src/routes/**/*.{ts,tsx,js,jsx}', '!src/routes/**/*.{spec,test}.*']);
   });
 
-  it('pre-bundles the hydration import only when the elements package is installed', () => {
+  it('pre-bundles the hydration import only when Vite pre-bundles the package anyway (installed, not linked)', () => {
     expect(devOptimizeDeps(cfg, (id) => id === '@fluixi/web-components/hydrate').include).toEqual(['@fluixi/web-components/hydrate']);
     expect(devOptimizeDeps(cfg, () => false).include).toEqual([]);
   });
