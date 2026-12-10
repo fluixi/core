@@ -152,6 +152,22 @@ requête :
 const deal = query(dealId, (id, { signal }) => fetch(`/api/deals/${id}`, { signal }).then((r) => r.json()));
 ```
 
+Pour montrer un changement avant que le serveur le confirme, écrivez l'entrée : chaque query qui
+la lit affiche la nouvelle valeur tout de suite, et `undo()` remet l'ancienne si l'écriture échoue.
+Un chargement arrivé entre-temps l'emporte sur `undo()`.
+
+```ts
+const undo = deals.update((list) => list.map((d) => (d.id === id ? { ...d, stageId } : d)));
+try {
+  await api.post(`/deals/${id}/move`, { stageId });
+} catch {
+  undo();
+}
+```
+
+`updateQueries('deals', (value, key) => next)` fait de même pour toutes les entrées d'un nom,
+comme chaque liste filtrée qui contient l'affaire, et rend un seul `undo()`.
+
 Une valeur chargée pendant le rendu serveur voyage vers le navigateur avec la page, comme celle
 d'une ressource ordinaire, et la première lecture là-bas la prend au lieu de recharger. Dans une
 application start, `$query` n'a pas besoin d'import.

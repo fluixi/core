@@ -149,6 +149,22 @@ is dropped or no query on screen reads it any more; pass it to `fetch` so the re
 const deal = query(dealId, (id, { signal }) => fetch(`/api/deals/${id}`, { signal }).then((r) => r.json()));
 ```
 
+To show a change before the server confirms it, write the entry: every query reading it shows
+the new value at once, and `undo()` puts the old one back if the write fails. A fetch that lands
+in between wins over `undo()`.
+
+```ts
+const undo = deals.update((list) => list.map((d) => (d.id === id ? { ...d, stageId } : d)));
+try {
+  await api.post(`/deals/${id}/move`, { stageId });
+} catch {
+  undo();
+}
+```
+
+`updateQueries('deals', (value, key) => next)` does the same for every entry of a name, such as
+each filtered list holding the deal, and returns one `undo()`.
+
 A value fetched during the server render travels to the browser with the page, like a plain
 resource's, and the first read there takes it instead of fetching again. In a start app,
 `$query` needs no import.

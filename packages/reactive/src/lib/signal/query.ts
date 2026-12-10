@@ -111,6 +111,12 @@ export interface QueryActions<T> {
   refetch: () => void;
   /** Drop the entry for the current key and fetch again. */
   invalidate: () => void;
+  /**
+   * Writes the entry for the current key, so every query reading it shows `fn`'s result at once:
+   * a change shown before the server confirms it. Returns `undo()`, which puts the old value back
+   * unless the entry changed since (a fetch that landed wins).
+   */
+  update: (fn: (value: T | undefined) => T) => () => void;
 }
 
 /** One binding: the accessor, with the actions on it. */
@@ -127,6 +133,34 @@ const $RESOURCE = Symbol.for('resource');
  * dropped or nobody reads it any more, so it no longer uses the network for nothing.
  */
 const requestControllers = new WeakMap<ResourceCache, Map<string, AbortController>>();
+
+/** Queries reading a cache hear of each write made by `update` or `updateQueries`, by key. */
+const writeListeners = new WeakMap<ResourceCache, Set<(key: string) => void>>();
+
+function onWrite(cache: ResourceCache, listener: (key: string) => void): () => void {
+  let listeners = writeListeners.get(cache);
+  if (!listeners) writeListeners.set(cache, (listeners = new Set()));
+  listeners.add(listener);
+  return () => void listeners!.delete(listener);
+}
+
+/** Writes `next` to `key` and tells the queries reading it; returns the undo. */
+function write(cache: ResourceCache, key: string, next: unknown): () => void {
+  const before = cache.get(key);
+  const written = { value: next, timestamp: before?.timestamp ?? Date.now() };
+  const announce = () => {
+    for (const listener of [...(writeListeners.get(cache) ?? [])]) listener(key);
+  };
+  cache.set(key, written);
+  announce();
+  return () => {
+    if (cache.get(key) !== written) return;
+    if (before) {
+      cache.set(key, before);
+      announce();
+    } else cache.delete(key);
+  };
+}
 
 function controllersOf(cache: ResourceCache): Map<string, AbortController> {
   let controllers = requestControllers.get(cache);
@@ -457,10 +491,52 @@ export function query<T, S = true>(
   });
   if (unsubscribe && getOwner()) onCleanup(unsubscribe);
 
-  return Object.assign(resource, { mutate: setValue, refetch, invalidate }) as QueryHandle<T>;
+  // A write to the entry this query shows, from any query: show the written value.
+  const stopWrites = onWrite(cache, (written) => {
+    const key = untrack(sourceFn);
+    if (key === null || key === undefined || key === false || written !== buildKey(key as S)) return;
+    const entry = cache.get(written);
+    if (!entry) return;
+    batch(() => {
+      setValue(() => entry.value as T);
+      setResourceState('ready');
+      setResourceError(undefined);
+    });
+  });
+  if (getOwner()) onCleanup(stopWrites);
+
+  const update = (fn: (value: T | undefined) => T): (() => void) => {
+    const key = untrack(sourceFn);
+    if (key === null || key === undefined || key === false) return () => {};
+    const ck = buildKey(key as S);
+    const current = cache.get(ck);
+    return write(cache, ck, fn(current ? (current.value as T) : untrack(value)));
+  };
+
+  return Object.assign(resource, { mutate: setValue, refetch, invalidate, update }) as QueryHandle<T>;
 }
 
 // ── Cache utilities ────────────────────────────────────────────────────────────
+
+/**
+ * Writes every entry of `name` with `fn(value, key)`, so the queries reading them show the result
+ * at once: a deal changed in every list that holds it. `fn` returning the same value leaves an
+ * entry alone. Returns one `undo()` for all of them, each put back unless it changed since.
+ */
+export function updateQueries<T>(name: string, fn: (value: T, key: string) => T, cache: ResourceCache = currentResourceCache()): () => void {
+  const prefix = `${name}:`;
+  const undos: (() => void)[] = [];
+  for (const key of [...cache.keys()]) {
+    if (!key.startsWith(prefix)) continue;
+    const entry = cache.get(key);
+    if (!entry) continue;
+    const next = fn(entry.value as T, key);
+    if (next !== entry.value) undos.push(write(cache, key, next));
+  }
+  return () => {
+    for (const undo of undos.reverse()) undo();
+  };
+}
 
 /**
  * Drops cached entries in the current scope: those of one `name`, or all of them. On a
