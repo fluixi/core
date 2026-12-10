@@ -33,6 +33,7 @@ import {
 } from './graph/compat.js';
 import { getOwner } from './graph/runtime.js';
 import { keepFor, retain } from './collect.js';
+import { onRefresh, REFRESH_EVENTS, type RefreshEvent } from './refresh.js';
 // Graph-agnostic SSR hooks, the same ones graph/resource.ts uses.
 import {
   currentResourceCache,
@@ -60,6 +61,11 @@ export interface QueryOptions {
    * five minutes; `Infinity` keeps it until it is invalidated. Browser only.
    */
   gcTime?: number;
+  /**
+   * When to fetch again a value past its `ttl`, or one that failed, while a query shows it: the
+   * tab coming back into view, the network coming back. Default both; `[]` turns it off.
+   */
+  refreshOn?: readonly RefreshEvent[];
   /**
    * Cache namespace. Two calls that share the same `name` share their cache
    * entries. When omitted, each `query` call gets a
@@ -154,6 +160,7 @@ export function query<T, S = true>(
     staleWhileRevalidate = true,
   } = options;
   const keep = keepFor(options.gcTime, ttl);
+  const refreshOn = options.refreshOn ?? REFRESH_EVENTS;
 
   const ns = name;
   const cache = options.cache ?? currentResourceCache();
@@ -303,6 +310,11 @@ export function query<T, S = true>(
     onCleanup(() => { cancelled = true; });
     // Read while this run lasts: the entry is not collected under a mounted query.
     onCleanup(retain(cache, ck, keep));
+    // Back to the tab, or back online: a value past its ttl, or a failed fetch, is fetched again.
+    onCleanup(onRefresh(refreshOn, () => {
+      const entry = cache.get(ck);
+      if (untrack(resourceState) === 'errored' || (entry && !isFresh(entry))) refetch();
+    }));
 
     const cached = cache.get(ck) as { value: T; timestamp: number } | undefined;
 

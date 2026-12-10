@@ -135,6 +135,10 @@ workspace.invalidate(); // retire l'entrée et recharge
 propre entrée, et revenir à l'un d'eux la sert depuis le cache. Le fetcher reçoit toujours la
 seule clé de la source.
 
+Quand l'onglet redevient visible ou que le réseau revient, une query affichée recharge si sa
+valeur a dépassé son `ttl` ou si son dernier chargement a échoué ; une valeur fraîche reste.
+`refreshOn` choisit ces moments : `['focus', 'online']` par défaut, `[]` pour aucun.
+
 Une valeur chargée pendant le rendu serveur voyage vers le navigateur avec la page, comme celle
 d'une ressource ordinaire, et la première lecture là-bas la prend au lieu de recharger. Dans une
 application start, `$query` n'a pas besoin d'import.

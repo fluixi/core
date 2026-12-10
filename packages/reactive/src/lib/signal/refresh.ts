@@ -1,0 +1,32 @@
+/**
+ * The moments a page's data may have gone out of date while nobody looked: the tab coming back
+ * into view, the network coming back. One listener each per page, installed on first use.
+ */
+
+export const REFRESH_EVENTS = ['focus', 'online'] as const;
+export type RefreshEvent = (typeof REFRESH_EVENTS)[number];
+
+const handlers: Record<RefreshEvent, Set<() => void>> = { focus: new Set(), online: new Set() };
+let installed = false;
+
+function install(): void {
+  if (installed || typeof window === 'undefined' || typeof document === 'undefined') return;
+  installed = true;
+  const run = (event: RefreshEvent) => {
+    for (const handler of [...handlers[event]]) handler();
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') run('focus');
+  });
+  window.addEventListener('online', () => run('online'));
+}
+
+/** Calls `handler` on each of `events` until the returned function runs. Does nothing outside a browser. */
+export function onRefresh(events: readonly RefreshEvent[], handler: () => void): () => void {
+  if (events.length === 0 || typeof window === 'undefined') return () => {};
+  install();
+  for (const event of events) handlers[event].add(handler);
+  return () => {
+    for (const event of events) handlers[event].delete(handler);
+  };
+}
