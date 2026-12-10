@@ -29,6 +29,7 @@ name and the arguments, so `user('a')` and `user('b')` are two entries.
 | Option | Default | |
 | --- | --- | --- |
 | `ttl` | until revalidated | milliseconds a value stays fresh |
+| `gcTime` | 5 minutes | milliseconds an entry stays once nobody reads it, never less than `ttl`; `Infinity` keeps it. Browser only |
 | `staleWhileRevalidate` | `true` | once stale, return the old value at once and refresh behind it; the routes on screen load again when the new one lands |
 | `cache` | the request or the page | where entries live (`ResourceCache`) |
 

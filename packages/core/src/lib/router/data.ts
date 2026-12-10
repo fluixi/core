@@ -11,6 +11,7 @@ import {
 } from '@fluixi/reactive/signal';
 
 import { currentResourceCache, type ResourceCache } from '@fluixi/reactive/signal';
+import { keepFor, noteRead } from '@fluixi/reactive/query';
 
 import { useContext, createContext } from '../context/context.js';
 
@@ -41,6 +42,8 @@ export interface Submission<T, Args extends any[]> {
 export interface CacheOptions {
   /** Milliseconds a value stays fresh. Default: until revalidated. */
   ttl?: number;
+  /** Milliseconds an entry stays once nobody reads it, never less than `ttl`. Default five minutes. Browser only. */
+  gcTime?: number;
   /**
    * Once stale, return the old value at once and refresh in the background; the routes on
    * screen then load again and pick up the new one. Default true.
@@ -87,6 +90,7 @@ export function cache<T, Args extends any[]>(
   options: CacheOptions = {}
 ): (...args: Args) => Promise<T> {
   const { ttl = Infinity, staleWhileRevalidate = true } = options;
+  const keep = keepFor(options.gcTime, ttl);
   return (...args: Args): Promise<T> => {
     const store = options.cache ?? currentResourceCache();
     const key = name + ':' + JSON.stringify(args);
@@ -112,6 +116,7 @@ export function cache<T, Args extends any[]>(
       return promise;
     };
 
+    noteRead(store, key, keep);
     const hit = store.get(key);
     if (hit && (ttl === Infinity || Date.now() - hit.timestamp <= ttl)) return Promise.resolve(hit.value as T);
     if (hit && staleWhileRevalidate) {

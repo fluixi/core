@@ -32,6 +32,7 @@ import {
   untrack,
 } from './graph/compat.js';
 import { getOwner } from './graph/runtime.js';
+import { keepFor, retain } from './collect.js';
 // Graph-agnostic SSR hooks, the same ones graph/resource.ts uses.
 import {
   currentResourceCache,
@@ -54,6 +55,11 @@ export interface QueryOptions {
    * Default: `Infinity`, data lives until `invalidate()` is called.
    */
   ttl?: number;
+  /**
+   * Milliseconds an entry stays once no mounted query reads it, never less than `ttl`. Default
+   * five minutes; `Infinity` keeps it until it is invalidated. Browser only.
+   */
+  gcTime?: number;
   /**
    * Cache namespace. Two calls that share the same `name` share their cache
    * entries. When omitted, each `query` call gets a
@@ -147,6 +153,7 @@ export function query<T, S = true>(
     name = `_auto_${_autoId++}`,
     staleWhileRevalidate = true,
   } = options;
+  const keep = keepFor(options.gcTime, ttl);
 
   const ns = name;
   const cache = options.cache ?? currentResourceCache();
@@ -294,6 +301,8 @@ export function query<T, S = true>(
 
     let cancelled = false;
     onCleanup(() => { cancelled = true; });
+    // Read while this run lasts: the entry is not collected under a mounted query.
+    onCleanup(retain(cache, ck, keep));
 
     const cached = cache.get(ck) as { value: T; timestamp: number } | undefined;
 
@@ -410,3 +419,6 @@ export function clearQueries(name?: string, cache: ResourceCache = currentResour
 }
 
 export { createDropListeners, createResourceCache, type ResourceCache, type ResourceCacheEntry } from './graph/ssr-hooks.js';
+
+/** @internal For `cache()` in `@fluixi/core`: records a read so unused entries can be collected. */
+export { keepFor, noteRead } from './collect.js';

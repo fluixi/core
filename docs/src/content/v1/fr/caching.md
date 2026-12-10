@@ -29,6 +29,7 @@ est le nom plus les arguments : `user('a')` et `user('b')` sont deux entrées.
 | Option | Par défaut | |
 | --- | --- | --- |
 | `ttl` | jusqu'à revalidation | millisecondes pendant lesquelles une valeur reste fraîche |
+| `gcTime` | 5 minutes | millisecondes pendant lesquelles une entrée reste quand plus personne ne la lit, jamais moins que `ttl` ; `Infinity` la garde. Navigateur seulement |
 | `staleWhileRevalidate` | `true` | une fois périmée, renvoyer l'ancienne valeur tout de suite et rafraîchir derrière ; les routes à l'écran se rechargent à l'arrivée de la nouvelle |
 | `cache` | la requête ou la page | où vivent les entrées (`ResourceCache`) |
 
