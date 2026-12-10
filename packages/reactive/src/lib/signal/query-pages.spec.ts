@@ -131,6 +131,40 @@ describe('queryPages', () => {
     list.dispose();
   });
 
+  it('refreshes the loaded pages in one request with fetchPages, and loadMore goes on from its cursor', async () => {
+    const batches: number[] = [];
+    let list!: ReturnType<typeof queryPages<Page, number, string>>;
+    const dispose = createRoot((d) => {
+      list = queryPages(() => 'a', fetchPage, {
+        name: 'customers',
+        retry: 0,
+        next: (page) => page.next,
+        fetchPages: async (text, count) => {
+          batches.push(count);
+          const all = rows[text] ?? [];
+          const pages: Page[] = [];
+          for (let from = 0; pages.length < count && from < all.length; from += 2) {
+            pages.push({ items: all.slice(from, from + 2), next: from + 2 < all.length ? from + 2 : null });
+          }
+          return pages;
+        },
+      });
+      return d;
+    });
+    await settled();
+    await list.loadMore();
+    calls.length = 0;
+    clearQueries('customers');
+    await settled();
+    expect(batches).toEqual([2]);
+    expect(calls).toEqual([]);
+    expect(items(list)).toEqual(['a0', 'a1', 'a2', 'a3']);
+    await list.loadMore();
+    expect(calls).toEqual([4]);
+    expect(items(list)).toEqual(['a0', 'a1', 'a2', 'a3', 'a4']);
+    dispose();
+  });
+
   it('stops at a list shorter than before', async () => {
     const list = mount(() => 'a');
     await settled();

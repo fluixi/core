@@ -1,15 +1,22 @@
 /**
  * A list read a page at a time ("load more") kept as one query entry: the pages loaded so far.
- * Dropping the entry fetches the same number of pages again, each from the cursor the one
- * before it returned, so the list stays whole when rows moved between pages.
+ * Dropping the entry fetches the same number of pages again, so the list stays whole when rows
+ * moved between pages: in one request with `fetchPages`, otherwise each from the cursor the one
+ * before it returned.
  */
 import { createEffect, createSignal, onCleanup, untrack } from './graph/compat.js';
 import { query, type QueryHandle, type QueryOptions } from './query.js';
 import { defaultRetry, withRetry, type FetchInfo } from './retry.js';
 
-export interface QueryPagesOptions<P, C> extends QueryOptions {
+export interface QueryPagesOptions<P, C, S = unknown> extends QueryOptions {
   /** The cursor of the page after `page`, or `null` / `undefined` when it is the last. */
   next: (page: P, pages: readonly P[]) => C | null | undefined;
+  /**
+   * The first `count` pages in one request, for an API that takes a limit: refreshing a list then
+   * costs one request instead of one per page. The pages must end with the cursor `loadMore` goes
+   * on from. Without it, pages are fetched one after the other.
+   */
+  fetchPages?: (key: S, count: number, info: FetchInfo) => Promise<P[]> | P[];
 }
 
 export type QueryPagesHandle<P> = QueryHandle<{ pages: P[] }> & {
@@ -27,7 +34,7 @@ export type QueryPagesHandle<P> = QueryHandle<{ pages: P[] }> & {
 export function queryPages<P, C, S>(
   source: () => S | false | null | undefined,
   fetchPage: (key: S, cursor: C | undefined, info: FetchInfo) => Promise<P> | P,
-  options: QueryPagesOptions<P, C>,
+  options: QueryPagesOptions<P, C, S>,
 ): QueryPagesHandle<P> {
   const id = (key: S) => JSON.stringify(key);
   // The key the list on screen belongs to: a refetch of that key brings back as many pages as it
@@ -39,6 +46,11 @@ export function queryPages<P, C, S>(
     async (key: S, info: FetchInfo) => {
       const shown = shownKey === id(key) ? untrack(() => handle.latest) : undefined;
       const want = Math.max(1, shown?.pages.length ?? 1);
+      if (want > 1 && options.fetchPages) {
+        const pages = await options.fetchPages(key, want, info);
+        shownKey = id(key);
+        return { pages };
+      }
       const pages: P[] = [];
       let cursor: C | undefined;
       while (pages.length < want) {

@@ -187,7 +187,9 @@ customers.loadMore();   // ajoute la page suivante pour chaque query qui lit la 
 ```
 
 Quand l'entrée est supprimée, le même nombre de pages est rechargé, chacune depuis le curseur
-rendu par la précédente : la liste reste entière quand des lignes ont changé de page.
+rendu par la précédente : la liste reste entière quand des lignes ont changé de page. Quand l'API
+accepte une limite, donnez `fetchPages: (key, count) => ...` qui rend les `count` premières pages :
+le rechargement tient alors en une requête au lieu d'une par page.
 
 Une valeur chargée pendant le rendu serveur voyage vers le navigateur avec la page, comme celle
 d'une ressource ordinaire, et la première lecture là-bas la prend au lieu de recharger. Dans une

@@ -183,7 +183,9 @@ customers.loadMore();   // adds the next page for every query reading the list
 ```
 
 When the entry is dropped, the same number of pages is fetched again, each from the cursor the
-page before it returned, so the list stays whole when rows moved between pages.
+page before it returned, so the list stays whole when rows moved between pages. When the API takes
+a limit, give `fetchPages: (key, count) => ...` returning the first `count` pages: the refresh is
+then one request instead of one per page.
 
 A value fetched during the server render travels to the browser with the page, like a plain
 resource's, and the first read there takes it instead of fetching again. In a start app,
