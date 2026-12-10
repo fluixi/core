@@ -208,14 +208,18 @@ export function cachedResource<T, S = true>(
       return;
     }
 
+    // A request dropped while it ran no longer writes: a newer one owns the key.
+    const current = () => inflight.get(ck) === promise;
     const promise: Promise<T> = Promise.resolve(fetchFn(key)).then(
       (v) => {
-        cache.set(ck, { value: v, timestamp: Date.now() });
-        inflight.delete(ck);
+        if (current()) {
+          cache.set(ck, { value: v, timestamp: Date.now() });
+          inflight.delete(ck);
+        }
         return v;
       },
       (e) => {
-        inflight.delete(ck);
+        if (current()) inflight.delete(ck);
         throw e;
       },
     );
@@ -281,8 +285,9 @@ export function cachedResource<T, S = true>(
     // A value the server fetched for this page: the first read takes it as fresh.
     if (seed && prevKey === UNSET && !cache.get(ck)) cache.set(ck, { value: seed.value, timestamp: Date.now() });
 
-    // Clear cache on explicit invalidate
-    if (doInvalidate) dropOwn(ck);
+    // Clear cache on explicit invalidate. `invalidate()` dropped the key already; a request
+    // running now was started after it, by the handles that heard the drop, so it stays.
+    if (doInvalidate && cache.get(ck)) dropOwn(ck);
 
     const keyChanged = prevKey === UNSET || (key as unknown) !== prevKey;
     prevKey = key as S;
@@ -400,7 +405,8 @@ export function cachedResource<T, S = true>(
 export function clearCachedResources(name?: string, cache: ResourceCache = currentResourceCache()): void {
   if (name === undefined) return cache.clear();
   const prefix = `${name}:`;
-  for (const key of [...cache.keys()]) if (key.startsWith(prefix)) cache.delete(key);
+  // Requests still running count too: one may have been answered before the change.
+  for (const key of new Set([...cache.keys(), ...cache.inflight.keys()])) if (key.startsWith(prefix)) cache.delete(key);
 }
 
 export { createDropListeners, createResourceCache, type ResourceCache, type ResourceCacheEntry } from './graph/ssr-hooks.js';

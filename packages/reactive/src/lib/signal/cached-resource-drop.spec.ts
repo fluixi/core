@@ -91,3 +91,32 @@ describe('a dropped entry', () => {
     a.dispose();
   });
 });
+
+describe('a drop while the entry is being fetched', () => {
+  it('asks again, and the earlier answer neither shows nor stays in the cache', async () => {
+    cache = createResourceCache();
+    setResourceCacheScope(() => cache);
+    const answers: ((value: string) => void)[] = [];
+    const a = mount('stages', () => new Promise<string>((resolve) => answers.push(resolve)));
+    await settled();
+    answers[0]('stages-1');
+    await settled();
+    expect(a.handle.latest).toBe('stages-1');
+
+    clearCachedResources('stages');
+    await settled();
+    expect(answers).toHaveLength(2);
+    // A second change lands while the refetch it caused is still running.
+    clearCachedResources('stages');
+    await settled();
+    expect(answers).toHaveLength(3);
+
+    answers[2]('stages-3');
+    await settled();
+    answers[1]('stages-2');
+    await settled();
+    expect(a.handle.latest).toBe('stages-3');
+    expect([...cache.keys()].map((key) => cache.get(key)?.value)).toEqual(['stages-3']);
+    a.dispose();
+  });
+});

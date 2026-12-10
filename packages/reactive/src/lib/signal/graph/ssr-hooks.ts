@@ -90,8 +90,11 @@ export function createResourceCache(): ResourceCache {
   return {
     get: (key) => entries.get(key),
     set: (key, entry) => void entries.set(key, entry),
+    // A request still running for a dropped key may have been answered before the change that
+    // dropped it: it is forgotten, so the next read asks again, and readers hear of the drop.
     delete: (key) => {
-      if (entries.delete(key)) drops.notify(key);
+      const had = entries.delete(key);
+      if (inflight.delete(key) || had) drops.notify(key);
     },
     keys: () => entries.keys(),
     clear: () => {

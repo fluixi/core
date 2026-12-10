@@ -35,6 +35,7 @@ export function storageCache(storage: TypedStorage<any>, options: { ttl?: number
     },
     delete(key) {
       storage.remove(key);
+      inflight.delete(key);
       drops.notify(key);
     },
     keys: () => storage.keys(),

@@ -93,14 +93,18 @@ export function cache<T, Args extends any[]>(
     const fetchFresh = (): Promise<T> => {
       const running = store.inflight.get(key) as Promise<T> | undefined;
       if (running) return running;
-      const promise = Promise.resolve(fn(...args)).then(
+      // A request dropped while it ran no longer writes: a newer one owns the key.
+      const current = () => store.inflight.get(key) === promise;
+      const promise: Promise<T> = Promise.resolve(fn(...args)).then(
         (value) => {
-          store.set(key, { value, timestamp: Date.now() });
-          store.inflight.delete(key);
+          if (current()) {
+            store.set(key, { value, timestamp: Date.now() });
+            store.inflight.delete(key);
+          }
           return value;
         },
         (error) => {
-          store.inflight.delete(key);
+          if (current()) store.inflight.delete(key);
           throw error;
         }
       );
