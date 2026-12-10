@@ -135,7 +135,7 @@ workspace.invalidate(); // retire l'entrée et recharge
 propre entrée, et revenir à l'un d'eux la sert depuis le cache. Le fetcher reçoit toujours la
 seule clé de la source.
 
-Quand l'onglet redevient visible ou que le réseau revient, une query affichée recharge si sa
+Quand l'onglet redevient visible, que sa fenêtre reprend le focus ou que le réseau revient, une query affichée recharge si sa
 valeur a dépassé son `ttl` ou si son dernier chargement a échoué ; une valeur fraîche reste.
 `refreshOn` choisit ces moments : `['focus', 'online']` par défaut, `[]` pour aucun.
 

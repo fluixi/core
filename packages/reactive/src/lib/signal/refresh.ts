@@ -1,6 +1,7 @@
 /**
  * The moments a page's data may have gone out of date while nobody looked: the tab coming back
- * into view, the network coming back. One listener each per page, installed on first use.
+ * into view or its window taking the focus, the network coming back. One listener each per page,
+ * installed on first use.
  */
 
 export const REFRESH_EVENTS = ['focus', 'online'] as const;
@@ -18,6 +19,9 @@ function install(): void {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') run('focus');
   });
+  // Two windows side by side are both visible: switching between them is a focus, not a
+  // visibility change. Firing twice costs nothing, readers of a key share one request.
+  window.addEventListener('focus', () => run('focus'));
   window.addEventListener('online', () => run('online'));
 }
 

@@ -134,7 +134,7 @@ workspace.invalidate(); // drop the entry and fetch again
 `deps` are accessors whose values join the key: each user gets their own entry, and
 switching back to one is served from it. The fetcher still receives only the source's key.
 
-When the tab comes back into view or the network comes back, a query on screen fetches again if
+When the tab comes back into view, its window takes the focus, or the network comes back, a query on screen fetches again if
 its value is past its `ttl` or its last fetch failed; a fresh value is left alone. `refreshOn`
 chooses the moments: `['focus', 'online']` by default, `[]` for none.
 

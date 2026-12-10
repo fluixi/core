@@ -80,6 +80,17 @@ describe('refreshing on focus and reconnect', () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
+  it('fetches again when the window takes the focus while already visible', async () => {
+    const fetcher = vi.fn(async () => 'v');
+    const { dispose } = mount(fetcher, { ttl: 1_000 });
+    await settle();
+    await vi.advanceTimersByTimeAsync(2_000);
+    window.dispatchEvent(new Event('focus'));
+    await settle();
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    dispose();
+  });
+
   it('does nothing with refreshOn: []', async () => {
     const fetcher = vi.fn(async () => 'v');
     const { dispose } = mount(fetcher, { ttl: 1_000, refreshOn: [] });
