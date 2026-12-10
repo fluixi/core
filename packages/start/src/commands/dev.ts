@@ -2,6 +2,7 @@ import { createServer as createHttp } from 'node:http';
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { aliasesFromTsconfig } from '../tsconfig-paths.js';
+import { SERVER_BUNDLED } from '../adapter.js';
 import type { FluixiConfig } from '../config.js';
 import { takeResponseStatus } from '@fluixi/dom';
 import { setDeclaredPublicKeys } from '../env.js';
@@ -240,8 +241,11 @@ export async function dev(config: FluixiConfig = {}): Promise<void> {
     // `@fluixi/core/routes` is served by fluixiRoutesPlugin, and an externalized
     // dependency is imported by node directly, so no plugin ever sees the specifier and
     // the app gets the "did not replace it" stub instead of its route tree. A workspace
-    // app hides this by resolving the package to source.
-    ssr: { noExternal: ['@fluixi/core', ...cfg.ssrNoExternal] },
+    // app hides this by resolving the package to source. `@fluixi/start` goes with it: its
+    // `router` re-exports `@fluixi/core/router`, and imported by node it brought a second
+    // router whose `useRouteData` could not see the routes' data, so pages rendered on the
+    // server without it.
+    ssr: { noExternal: [...SERVER_BUNDLED, ...cfg.ssrNoExternal] },
     // The app's tsconfig paths, so an import the type checker accepts is one the
     // bundler can resolve. Without this the two disagree and the build fails on an
     // alias that typechecked cleanly.

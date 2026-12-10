@@ -68,20 +68,29 @@ describe('ssrBuildOptions — the adapter decides how the server is bundled', ()
     // `@fluixi/core` is always bundled: its `/routes` subpath is a plugin virtual, and
     // an externalized package is imported by node without the plugin ever seeing it.
     expect(ssrBuildOptions(resolveConfig({ root: root() }))).toEqual({
-      noExternal: ['@fluixi/core'],
+      noExternal: ['@fluixi/core', '@fluixi/start'],
     });
+  });
+
+  it('bundles @fluixi/start with @fluixi/core, so its router is the one the routes use', () => {
+    // Bundled core with a start loaded by node gave the page a second router: its
+    // useRouteData read a context nobody provided, and server pages rendered without data.
+    for (const adapter of [undefined, nodeAdapter]) {
+      const { noExternal } = ssrBuildOptions(resolveConfig({ root: root(), adapter }));
+      expect(noExternal).toEqual(expect.arrayContaining(['@fluixi/core', '@fluixi/start']));
+    }
   });
 
   it('carries ssrNoExternal through when no adapter opts in', () => {
     const cfg = resolveConfig({ root: root(), ssrNoExternal: ['some-esm-dep'] });
-    expect(ssrBuildOptions(cfg)).toEqual({ noExternal: ['@fluixi/core', 'some-esm-dep'] });
+    expect(ssrBuildOptions(cfg)).toEqual({ noExternal: ['@fluixi/core', '@fluixi/start', 'some-esm-dep'] });
   });
 
   it('node externalizes the app\'s own @fluixi/* deps, nothing else', () => {
     const cfg = resolveConfig({ root: root(), adapter: nodeAdapter });
     // `vite` is a dependency too: externalizing it is Vite's call, not ours.
     expect(ssrBuildOptions(cfg)).toEqual({
-      noExternal: ['@fluixi/core'],
+      noExternal: ['@fluixi/core', '@fluixi/start'],
       external: ['@fluixi/start', '@fluixi/core', '@fluixi/core/router'],
     });
   });
@@ -108,7 +117,7 @@ describe('ssrBuildOptions — the adapter decides how the server is bundled', ()
     });
     // Named twice, once by the app and once by the rule above; it is listed once.
     expect(ssrBuildOptions(cfg)).toEqual({
-      noExternal: ['@fluixi/core'],
+      noExternal: ['@fluixi/core', '@fluixi/start'],
       external: ['@fluixi/start'],
     });
   });
@@ -122,7 +131,7 @@ describe('ssrBuildOptions — the adapter decides how the server is bundled', ()
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const cfg = resolveConfig({ root: appRoot({ vite: '*' }), adapter: nodeAdapter });
 
-    expect(ssrBuildOptions(cfg)).toEqual({ noExternal: ['@fluixi/core'], external: undefined });
+    expect(ssrBuildOptions(cfg)).toEqual({ noExternal: ['@fluixi/core', '@fluixi/start'], external: undefined });
     expect(warn.mock.calls[0][0]).toContain('bundling everything');
     warn.mockRestore();
   });

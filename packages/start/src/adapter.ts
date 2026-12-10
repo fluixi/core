@@ -207,6 +207,13 @@ export const webAdapter: Adapter = {
 const GENERATED_SUBPATHS = new Set(['./routes', './server-fns', './api-routes']);
 
 /**
+ * Packages a server always takes through the bundler, whatever the adapter: `@fluixi/core` for
+ * its route tree (a plugin virtual), and `@fluixi/start`, whose subpaths re-export core, so both
+ * resolve to the one copy the routes use.
+ */
+export const SERVER_BUNDLED = ['@fluixi/core', '@fluixi/start'] as const;
+
+/**
  * The Vite `ssr` options for a build, given the configured adapter's `bundle` mode.
  * Shared by the server and middleware builds so the two cannot disagree.
  *
@@ -229,7 +236,7 @@ export function ssrBuildOptions(cfg: ResolvedConfig): {
 } {
   // Always bundled, for the reason in commands/dev.ts: the routes module is a plugin
   // virtual and an externalized package never reaches the plugin.
-  const noExternal = [...new Set(['@fluixi/core', ...cfg.ssrNoExternal])];
+  const noExternal = [...new Set([...SERVER_BUNDLED, ...cfg.ssrNoExternal])];
   const mode = cfg.adapter?.bundle;
   const shared = [...new Set(cfg.share.map(packageOf))];
   if (shared.length && mode !== 'external') {
