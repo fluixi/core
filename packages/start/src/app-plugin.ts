@@ -98,7 +98,7 @@ export function appConfigVitePlugin(cfg: Pick<ResolvedConfig, 'root' | 'clientEn
   };
 }
 
-const ELEMENT_HYDRATION = '@fluixi/web-components/hydrate';
+export const ELEMENT_HYDRATION = '@fluixi/web-components/hydrate';
 const ELEMENT_SERVER = '@fluixi/web-components/server';
 
 /**

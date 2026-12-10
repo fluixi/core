@@ -1,9 +1,10 @@
 import { createServer as createHttp } from 'node:http';
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { createRequire } from 'node:module';
 import { aliasesFromTsconfig } from '../tsconfig-paths.js';
 import { SERVER_BUNDLED } from '../adapter.js';
-import type { FluixiConfig } from '../config.js';
+import type { FluixiConfig, ResolvedConfig } from '../config.js';
 import { takeResponseStatus } from '@fluixi/dom';
 import { setDeclaredPublicKeys } from '../env.js';
 import { clientEntryFile, resolveConfig } from '../config.js';
@@ -13,7 +14,7 @@ import { toNodeHandler, streamDocument, exitOnListenError, withResponseHeaders, 
 import { composeMiddleware, normalizeMiddleware } from '../middleware.js';
 import { isApiPath, API_VIRTUAL_MODULE } from '../api.js';
 import { devReady } from '../ui.js';
-import { APP_VMOD, findAppConfig, hasAppConfig } from '../app-plugin.js';
+import { APP_VMOD, ELEMENT_HYDRATION, findAppConfig, hasAppConfig } from '../app-plugin.js';
 import { answerRequest, withPlatformRequest } from '../platform-request.js';
 import { notFoundJson } from '../handler-core.js';
 import { devWorker } from '../dev-worker.js';
@@ -236,7 +237,7 @@ export async function dev(config: FluixiConfig = {}): Promise<void> {
     server: { middlewareMode: true, hmr: { server: http } },
     appType: 'custom',
     // No browser code to pre-bundle in an API: without this Vite searches for an entry and warns.
-    ...(cfg.apiOnly ? { optimizeDeps: { noDiscovery: true, include: [] } } : {}),
+    ...(cfg.apiOnly ? { optimizeDeps: { noDiscovery: true, include: [] } } : { optimizeDeps: devOptimizeDeps(cfg) }),
     // `@fluixi/core` always goes through vite rather than being externalized.
     // `@fluixi/core/routes` is served by fluixiRoutesPlugin, and an externalized
     // dependency is imported by node directly, so no plugin ever sees the specifier and
@@ -267,4 +268,30 @@ export async function dev(config: FluixiConfig = {}): Promise<void> {
     process.on('SIGINT', stop);
     process.on('SIGTERM', stop);
   }
+}
+
+/**
+ * What Vite pre-bundles before the first page. Its scanner starts from `index.html` and follows
+ * static imports, and routes are lazy imports of a plugin virtual: a dependency first imported by
+ * a route was found only when that route was opened, and Vite then reloaded the whole page to
+ * add it. The route files are scanned up front instead, and the hydration import this plugin
+ * adds to the client entry, which the scanner cannot read, is named outright.
+ */
+export function devOptimizeDeps(
+  cfg: Pick<ResolvedConfig, 'root' | 'clientEntry' | 'routesDir'>,
+  installed: (id: string) => boolean = (id) => {
+    try {
+      createRequire(resolve(cfg.root, 'package.json')).resolve(id);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+): { entries: string[]; include: string[] } {
+  // Not installed: the client entry imports nothing for elements.
+  const include = installed(ELEMENT_HYDRATION) ? [ELEMENT_HYDRATION] : [];
+  return {
+    entries: [cfg.clientEntry, `${cfg.routesDir}/**/*.{ts,tsx,js,jsx}`, `!${cfg.routesDir}/**/*.{spec,test}.*`],
+    include,
+  };
 }
