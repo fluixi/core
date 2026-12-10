@@ -165,6 +165,25 @@ try {
 `updateQueries('deals', (value, key) => next)` does the same for every entry of a name, such as
 each filtered list holding the deal, and returns one `undo()`.
 
+A list read a page at a time ("load more") is one entry holding the pages loaded so far:
+
+```ts
+import { queryPages } from '@fluixi/reactive/query';
+
+const customers = queryPages(
+  search,
+  (text, cursor) => api.get('/customers', { text, cursor }),
+  { name: 'customers', ttl: 30_000, next: (page) => page.next },
+);
+
+customers()?.pages;     // every page loaded, in order
+customers.hasMore();    // the last page names a next one
+customers.loadMore();   // adds the next page for every query reading the list
+```
+
+When the entry is dropped, the same number of pages is fetched again, each from the cursor the
+page before it returned, so the list stays whole when rows moved between pages.
+
 A value fetched during the server render travels to the browser with the page, like a plain
 resource's, and the first read there takes it instead of fetching again. In a start app,
 `$query` needs no import.

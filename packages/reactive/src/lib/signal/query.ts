@@ -553,3 +553,6 @@ export { createDropListeners, createResourceCache, type ResourceCache, type Reso
 
 /** @internal For `cache()` in `@fluixi/core`: records a read so unused entries can be collected. */
 export { keepFor, noteRead } from './collect.js';
+export { queryPages, type QueryPagesHandle, type QueryPagesOptions } from './query-pages.js';
+export type { FetchInfo, RetryOption } from './retry.js';
+export type { RefreshEvent } from './refresh.js';

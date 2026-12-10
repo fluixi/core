@@ -168,6 +168,26 @@ try {
 `updateQueries('deals', (value, key) => next)` fait de même pour toutes les entrées d'un nom,
 comme chaque liste filtrée qui contient l'affaire, et rend un seul `undo()`.
 
+Une liste lue page par page (« charger plus ») est une seule entrée, qui contient les pages déjà
+chargées :
+
+```ts
+import { queryPages } from '@fluixi/reactive/query';
+
+const customers = queryPages(
+  search,
+  (text, cursor) => api.get('/customers', { text, cursor }),
+  { name: 'customers', ttl: 30_000, next: (page) => page.next },
+);
+
+customers()?.pages;     // toutes les pages chargées, dans l'ordre
+customers.hasMore();    // la dernière page en annonce une suivante
+customers.loadMore();   // ajoute la page suivante pour chaque query qui lit la liste
+```
+
+Quand l'entrée est supprimée, le même nombre de pages est rechargé, chacune depuis le curseur
+rendu par la précédente : la liste reste entière quand des lignes ont changé de page.
+
 Une valeur chargée pendant le rendu serveur voyage vers le navigateur avec la page, comme celle
 d'une ressource ordinaire, et la première lecture là-bas la prend au lieu de recharger. Dans une
 application start, `$query` n'a pas besoin d'import.
