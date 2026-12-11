@@ -770,6 +770,34 @@ export function Router<C = any>(props: RouterProps<C>) {
     notFound: () => renderNotFound(props.notFound),
   };
 
+  // Intent on any in-app anchor, not only a <Link>: links drawn by custom elements (a sidebar,
+  // a list of rows) are plain anchors, and their pages opened without code or data ready.
+  if (!isServer() && typeof document !== 'undefined') {
+    let last: Element | null = null;
+    const intent = (event: Event) => {
+      const link = (event.composedPath() as Element[]).find((node) => node instanceof HTMLAnchorElement) as HTMLAnchorElement | undefined;
+      if (!link || link === last) return;
+      last = link;
+      if (link.dataset['preload'] === 'false' || link.hasAttribute('download') || (link.target && link.target !== '_self')) return;
+      const href = link.getAttribute('href') ?? '';
+      // An app path, as a <Link> takes it; anything else is not this router's.
+      if (href.startsWith('/') && !href.startsWith('//')) ctx.preload(href);
+    };
+    // Leaving the link, not moving between its own children.
+    const left = (event: Event) => {
+      const to = (event as PointerEvent).relatedTarget as Node | null;
+      if (last && !(to && last.contains(to)) && (event.composedPath() as Element[]).includes(last)) last = null;
+    };
+    document.addEventListener('pointerover', intent, { passive: true });
+    document.addEventListener('focusin', intent);
+    document.addEventListener('pointerout', left, { passive: true });
+    onCleanup(() => {
+      document.removeEventListener('pointerover', intent);
+      document.removeEventListener('focusin', intent);
+      document.removeEventListener('pointerout', left);
+    });
+  }
+
   // Build the root view once, lazily, inside the provider's children getter: the
   // getter must run in the provider scope (so components can useRouter), but the
   // reactive provider re-invokes it whenever content changes: caching keeps the

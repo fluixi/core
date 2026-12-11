@@ -113,4 +113,33 @@ describe('route preload on intent', () => {
     expect(preloadRouteData(routes as never, '/c')).toBeUndefined();
     expect(preloadRouteData(routes as never, '/nowhere')).toBeUndefined();
   });
+
+  it('warms the target of a plain anchor too, as a custom element draws it, once per entry', async () => {
+    await tick();
+    const host = document.createElement('fx-rail');
+    const anchor = document.createElement('a');
+    anchor.setAttribute('href', '/clients/7');
+    const label = document.createElement('span');
+    anchor.append(label);
+    host.append(anchor);
+    document.body.append(host);
+    label.dispatchEvent(new Event('pointerover', { bubbles: true, composed: true }));
+    anchor.dispatchEvent(new Event('pointerover', { bubbles: true, composed: true }));
+    await tick();
+    expect(loads).toContain('client');
+    expect(warmed.map((args) => args.params['id'])).toEqual(['7']);
+    release();
+    // A link that opts out, or leaves the app, is left alone.
+    const quiet = document.createElement('a');
+    quiet.setAttribute('href', '/reports');
+    quiet.dataset['preload'] = 'false';
+    const away = document.createElement('a');
+    away.setAttribute('href', '//example.test/x');
+    host.append(quiet, away);
+    quiet.dispatchEvent(new Event('pointerover', { bubbles: true, composed: true }));
+    away.dispatchEvent(new Event('focusin', { bubbles: true, composed: true }));
+    await tick();
+    expect(loads).not.toContain('reports');
+    host.remove();
+  });
 });
