@@ -271,11 +271,30 @@ export async function dev(config: FluixiConfig = {}): Promise<void> {
 }
 
 /**
+ * Imports the framework adds while transforming, which Vite's scanner, reading files before the
+ * transforms, cannot see: the JSX runtime, the `$` intrinsics, hot reload, the route tree's
+ * `lazy`, storage, and the element hydration this plugin puts in the client entry. Found late,
+ * each made Vite reload the first page.
+ */
+const CLIENT_INJECTED = [
+  '@fluixi/dom',
+  '@fluixi/dom/hot',
+  '@fluixi/reactive',
+  '@fluixi/reactive/signal',
+  '@fluixi/reactive/store',
+  '@fluixi/reactive/query',
+  '@fluixi/core',
+  '@fluixi/core/router',
+  '@fluixi/core/storage',
+  ELEMENT_HYDRATION,
+] as const;
+
+/**
  * What Vite pre-bundles before the first page. Its scanner starts from `index.html` and follows
  * static imports, and routes are lazy imports of a plugin virtual: a dependency first imported by
  * a route was found only when that route was opened, and Vite then reloaded the whole page to
- * add it. The route files are scanned up front instead, and the hydration import this plugin
- * adds to the client entry, which the scanner cannot read, is named outright when installed.
+ * add it. The route files are scanned up front instead, and the imports the framework adds while
+ * transforming, which the scanner cannot read, are named outright when installed.
  */
 export function devOptimizeDeps(
   cfg: Pick<ResolvedConfig, 'root' | 'clientEntry' | 'routesDir'>,
@@ -287,10 +306,10 @@ export function devOptimizeDeps(
     }
   },
 ): { entries: string[]; include: string[] } {
-  // Only a package Vite pre-bundles anyway. Not installed, the client entry imports nothing for
-  // elements; linked from a workspace, Vite serves the package from source, and naming its
-  // subpath here bundled a second copy of the element runtime, so no element rendered.
-  const include = prebundled(ELEMENT_HYDRATION) ? [ELEMENT_HYDRATION] : [];
+  // Only what Vite pre-bundles anyway: installed, not linked. Linked from a workspace, Vite
+  // serves a package from source, and naming one of its subpaths here bundled a second copy of
+  // its runtime (no element rendered). Not installed, nothing imports it.
+  const include = CLIENT_INJECTED.filter((id) => prebundled(id));
   return {
     entries: [
       // The entry as start resolves it: the configured name may lack the file's real extension.

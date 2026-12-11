@@ -22,7 +22,11 @@ describe('devOptimizeDeps', () => {
     expect(entries.slice(0, 2)).toEqual(['src/entry-client.tsx', 'index.html']);
   });
 
-  it('pre-bundles the hydration import only when Vite pre-bundles the package anyway (installed, not linked)', () => {
+  it('pre-bundles the imports the framework injects, only when Vite pre-bundles them anyway (installed, not linked)', () => {
+    const all = devOptimizeDeps(cfg, () => true).include;
+    // Found late on the first page of an installed app, each round of these reloaded it.
+    expect(all).toEqual(expect.arrayContaining(['@fluixi/dom', '@fluixi/dom/hot', '@fluixi/reactive/signal', '@fluixi/core/router', '@fluixi/web-components/hydrate']));
+    expect(all.some((id) => id.startsWith('@fluixi/start'))).toBe(false);
     expect(devOptimizeDeps(cfg, (id) => id === '@fluixi/web-components/hydrate').include).toEqual(['@fluixi/web-components/hydrate']);
     expect(devOptimizeDeps(cfg, () => false).include).toEqual([]);
   });
