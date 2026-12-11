@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createRoot, createSignal, flush, onCleanup } from '@fluixi/reactive/signal';
 import { createStore } from '@fluixi/reactive/store';
 import { createComponent } from './integration.js';
-import { createNativeElement, render, type Children } from './runtime.js';
+import { createNativeElement, render } from './runtime.js';
+import type { Children } from './internal.js';
 import { insert } from './insert.js';
 import { createHotModule, type HotModuleOptions } from './hot.js';
 
