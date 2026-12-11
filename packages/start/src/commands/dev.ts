@@ -292,7 +292,14 @@ export function devOptimizeDeps(
   // subpath here bundled a second copy of the element runtime, so no element rendered.
   const include = prebundled(ELEMENT_HYDRATION) ? [ELEMENT_HYDRATION] : [];
   return {
-    entries: [cfg.clientEntry, `${cfg.routesDir}/**/*.{ts,tsx,js,jsx}`, `!${cfg.routesDir}/**/*.{spec,test}.*`],
+    entries: [
+      // The entry as start resolves it: the configured name may lack the file's real extension.
+      clientEntryFile(cfg),
+      // Setting `entries` replaces Vite's default scan of the HTML, so it is kept when there is one.
+      ...(existsSync(resolve(cfg.root, 'index.html')) ? ['index.html'] : []),
+      `${cfg.routesDir}/**/*.{ts,tsx,js,jsx}`,
+      `!${cfg.routesDir}/**/*.{spec,test}.*`,
+    ],
     include,
   };
 }
