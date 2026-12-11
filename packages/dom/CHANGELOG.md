@@ -1,5 +1,11 @@
 # @fluixi/dom
 
+## 1.0.0-alpha.118
+
+### Patch Changes
+
+- 89c1c47: A custom element rendered on the server now accepts props set after its initial render and, on hydration, the value assigned by the page overrides the server-rendered copy.
+
 ## 1.0.0-alpha.117
 
 ### Minor Changes

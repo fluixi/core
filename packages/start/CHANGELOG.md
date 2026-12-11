@@ -1,5 +1,16 @@
 # @fluixi/start
 
+## 1.0.0-alpha.118
+
+### Patch Changes
+
+- 3ff5a27: The dev server now pre-scans route files and the element hydration import, so opening a route no longer reloads the page.
+- 0d93bdc: The server now bundles `@fluixi/start` with `@fluixi/core`, so `useRouteData` sees the route data during server render.
+- Updated dependencies [d6300e0]
+- Updated dependencies [b6bcd8b]
+  - @fluixi/compiler@1.0.0-alpha.118
+  - @fluixi/vite-plugin@1.0.0-alpha.118
+
 ## 1.0.0-alpha.117
 
 ### Patch Changes

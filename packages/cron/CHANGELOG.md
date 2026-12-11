@@ -1,5 +1,11 @@
 # @fluixi/cron
 
+## 1.0.0-alpha.118
+
+### Patch Changes
+
+- @fluixi/jobs@1.0.0-alpha.118
+
 ## 1.0.0-alpha.117
 
 ### Patch Changes

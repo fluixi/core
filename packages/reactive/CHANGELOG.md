@@ -1,5 +1,21 @@
 # @fluixi/reactive
 
+## 1.0.0-alpha.118
+
+### Patch Changes
+
+- fe4f62d: `updateQueries` writing `cache()` entries now reloads the routes on screen once, showing the written value.
+- 9beab4e: `cachedResource` now discards a previous answer if it is dropped during its own refetch, and fetches again.
+- a13e23f: `queryPages` now accepts `fetchPages(key, count)` and refreshes a list with multiple loaded pages in a single request.
+- 2178682: `queryPages` loadMore now retries like the query and stops when the key changes or the list unmounts, and if a key reappears after its entry was removed it starts from page one.
+- 69190a7: `query` and `cache()` now accept a `gcTime` option that removes entries that haven't been read after the specified time (default 5 minutes) but never before their TTL, with `Infinity` disabling removal.
+- 2b9f7cf: `queryPages` keeps a list read a page at a time in one query entry, with `loadMore()`, `hasMore()` and `loadingMore()`, and a refresh fetches the loaded pages again in order.
+- 18755c0: `query` now refetches when the tab becomes visible or the network returns if its value is past its ttl or its fetch failed; setting `refreshOn` to [] disables this.
+- 8a732d3: `query` now retries a failed fetch with a retry option (default 2 in a browser, 0 on the server, and no retry for 4xx statuses), and the fetcher receives `{ signal }` that aborts when the entry is dropped or no longer read.
+- e5e50fd: `query` handles gain `update(fn)`, and `updateQueries(name, fn)` updates all entries for a given name, so every query reading them shows the new value immediately and `undo()` restores the previous state unless a fetch has occurred since.
+- ee3a08f: `query` now refreshes a stale value when its window gains focus, not just when the tab becomes visible.
+- b6bcd8b: `cachedResource` is now `query` (available as `$query` in apps) and `clearCachedResources` is now `clearQueries` under the `@fluixi/reactive/query` subpath. Update imports and calls to use `query` and `clearQueries` from `@fluixi/reactive/query` instead of the removed names.
+
 ## 1.0.0-alpha.117
 
 ### Minor Changes
