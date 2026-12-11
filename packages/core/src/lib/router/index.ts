@@ -704,14 +704,25 @@ export function Router<C = any>(props: RouterProps<C>) {
 
   // Paths whose route code was asked for already: a pointer passing over a link twice loads once.
   const preloaded = new Set<string>();
+  // Hrefs whose data is being warmed now: a second intent while one runs adds nothing.
+  const warming = new Set<string>();
   const ctx: RouterCtxValue = {
     router: router as CoreRouter<any>,
     preload(href) {
       // An app path only: `href` is relative to `base`, as navigate takes it.
       const path = href.split(/[?#]/)[0]!;
-      if (!path.startsWith('/') || path.startsWith('//') || preloaded.has(path)) return;
-      preloaded.add(path);
-      void preloadRoutes(props.routes, path).catch(() => preloaded.delete(path));
+      if (!path.startsWith('/') || path.startsWith('//')) return;
+      if (!preloaded.has(path)) {
+        preloaded.add(path);
+        void preloadRoutes(props.routes, path).catch(() => preloaded.delete(path));
+      }
+      // Data goes stale, so unlike code it is warmed on every intent; a fresh cached entry costs
+      // nothing, and one run per href at a time.
+      if (warming.has(href)) return;
+      const run = preloadRouteData(props.routes, href);
+      if (!run) return;
+      warming.add(href);
+      void run.finally(() => warming.delete(href));
     },
     location: createMemo(() => state().location),
     params: createMemo(() => state().match?.params ?? {}),
@@ -1372,6 +1383,33 @@ export async function preloadRoutes<C = any>(
     if (c && typeof c.preload === 'function') loads.push(c.preload());
   }
   await Promise.all(loads);
+}
+
+/** What a route's `routePreload` receives: the target's params, merged, and its location. */
+export interface RoutePreloadArgs {
+  params: Record<string, string>;
+  location: { pathname: string; search: string; query: Record<string, string> };
+}
+
+/**
+ * Runs the `routePreload` of every route that `href` matches, which warms the cache entries its
+ * `routeData` will read: on intent, before the click. Resolves when they settle, failures
+ * included; undefined when no matched route preloads.
+ */
+export function preloadRouteData<C = any>(routes: RouteDefinition<C>[], href: string): Promise<void> | undefined {
+  const [path = '', search = ''] = href.split('#')[0]!.split(/(?=\?)/);
+  const match = matchRoutes(routes, path);
+  if (!match) return undefined;
+  const hooks = match.matched
+    .map((m) => (m.route.meta as { routePreload?: (args: RoutePreloadArgs) => unknown } | undefined)?.routePreload)
+    .filter((hook): hook is (args: RoutePreloadArgs) => unknown => typeof hook === 'function');
+  if (!hooks.length) return undefined;
+  const args: RoutePreloadArgs = {
+    params: { ...(match.params ?? {}) },
+    location: { pathname: path, search, query: Object.fromEntries(new URLSearchParams(search)) },
+  };
+  // Only warms the cache: a failure here is the page's to report when it loads.
+  return Promise.allSettled(hooks.map((hook) => Promise.resolve().then(() => hook(args)))).then(() => undefined);
 }
 
 // Re-exports

@@ -72,6 +72,17 @@ describe('generateRouteModule', () => {
     expect(output).toContain('meta: { routeDeps: () => import(');
   });
 
+  it('hands routePreload to the router in meta, alone or beside routeDeps', () => {
+    const alone = generateRouteModule([makeRoute({ filePath: 'clients.tsx', urlPath: '/clients', hasRoutePreload: true })], '/src/routes');
+    expect(alone).toContain("meta: { routePreload: (args) => import(");
+    expect(alone).toContain("typeof m.routePreload === 'function' ? m.routePreload(args) : undefined");
+    expect(alone).not.toContain('data:');
+    const both = generateRouteModule([makeRoute({ filePath: 'deals.tsx', urlPath: '/deals', hasRouteData: true, hasRoutePreload: true })], '/src/routes');
+    expect(both).toContain('meta: { routeDeps: () => import(');
+    expect(both).toContain(', routePreload: (args) => import(');
+    expect(generateRouteModule([makeRoute({ filePath: 'plain.tsx', urlPath: '/plain' })], '/src/routes')).not.toContain('meta:');
+  });
+
   it('generates children array for nested routes', () => {
     const childRoute = makeRoute({
       filePath: 'users/index.tsx',

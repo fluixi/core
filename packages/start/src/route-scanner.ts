@@ -30,6 +30,8 @@ export interface ScannedRoute {
   parentUrlPath: string;
   /** Whether this route file exports a `routeData` function */
   hasRouteData: boolean;
+  /** Whether it exports `routePreload`, run on link intent to warm what `routeData` reads */
+  hasRoutePreload?: boolean;
 }
 
 export interface ScanOptions {
@@ -45,23 +47,26 @@ const DEFAULT_EXTENSIONS = ['.tsx', '.ts', '.jsx', '.js'];
  * Scan a routes directory and return a tree of ScannedRoute nodes.
  */
 /**
- * Whether a route module exports `routeData`: declared (`export const routeData`, `export async
+ * Whether a route module exports `name`: declared (`export const routeData`, `export async
  * function routeData`) or in an export list (`export { routeData } from './x'`,
  * `export { load as routeData }`). Type-only exports do not count.
  */
-export function exportsRouteData(source: string): boolean {
-  if (/export\s+(const|let|function|async\s+function)\s+routeData\b/.test(source)) return true;
+export function exportsName(source: string, name: string): boolean {
+  if (new RegExp(`export\\s+(const|let|function|async\\s+function)\\s+${name}\\b`).test(source)) return true;
   for (const list of source.matchAll(/export\s+(type\s+)?\{([^}]*)\}/g)) {
     if (list[1]) continue;
     for (const specifier of list[2]!.split(',')) {
       const parts = specifier.trim().split(/\s+/);
       if (parts[0] === 'type') continue;
       const exported = parts.length === 3 && parts[1] === 'as' ? parts[2] : parts[0];
-      if (exported === 'routeData') return true;
+      if (exported === name) return true;
     }
   }
   return false;
 }
+
+/** Whether a route module exports `routeData`. See {@link exportsName}. */
+export const exportsRouteData = (source: string): boolean => exportsName(source, 'routeData');
 
 export function scanRoutes(
   routesDir: string,
@@ -232,9 +237,11 @@ function buildFileRoute(
   // Detect if the file exports a `routeData` function (static analysis at scan time)
   const absoluteFilePath = path.join(dir, fileName);
   let hasRouteData = false;
+  let hasRoutePreload = false;
   try {
     const content = fs.readFileSync(absoluteFilePath, 'utf-8');
     hasRouteData = exportsRouteData(content);
+    hasRoutePreload = exportsName(content, 'routePreload');
   } catch {
     // If file can't be read, assume no routeData
   }
@@ -251,6 +258,7 @@ function buildFileRoute(
     children: [],
     parentUrlPath,
     hasRouteData,
+    hasRoutePreload,
     rootDir,
     dir
   } as any;

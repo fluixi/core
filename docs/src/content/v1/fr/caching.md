@@ -109,6 +109,23 @@ Les valeurs arrivent à `routeData` sous `args.deps`, le cache garde donc une en
 combinaison. Quand elles changent, la route recharge ses données, en gardant la page à l'écran
 entre-temps.
 
+### Avant le clic
+
+Une route peut aussi exporter `routePreload`. Un lien vers la route l'appelle quand le pointeur
+l'atteint ou qu'il prend le focus, au moment où le code de la route commence à charger, avec les
+`params` et la `location` de la cible, en valeurs simples. Il remplit à l'avance les entrées que `routeData` lira :
+la page s'ouvre avec ses données.
+
+```ts
+export const routePreload = ({ params }) => void deal(params.id);
+
+export const routeData = ({ params }) => deal(params().id);
+```
+
+Il est relancé à chaque intention, car les données vieillissent, et une entrée fraîche ne coûte
+rien. Un échec est ignoré : la page le signale en chargeant. `<Link preload={false}>` le coupe
+avec le préchargement du code.
+
 ## Dans un composant
 
 `query` est une ressource dont les résultats sont gardés de la même façon. Elle appartient à

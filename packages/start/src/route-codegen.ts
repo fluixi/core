@@ -75,10 +75,18 @@ function generateRouteObject(
         importPath
       )}).then(m => { if (typeof __isCancelled === 'function' && __isCancelled()) return undefined; if (!m.routeData) return undefined; if (typeof m.routeDeps === 'function') { if (typeof __deps === 'function') __deps(m.routeDeps); args = { ...args, deps: m.routeDeps() }; } return m.routeData(args); })`
     );
-    // The same export without loading: a page hydrated from the server has its data without
-    // running the loader above, and the router still has to watch what it depends on.
-    props.push(`${indent}  meta: { routeDeps: () => import(${JSON.stringify(importPath)}).then(m => m.routeDeps) }`);
   }
+  const meta: string[] = [];
+  // The same export without loading: a page hydrated from the server has its data without
+  // running the loader above, and the router still has to watch what it depends on.
+  if (route.hasRouteData) meta.push(`routeDeps: () => import(${JSON.stringify(importPath)}).then(m => m.routeDeps)`);
+  // Run on link intent: warms the cache entries `routeData` reads, before the click.
+  if (route.hasRoutePreload) {
+    meta.push(
+      `routePreload: (args) => import(${JSON.stringify(importPath)}).then(m => typeof m.routePreload === 'function' ? m.routePreload(args) : undefined)`,
+    );
+  }
+  if (meta.length) props.push(`${indent}  meta: { ${meta.join(', ')} }`);
 
   if (route.children.length > 0) {
     const childArray = generateRouteArray(route.children, routesDir, depth + 1);

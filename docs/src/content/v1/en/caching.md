@@ -109,6 +109,23 @@ export const routeData = ({ deps }) => projects(...deps);
 The values reach `routeData` as `args.deps`, so the cache keeps one entry per combination.
 When they change, the route loads its data again, keeping the page on screen meanwhile.
 
+### Before the click
+
+A route can also export `routePreload`. A link to the route calls it when the pointer reaches
+it or it takes the focus, the moment the route's code starts loading, with the target's
+`params` and `location` as plain values. It warms the entries `routeData` will read, so the page opens with
+its data:
+
+```ts
+export const routePreload = ({ params }) => void deal(params.id);
+
+export const routeData = ({ params }) => deal(params().id);
+```
+
+It runs again on each intent, since data goes stale, and a fresh entry costs nothing. A failure
+is ignored: the page reports it when it loads. `<Link preload={false}>` turns it off with the
+code preload.
+
 ## In a component
 
 `query` is a resource whose results are kept the same way. It belongs to
