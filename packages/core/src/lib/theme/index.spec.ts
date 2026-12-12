@@ -208,6 +208,17 @@ describe('createTheme', () => {
       expect(document.documentElement.getAttribute('data-ui')).toBe('glass');
     });
 
+    it('writes it as the parser\'s own link while the page still parses, so every browser waits', () => {
+      setStylesheetUrls(() => ['/assets/glass-1.css?v="x"&y']);
+      const state = vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
+      const write = vi.spyOn(document, 'write').mockImplementation(() => {});
+      run(skins().headScript());
+      expect(write).toHaveBeenCalledWith('<link rel="stylesheet" href="/assets/glass-1.css?v=&quot;x&quot;&amp;y">');
+      expect(links()).toEqual([]);
+      state.mockRestore();
+      write.mockRestore();
+    });
+
     it('adds nothing the page links already, as after a server render', () => {
       setStylesheetUrls(() => ['/assets/glass-1.css']);
       const existing = document.createElement('link');

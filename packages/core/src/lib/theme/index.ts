@@ -228,9 +228,12 @@ export function createTheme<T extends string>(options: ThemeOptions<T>): Theme<T
       `if(c.ts.indexOf(t)<0)t=null;` +
       `if(!t&&c.sys)t=matchMedia('(prefers-color-scheme: dark)').matches?c.sys.dark:c.sys.light;` +
       `if(!t)t=c.d;` +
-      // The theme's stylesheet, unless the page links it already: render-blocking, so the first
-      // paint has it where the browser honours that.
-      `(c.l&&c.l[t]||[]).forEach(function(h){if(document.querySelector('link[rel="stylesheet"][href="'+h+'"]'))return;` +
+      // The theme's stylesheet, unless the page links it already. Written while the page parses,
+      // as the parser's own link, so every browser holds the first paint for it; a link added
+      // later blocks paint only where blocking="render" is honoured, and is the fallback when
+      // the script runs after parsing, where writing would replace the page.
+      `(c.l&&c.l[t]||[]).forEach(function(h){if([].some.call(document.querySelectorAll('link[rel="stylesheet"]'),function(l){return l.getAttribute('href')===h}))return;` +
+      `if(document.readyState==='loading'){document.write('<link rel="stylesheet" href="'+h.replace(/&/g,'&amp;').replace(/"/g,'&quot;')+'">');return;}` +
       `var k=document.createElement('link');k.rel='stylesheet';k.href=h;k.setAttribute('blocking','render');document.head.appendChild(k);});` +
       `document.documentElement.setAttribute(c.a,t);}catch(e){}})();`
     );
