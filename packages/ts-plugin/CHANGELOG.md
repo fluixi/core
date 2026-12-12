@@ -1,5 +1,14 @@
 # @fluixi/ts-plugin
 
+## 1.0.0-alpha.118
+
+### Patch Changes
+
+- Updated dependencies [d6300e0]
+- Updated dependencies [b6bcd8b]
+  - @fluixi/compiler@1.0.0-alpha.118
+  - @fluixi/template-parser@1.0.0-alpha.118
+
 ## 1.0.0-alpha.117
 
 ### Patch Changes

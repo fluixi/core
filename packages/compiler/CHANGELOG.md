@@ -1,5 +1,13 @@
 # @fluixi/compiler
 
+## 1.0.0-alpha.118
+
+### Patch Changes
+
+- d6300e0: Dev hot reload no longer treats a capitalized function that returns an object literal as a component, so spreading its export as props yields the object itself.
+- b6bcd8b: `cachedResource` is now `query` (available as `$query` in apps) and `clearCachedResources` is now `clearQueries` under the `@fluixi/reactive/query` subpath. Update imports and calls to use `query` and `clearQueries` from `@fluixi/reactive/query` instead of the removed names.
+  - @fluixi/template-parser@1.0.0-alpha.118
+
 ## 1.0.0-alpha.117
 
 ### Minor Changes

@@ -1,5 +1,15 @@
 # @fluixi/kettlejs
 
+## 1.0.0-alpha.118
+
+### Patch Changes
+
+- a89dbae: Any in-app anchor now preloads its route's code and data on pointer or focus, as a `Link` does; set `data-preload="false"` to opt out.
+- fe4f62d: `updateQueries` writing `cache()` entries now reloads the routes on screen once, showing the written value.
+- 9beab4e: `cachedResource` now discards a previous answer if it is dropped during its own refetch, and fetches again.
+- 69190a7: `query` and `cache()` now accept a `gcTime` option that removes entries that haven't been read after the specified time (default 5 minutes) but never before their TTL, with `Infinity` disabling removal.
+- b6bcd8b: `cachedResource` is now `query` (available as `$query` in apps) and `clearCachedResources` is now `clearQueries` under the `@fluixi/reactive/query` subpath. Update imports and calls to use `query` and `clearQueries` from `@fluixi/reactive/query` instead of the removed names.
+
 ## 1.0.0-alpha.117
 
 ### Minor Changes
