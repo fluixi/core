@@ -5,6 +5,7 @@
  * before serializing. Both wrap the render in createRoot so effects/owner are
  * disposed afterwards.
  */
+import { encodeModulesMarker } from './modules.js';
 import { createRoot } from '@fluixi/reactive/signal';
 import { useHydrationKeys } from '../hydration-keys.js';
 import {
@@ -251,7 +252,8 @@ export async function renderToStringAsync(
         probe();
       }
       // Serialize the resolved resource data so the client seeds it (no refetch).
-      const html = runWithOwner(rootOwner, () => serializeNode(tree)) + serializeResourceData(ctx);
+      // The modules loaded on demand that rendered, first: the host links their stylesheets.
+      const html = encodeModulesMarker(ctx.modules) + runWithOwner(rootOwner, () => serializeNode(tree)) + serializeResourceData(ctx);
       dispose();
       return html;
     });

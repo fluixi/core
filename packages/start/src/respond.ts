@@ -7,6 +7,7 @@
 import { errorResponse, liftHead, type ErrorResponseOptions } from './document.js';
 import { withPlatformRequest } from './platform-request.js';
 import { takeResponseHeaders, takeResponseRedirect, takeResponseStatus } from '@fluixi/dom';
+import { extractModulesMarker } from '@fluixi/dom/server';
 
 /** Produce page HTML for a request URL (pathname + search). */
 export type RenderFn = (url: string, request: Request) => string | Promise<string>;
@@ -34,13 +35,21 @@ export async function streamDocument(
   body: ReadableStream<Uint8Array>,
   tail: string,
   request?: Request,
+  /**
+   * Last word on the head before it goes out, with the modules loaded on demand that rendered
+   * (lazy components): the host links their stylesheets here.
+   */
+  finishHead?: (head: string, modules: string[]) => string | Promise<string>,
 ): Promise<Response> {
   const enc = new TextEncoder();
   // The head waits for the body's opening marker: once flushed it cannot change, and
   // the marker is where seo() puts the page's title and meta. Sent early, every
   // streamed page went out with the template's title, which is what a crawler reads.
   const reader = body.getReader();
-  const { marker, rest } = await readHeadMarker(reader);
+  const read = await readHeadMarker(reader);
+  const { marker } = read;
+  // Then the list of modules loaded on demand that rendered, which the render puts next.
+  const { modules, rest } = await readModulesMarker(reader, read.rest);
   // A route's data that redirected before anything went out: the redirect is the answer.
   const away = request ? takeResponseRedirect(request) : undefined;
   if (away) {
@@ -49,7 +58,8 @@ export async function streamDocument(
   }
   // A status the render asked for (500 for a route that failed and showed its error view).
   const status = (request && takeResponseStatus(request)) ?? 200;
-  const lifted = marker ? liftHead(head, marker).html : head;
+  const liftedHead = marker ? liftHead(head, marker).html : head;
+  const lifted = finishHead ? await finishHead(liftedHead, modules) : liftedHead;
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       try {
@@ -105,6 +115,34 @@ async function readHeadMarker(
     }
     const { done, value } = await reader.read();
     if (done) return { marker: null, rest: buf };
+    const next = new Uint8Array(buf.length + value.length);
+    next.set(buf);
+    next.set(value, buf.length);
+    buf = next;
+  }
+}
+
+const MODULES_OPEN = new TextEncoder().encode('<!--fx-m:');
+
+/** The modules marker at the start of what is left of the body, if there is one, and the rest. */
+async function readModulesMarker(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  start: Uint8Array | null,
+): Promise<{ modules: string[]; rest: Uint8Array | null }> {
+  let buf = start ?? new Uint8Array(0);
+  for (;;) {
+    const opens = buf.length >= MODULES_OPEN.length && indexOf(buf.subarray(0, MODULES_OPEN.length), MODULES_OPEN) === 0;
+    if (buf.length >= MODULES_OPEN.length && !opens) return { modules: [], rest: buf };
+    if (opens) {
+      const close = indexOf(buf, MARKER_CLOSE, MODULES_OPEN.length);
+      if (close >= 0) {
+        const end = close + MARKER_CLOSE.length;
+        const { modules } = extractModulesMarker(new TextDecoder().decode(buf.subarray(0, end)));
+        return { modules, rest: buf.subarray(end) };
+      }
+    }
+    const { done, value } = await reader.read();
+    if (done) return { modules: [], rest: buf.length ? buf : null };
     const next = new Uint8Array(buf.length + value.length);
     next.set(buf);
     next.set(value, buf.length);

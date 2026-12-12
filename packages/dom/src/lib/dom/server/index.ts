@@ -56,3 +56,4 @@ export {
   type RequestEvent,
   type RequestLocals,
 } from './request-context.js';
+export { collectModule, encodeModulesMarker, extractModulesMarker } from './modules.js';

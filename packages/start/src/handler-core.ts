@@ -14,6 +14,7 @@
 import type { ResolvedConfig } from './config.js';
 import type { DocumentAssets, DocumentRender } from './document-shell.js';
 import { injectAppAndHead, injectPreload, splitTemplate, guardHandler } from './document.js';
+import { extractModulesMarker } from '@fluixi/dom/server';
 import { createRequestHandler, streamDocument, withResponseHeaders, type FetchHandler } from './respond.js';
 import { composeMiddleware, normalizeMiddleware } from './middleware.js';
 
@@ -57,9 +58,11 @@ export interface HandlerParts {
   document?: { assets: DocumentAssets; file: string };
   /** `stylesheets.json` of the browser build: what each stylesheet loaded on demand was built into. */
   stylesheets?: StylesheetsManifest | null;
+  /** `module-assets.json` of the build: each module's stylesheets, for lazy components rendered here. */
+  moduleAssets?: Record<string, string[]> | null;
 }
 
-export function createHandlerFrom({ template, mod, cfg, middleware, preload, errorPage, document, stylesheets = null }: HandlerParts): FetchHandler {
+export function createHandlerFrom({ template, mod, cfg, middleware, preload, errorPage, document, stylesheets = null, moduleAssets = null }: HandlerParts): FetchHandler {
   // This handler serves a build: an error is logged, and the visitor never sees its stack.
   const onError = { production: true, page: errorPage };
   // Where each stylesheet loaded on demand was built, for the app's before-paint scripts.
@@ -67,6 +70,12 @@ export function createHandlerFrom({ template, mod, cfg, middleware, preload, err
   // The route's files, then the stylesheets the server entry asks for on this request.
   const withPreload = (html: string, pathname: string, request: Request): string => {
     const files = [...(preload ? preload(pathname) : []), ...stylesheetFiles(stylesheets, mod, request)];
+    return files.length ? injectPreload(html, files) : html;
+  };
+  // The stylesheets of the lazy components that rendered, which only the render knows.
+  const moduleFiles = (modules: readonly string[]): string[] => [...new Set(modules.flatMap((id) => moduleAssets?.[id] ?? []))];
+  const withModules = (html: string, modules: readonly string[]): string => {
+    const files = moduleFiles(modules);
     return files.length ? injectPreload(html, files) : html;
   };
   // The page template: the document component rendered for this request, or index.html.
@@ -99,14 +108,17 @@ export function createHandlerFrom({ template, mod, cfg, middleware, preload, err
       // chunk while the server is still awaiting data for it.
       const { head, tail } = splitTemplate(withPreload(page(request), url.pathname, request), cfg.mountId);
       const body = await withPlatformRequest(request, () => mod.renderStream!(url.pathname + url.search, request));
-      return await streamDocument(head, body as never, tail, request);
+      return await streamDocument(head, body as never, tail, request, withModules);
     };
   } else {
     const render = mod.render ?? mod.default;
     core = createRequestHandler(
       async (url, request) =>
         // `url` here is `pathname + search`; matching only ever wants the path.
-        injectAppAndHead(withPreload(page(request), url.split('?')[0], request), await render!(url, request), cfg.mountId),
+        {
+          const { modules, body } = extractModulesMarker(await render!(url, request));
+          return injectAppAndHead(withModules(withPreload(page(request), url.split('?')[0], request), modules), body, cfg.mountId);
+        },
       onError,
     );
   }

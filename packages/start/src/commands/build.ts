@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { readStylesheets } from '../stylesheets.js';
+import { MODULE_ASSETS_FILE, readStylesheets } from '../stylesheets.js';
 import { aliasesFromTsconfig } from '../tsconfig-paths.js';
 import { mkdir, writeFile, rm, copyFile, readFile } from 'node:fs/promises';
 import { resolve, dirname, join, basename } from 'node:path';
@@ -196,10 +196,12 @@ export async function build(
  */
 async function collectRouteAssets(cfg: ResolvedConfig): Promise<void> {
   const clientDir = resolve(cfg.root, 'dist/client');
+  const serverDir = resolve(cfg.root, 'dist/server');
+  // Before the manifest goes: the stylesheets of each module a lazy component loads.
+  if (existsSync(serverDir)) await writeModuleAssets(clientDir, serverDir);
   const manifestFile = join(clientDir, '.vite', 'ssr-manifest.json');
   if (!existsSync(manifestFile)) return;
 
-  const serverDir = resolve(cfg.root, 'dist/server');
   // An SPA's shell is index.html already (renderSpaShell); only a server render needs these.
   if (cfg.document && cfg.ssr && existsSync(serverDir)) await writeDocumentAssets(cfg, clientDir, serverDir);
   const routesDir = resolve(cfg.root, cfg.routesDir);
@@ -228,6 +230,26 @@ async function collectRouteAssets(cfg: ResolvedConfig): Promise<void> {
   }
 
   await rm(join(clientDir, '.vite'), { recursive: true, force: true });
+}
+
+/**
+ * `module-assets.json`: for each module of the browser build, by its id relative to the root (the
+ * manifest's key, and what the server build tags a loaded module with), the stylesheets it needs:
+ * its chunk's and those of the chunks it imports. A lazy component that renders on the server
+ * names its module; the handler links these.
+ */
+async function writeModuleAssets(clientDir: string, serverDir: string): Promise<void> {
+  const chunksFile = join(clientDir, '.vite', 'manifest.json');
+  if (!existsSync(chunksFile)) return;
+  const chunks: Record<string, ManifestChunk> = JSON.parse(await readFile(chunksFile, 'utf-8'));
+  const assets: Record<string, string[]> = {};
+  for (const [key, chunk] of Object.entries(chunks)) {
+    const css = withImports(['/' + chunk.file], chunks).filter((file) => file.endsWith('.css'));
+    const own = (chunk.css ?? []).map((file) => '/' + file);
+    const all = [...new Set([...css, ...own])];
+    if (all.length) assets[key] = all;
+  }
+  await writeFile(join(serverDir, MODULE_ASSETS_FILE), JSON.stringify(assets, null, 2) + '\n');
 }
 
 /**

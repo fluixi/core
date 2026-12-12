@@ -20,6 +20,7 @@ import { notFoundJson } from '../handler-core.js';
 import { devWorker } from '../dev-worker.js';
 import { devServerHooks } from '../dev-server-hooks.js';
 import { requestedStylesheets, type StylesheetsModule } from '../stylesheets-runtime.js';
+import { extractModulesMarker } from '@fluixi/dom/server';
 
 const STYLE_FILE = /\.(css|scss|sass|less|styl|stylus|pcss|postcss)(\?|$)/;
 
@@ -33,7 +34,7 @@ const STYLE_FILE = /\.(css|scss|sass|less|styl|stylus|pcss|postcss)(\?|$)/;
  * Dev serves a `.css` URL as a JS module that injects a style tag, so `?direct` is what
  * asks for the stylesheet itself.
  */
-async function renderedStyles(vite: any, entry: string): Promise<string[]> {
+async function renderedStyles(vite: any, entry: string | readonly string[]): Promise<string[]> {
   const seen = new Set<string>();
   const found: string[] = [];
 
@@ -45,7 +46,7 @@ async function renderedStyles(vite: any, entry: string): Promise<string[]> {
   };
 
   try {
-    visit(await vite.moduleGraph.getModuleByUrl('/' + entry, true));
+    for (const from of typeof entry === 'string' ? [entry] : entry) visit(await vite.moduleGraph.getModuleByUrl('/' + from, true));
   } catch {
     // A graph we can't read is not worth failing a dev request over; the page still
     // works, it just flashes the way it did before.
@@ -111,11 +112,15 @@ async function injectStyles(vite: any, html: string, urls: readonly string[]): P
   const tags = await Promise.all(
     urls.map(async (url) => {
       const style = await clientStyle(vite, url);
+      // Once per page: a stylesheet the page already has (inlined before, from another list) is not added again.
+      if (style && html.includes(`data-vite-dev-id="${escapeAttr(style.id)}"`)) return '';
       if (style) return `<style type="text/css" data-vite-dev-id="${escapeAttr(style.id)}">${style.css.replace(/<\/style/gi, '<\\/style')}</style>`;
       return `<link rel="stylesheet" href="${url}${url.includes('?') ? '&' : '?'}direct">`;
     }),
   );
-  return html.includes('</head>') ? html.replace('</head>', `  ${tags.join('\n    ')}\n  </head>`) : html;
+  const added = tags.filter(Boolean);
+  if (added.length === 0) return html;
+  return html.includes('</head>') ? html.replace('</head>', `  ${added.join('\n    ')}\n  </head>`) : html;
 }
 
 /**
@@ -211,10 +216,14 @@ export async function dev(config: FluixiConfig = {}): Promise<void> {
         await injectStyles(vite, page, unique([...(await renderedStyles(vite, cfg.serverEntry)), ...(await requestedStyles(vite, cfg.root, mod, request))])),
       );
       const { head, tail } = splitTemplate(shell, cfg.mountId);
-      return await streamDocument(head, await withPlatformRequest(request, () => mod.renderStream(path, request)), tail, request);
+      // The lazy components that rendered bring their modules' CSS, found once the render is done.
+      const finishHead = async (lifted: string, modules: string[]) =>
+        modules.length ? injectStyles(vite, lifted, await renderedStyles(vite, modules)) : lifted;
+      return await streamDocument(head, await withPlatformRequest(request, () => mod.renderStream(path, request)), tail, request, finishHead);
     }
     const render = mod.render ?? mod.default;
-    const appHtml = await withPlatformRequest(request, () => render(path, request)); // sync or async; request enables the locals bridge
+    const rendered = extractModulesMarker(await withPlatformRequest(request, () => render(path, request))); // sync or async; request enables the locals bridge
+    const appHtml = rendered.body;
     // injectAppAndHead (not injectApp): lift the @fluixi/head marker renderRequestAsync prepends to
     // the body into <head> + <html>, exactly like the prod adapter/prerender. Plain injectApp left
     // the `<!--fh:...-->` marker as the mount root's first child, which stranded the hydration cursor
@@ -222,7 +231,11 @@ export async function dev(config: FluixiConfig = {}): Promise<void> {
     const styled = await injectStyles(
       vite,
       injectAppAndHead(page, appHtml, cfg.mountId),
-      unique([...(await renderedStyles(vite, cfg.serverEntry)), ...(await requestedStyles(vite, cfg.root, mod, request))]),
+      unique([
+        ...(await renderedStyles(vite, cfg.serverEntry)),
+        ...(await renderedStyles(vite, rendered.modules)),
+        ...(await requestedStyles(vite, cfg.root, mod, request)),
+      ]),
     );
     const html = await vite.transformIndexHtml(path, styled);
     return new Response(html, { status: takeResponseStatus(request) ?? 200, headers: { 'content-type': 'text/html; charset=utf-8' } });

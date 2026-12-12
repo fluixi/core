@@ -62,6 +62,11 @@ export interface RequestContext {
   pending: Set<Promise<unknown>>;
   /** resolved resource data to serialize for client hydration, keyed by resource id */
   data: Map<string, unknown>;
+  /**
+   * Modules loaded on demand that rendered in this request (lazy components), by the id the
+   * server build tagged them with. Not sent to the client: the host links their stylesheets.
+   */
+  modules: Set<string>;
 }
 
 /** Matches AsyncLocalStorage<RequestContext>: inject one for real isolation. */
@@ -164,6 +169,7 @@ export function createRequestContext(event: RequestEvent = {}): RequestContext {
     },
     pending: new Set(),
     data: new Map(),
+    modules: new Set(),
   };
 }
 

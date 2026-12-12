@@ -4,7 +4,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { createHandlerFrom } from './handler-core.js';
-import { SET_STYLESHEET_URLS_EXPORT, stylesheetsVitePlugins } from './stylesheets.js';
+import { moduleIdsVitePlugin, SET_STYLESHEET_URLS_EXPORT, stylesheetsVitePlugins } from './stylesheets.js';
 
 const TEMPLATE = '<!doctype html><html><head><title>t</title></head><body><div id="root"><!--app-html--></div></body></html>';
 const LIST = { '@ui/skin-glass/styles.css': ['/assets/glass-1.css'], '@ui/skin-paper/styles.css': ['/assets/paper-1.css'] };
@@ -76,5 +76,49 @@ describe('stylesheets(request) of the server entry', () => {
     expect(entry.transform!('export const a = 1;', '/app/src/entry-server.ts', { ssr: false })).toBeNull();
     expect(entry.transform!('export const a = 1;', '/app/src/other.ts', { ssr: true })).toBeNull();
     expect(plugins.some((p) => p.name === 'fluixi:stylesheets')).toBe(true);
+  });
+});
+
+describe('stylesheets of lazy components rendered on the server', () => {
+  const MARKED = '<!--fx-m:' + encodeURIComponent(JSON.stringify(['src/chart/chart.tsx'])) + '--><p>chart</p>';
+  const ASSETS = { 'src/chart/chart.tsx': ['/assets/chart-1.css'] };
+
+  it('links the module\'s stylesheets in the head of a rendered page, and drops the list', async () => {
+    const handler = createHandlerFrom({ template: TEMPLATE, mod: { render: () => MARKED }, cfg: { ssr: true, mountId: 'root' }, moduleAssets: ASSETS });
+    const html = await (await handler(new Request('http://app.test/'))).text();
+    expect(links(html)).toEqual(['/assets/chart-1.css']);
+    expect(html.indexOf('/assets/chart-1.css')).toBeLessThan(html.indexOf('</head>'));
+    expect(html).not.toContain('fx-m:');
+    expect(html).toContain('<p>chart</p>');
+  });
+
+  it('links them in the head of a streamed page, which the render reaches before it goes out', async () => {
+    const renderStream = () =>
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode(MARKED));
+          controller.close();
+        },
+      });
+    const handler = createHandlerFrom({ template: TEMPLATE, mod: { renderStream }, cfg: { ssr: true, mountId: 'root' }, moduleAssets: ASSETS });
+    const html = await (await handler(new Request('http://app.test/'))).text();
+    expect(links(html)).toEqual(['/assets/chart-1.css']);
+    expect(html.indexOf('/assets/chart-1.css')).toBeLessThan(html.indexOf('</head>'));
+    expect(html).not.toContain('fx-m:');
+  });
+
+  it('tags what the app\'s own server code loads with import(), and leaves the rest alone', async () => {
+    const plugin = moduleIdsVitePlugin({ root: '/app' }) as { transform: (this: unknown, code: string, id: string, options?: { ssr?: boolean }) => Promise<{ code: string } | null> };
+    const context = {
+      parse: (code: string) => ({ type: 'Program', body: [{ type: 'ExpressionStatement', expression: { type: 'ImportExpression', source: { type: 'Literal', value: './chart.js' }, start: code.indexOf('import('), end: code.indexOf(')') + 1 } }] }),
+      resolve: async (source: string) => ({ id: '/app/src/' + source.replace('./', '').replace('.js', '.tsx') }),
+    };
+    const code = "const C = import('./chart.js');";
+    const out = await plugin.transform.call(context, code, '/app/src/page.tsx', { ssr: true });
+    expect(out!.code).toBe(
+      "const C = import('./chart.js').then((m) => ((globalThis[Symbol.for('fluixi.moduleIds')] ??= new WeakMap()).set(m, \"src/chart.tsx\"), m));",
+    );
+    expect(await plugin.transform.call(context, code, '/app/src/page.tsx', { ssr: false })).toBeNull();
+    expect(await plugin.transform.call(context, code, '/app/node_modules/x/index.js', { ssr: true })).toBeNull();
   });
 });

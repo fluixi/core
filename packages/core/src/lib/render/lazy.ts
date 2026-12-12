@@ -11,7 +11,8 @@
  *     before the component is rendered.
  */
 
-import { Component, ComponentProps, createComponent } from '@fluixi/dom';
+import { Component, ComponentProps, collectModule, createComponent, isServer } from '@fluixi/dom';
+import { moduleIdOf } from './module-ids.js';
 import {
   Accessor,
   createMemo,
@@ -87,12 +88,23 @@ export function lazy<T extends (...args: any[]) => any>(
   // Suspense-tracked resource, created lazily on the cold (not-preloaded) path only.
   let component: Accessor<Component | undefined> | undefined;
 
+  // The module's id from the server build, for the host to link the chunk's stylesheets.
+  let moduleId: string | undefined;
+
   function load(): Promise<Component> {
     if (!promise) {
-      promise = loader().then((mod) => (resolved = mod.default));
+      promise = loader().then((mod) => {
+        moduleId = moduleIdOf(mod);
+        return (resolved = mod.default);
+      });
     }
     return promise;
   }
+
+  // Rendered on the server: the page needs this chunk's stylesheets in its head.
+  const rendered = () => {
+    if (moduleId && isServer()) collectModule(moduleId);
+  };
 
   if (options?.preload) load();
 
@@ -100,6 +112,7 @@ export function lazy<T extends (...args: any[]) => any>(
     // Fast path: module already loaded (eager preload, or preloaded before hydration).
     // Render straight through: under hydration this consumes the cursor in place.
     if (resolved) {
+      rendered();
       // Through `createComponent`, as the cold path below: it opens the component's key scope.
       // Called directly it opened none, so a page the server rendered cold (its first) keyed
       // everything one scope deeper than the browser did, and no element was claimed by key.
@@ -122,7 +135,9 @@ export function lazy<T extends (...args: any[]) => any>(
     // that component's name rather than a label of its own.
     return createMemo(() => {
       const C = component!();
-      return C ? fromChunk(createComponent(C, props)) : undefined;
+      if (!C) return undefined;
+      rendered();
+      return fromChunk(createComponent(C, props));
     });
   }) as unknown as T & { preload: () => Promise<void> };
 

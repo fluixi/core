@@ -140,6 +140,13 @@ export async function startClient(
   // first node and strand hydration: rebuilding the whole tree as a duplicate. Harmless no-op when
   // the server already extracted it (the supported adapter/prerender/dev paths do).
   stripHeadMarker(container as Element);
+  // The same for the list of modules a host links stylesheets for (`<!--fx-m:...-->`).
+  for (let n = (container as Element).firstChild; n; n = n.nextSibling) {
+    if (n.nodeType === 8 && (n as Comment).data.startsWith('fx-m:')) {
+      n.remove();
+      break;
+    }
+  }
 
   if (shouldHydrate) {
     // Before the first await: custom elements the server rendered upgrade while the route
