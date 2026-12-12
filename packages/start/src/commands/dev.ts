@@ -20,7 +20,8 @@ import { notFoundJson } from '../handler-core.js';
 import { devWorker } from '../dev-worker.js';
 import { devServerHooks } from '../dev-server-hooks.js';
 import { requestedStylesheets, type StylesheetsModule } from '../stylesheets-runtime.js';
-import { extractModulesMarker } from '@fluixi/dom/server';
+import { extractModulesMarker, linkBoundaryModules, markStreamed } from '@fluixi/dom/server';
+import { streamOptions } from '../handler-core.js';
 
 const STYLE_FILE = /\.(css|scss|sass|less|styl|stylus|pcss|postcss)(\?|$)/;
 
@@ -219,7 +220,18 @@ export async function dev(config: FluixiConfig = {}): Promise<void> {
       // The lazy components that rendered bring their modules' CSS, found once the render is done.
       const finishHead = async (lifted: string, modules: string[]) =>
         modules.length ? injectStyles(vite, lifted, await renderedStyles(vite, modules)) : lifted;
-      return await streamDocument(head, await withPlatformRequest(request, () => mod.renderStream(path, request)), tail, request, finishHead);
+      if (cfg.stream) markStreamed(request, streamOptions(cfg.stream, request));
+      // A boundary part's lazy CSS, served by the dev server as plain stylesheets.
+      const finishPart = async (html: string) => {
+        if (!html.includes('<!--fx-bm:')) return html;
+        const found = new Map<string, string[]>();
+        for (const m of html.matchAll(/<!--fx-bm:[0-9a-z]+:([^>]*?)-->/g)) {
+          const modules = JSON.parse(decodeURIComponent(m[1]!)) as string[];
+          found.set(m[1]!, (await renderedStyles(vite, modules)).map((url) => `${url}${url.includes('?') ? '&' : '?'}direct`));
+        }
+        return linkBoundaryModules(html, (modules) => found.get(encodeURIComponent(JSON.stringify(modules))) ?? []);
+      };
+      return await streamDocument(head, await withPlatformRequest(request, () => mod.renderStream(path, request)), tail, request, finishHead, finishPart);
     }
     const render = mod.render ?? mod.default;
     const rendered = extractModulesMarker(await withPlatformRequest(request, () => render(path, request))); // sync or async; request enables the locals bridge

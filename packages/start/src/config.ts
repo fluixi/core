@@ -58,6 +58,15 @@ export interface FluixiConfig {
    * Default: true
    */
   eventReplay?: boolean;
+  /**
+   * Send a server-rendered page in parts: the shell as soon as the route's data and modules have
+   * resolved, with each `Suspense` boundary still waiting shown as its fallback, then each
+   * boundary's content as it resolves. `timeout` (ms, default 10 000) is how long a boundary may
+   * wait before it stays on its fallback and the browser loads its data. For a Content Security
+   * Policy, middleware puts the request's nonce on `locals.nonce`, and every inline script the
+   * stream writes carries it. Pages are sent whole when off. Default: false
+   */
+  stream?: boolean | { timeout?: number };
   /** File-routes directory (passed to fluixiRoutesPlugin). Default: src/routes */
   routesDir?: string;
   /** File-based API routes directory; files export GET/POST/... handlers served at `/api/*`. Default: src/api */
@@ -265,6 +274,7 @@ export function resolveConfig(config: FluixiConfig = {}): ResolvedConfig {
     document: config.document === undefined ? findDocument(root) : config.document,
     mountId: config.mountId ?? 'root',
     eventReplay: config.eventReplay ?? true,
+    stream: config.stream ?? false,
     routesDir: config.routesDir ?? 'src/routes',
     apiDir: config.apiDir ?? 'src/api',
     middleware: config.middleware ?? 'src/middleware.ts',

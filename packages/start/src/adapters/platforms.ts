@@ -45,6 +45,7 @@ async function entrySource(
     document,
     stylesheets: readStylesheets(ctx.clientDir),
     moduleAssets: readModuleAssets(ctx.serverDir),
+    stream: ctx.cfg.stream,
   };
 }
 

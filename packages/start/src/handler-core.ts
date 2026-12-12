@@ -14,7 +14,8 @@
 import type { ResolvedConfig } from './config.js';
 import type { DocumentAssets, DocumentRender } from './document-shell.js';
 import { injectAppAndHead, injectPreload, splitTemplate, guardHandler } from './document.js';
-import { extractModulesMarker } from '@fluixi/dom/server';
+import { extractModulesMarker, linkBoundaryModules, markStreamed } from '@fluixi/dom/server';
+import { getRequestLocals } from '@fluixi/dom';
 import { createRequestHandler, streamDocument, withResponseHeaders, type FetchHandler } from './respond.js';
 import { composeMiddleware, normalizeMiddleware } from './middleware.js';
 
@@ -44,7 +45,7 @@ export interface HandlerParts {
   template: string;
   /** The imported server entry. `{}` for an SPA that ships none. */
   mod: ServerModule;
-  cfg: Pick<ResolvedConfig, 'ssr' | 'mountId'> & { apiOnly?: boolean };
+  cfg: Pick<ResolvedConfig, 'ssr' | 'mountId'> & { apiOnly?: boolean; stream?: ResolvedConfig['stream'] };
   /** The imported `middleware.js`, if the app has one. */
   middleware?: unknown;
   /**
@@ -60,6 +61,12 @@ export interface HandlerParts {
   stylesheets?: StylesheetsManifest | null;
   /** `module-assets.json` of the build: each module's stylesheets, for lazy components rendered here. */
   moduleAssets?: Record<string, string[]> | null;
+}
+
+/** How a request streams: the configured timeout, and the nonce middleware put on its locals. */
+export function streamOptions(stream: ResolvedConfig['stream'], request: Request): { timeout?: number; nonce?: string } {
+  const nonce = (getRequestLocals(request) as { nonce?: unknown }).nonce;
+  return { ...(typeof stream === 'object' ? { timeout: stream.timeout } : {}), ...(typeof nonce === 'string' ? { nonce } : {}) };
 }
 
 export function createHandlerFrom({ template, mod, cfg, middleware, preload, errorPage, document, stylesheets = null, moduleAssets = null }: HandlerParts): FetchHandler {
@@ -107,8 +114,9 @@ export function createHandlerFrom({ template, mod, cfg, middleware, preload, err
       // reason streaming wants them, since the browser can start fetching the route's
       // chunk while the server is still awaiting data for it.
       const { head, tail } = splitTemplate(withPreload(page(request), url.pathname, request), cfg.mountId);
+      if (cfg.stream) markStreamed(request, streamOptions(cfg.stream, request));
       const body = await withPlatformRequest(request, () => mod.renderStream!(url.pathname + url.search, request));
-      return await streamDocument(head, body as never, tail, request, withModules);
+      return await streamDocument(head, body as never, tail, request, withModules, (html) => linkBoundaryModules(html, moduleFiles));
     };
   } else {
     const render = mod.render ?? mod.default;

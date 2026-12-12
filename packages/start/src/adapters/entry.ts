@@ -32,10 +32,12 @@ export interface EntrySource {
   stylesheets?: Record<string, string[]> | null;
   /** `module-assets.json` of the build, inlined: each module's stylesheets. */
   moduleAssets?: Record<string, string[]> | null;
+  /** The `stream` setting: pages sent in parts. */
+  stream?: boolean | { timeout?: number };
 }
 
 /** Imports and the handler, shared by every platform entry. */
-function preamble({ serverEntry, middleware, template, ssr, mountId, routeAssets, document, stylesheets, moduleAssets }: EntrySource): string {
+function preamble({ serverEntry, middleware, template, ssr, mountId, routeAssets, document, stylesheets, moduleAssets, stream }: EntrySource): string {
   return [
     `import { createHandlerFrom, setClientAddress } from '@fluixi/start/handler-core';`,
     `import { createPreloader } from '@fluixi/start/preload';`,
@@ -49,7 +51,7 @@ function preamble({ serverEntry, middleware, template, ssr, mountId, routeAssets
     `const handler = createHandlerFrom({`,
     `  template,`,
     `  mod: server,`,
-    `  cfg: { ssr: ${ssr}, mountId: ${JSON.stringify(mountId)} },`,
+    `  cfg: { ssr: ${ssr}, mountId: ${JSON.stringify(mountId)}${stream ? `, stream: ${JSON.stringify(stream)}` : ''} },`,
     `  preload: createPreloader(routeAssets),`,
     middleware ? `  middleware,` : '',
     document ? `  document: ${JSON.stringify(document)},` : '',

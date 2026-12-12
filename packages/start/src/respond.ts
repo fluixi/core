@@ -7,7 +7,7 @@
 import { errorResponse, liftHead, type ErrorResponseOptions } from './document.js';
 import { withPlatformRequest } from './platform-request.js';
 import { takeResponseHeaders, takeResponseRedirect, takeResponseStatus } from '@fluixi/dom';
-import { extractModulesMarker } from '@fluixi/dom/server';
+import { extractModulesMarker, SHELL_END } from '@fluixi/dom/server';
 
 /** Produce page HTML for a request URL (pathname + search). */
 export type RenderFn = (url: string, request: Request) => string | Promise<string>;
@@ -40,6 +40,11 @@ export async function streamDocument(
    * (lazy components): the host links their stylesheets here.
    */
   finishHead?: (head: string, modules: string[]) => string | Promise<string>,
+  /**
+   * Last word on each piece of a body streamed in parts: the host turns a boundary part's modules
+   * into links to their stylesheets here (`linkBoundaryModules`).
+   */
+  finishPart?: (html: string) => string | Promise<string>,
 ): Promise<Response> {
   const enc = new TextEncoder();
   // The head waits for the body's opening marker: once flushed it cannot change, and
@@ -60,17 +65,33 @@ export async function streamDocument(
   const status = (request && takeResponseStatus(request)) ?? 200;
   const liftedHead = marker ? liftHead(head, marker).html : head;
   const lifted = finishHead ? await finishHead(liftedHead, modules) : liftedHead;
+  // A body in parts: where the shell ends, the app's mount element closes, so the boundary
+  // parts after it sit outside what hydration walks; the tail then goes without that close.
+  let end = tail;
+  let shellDone = false;
+  const dec = new TextDecoder();
+  const piece = async (bytes: Uint8Array): Promise<Uint8Array> => {
+    let text = dec.decode(bytes, { stream: true });
+    if (!shellDone && text.includes(SHELL_END)) {
+      shellDone = true;
+      const close = end.startsWith('</div>') ? '</div>' : '';
+      text = text.replace(SHELL_END, close);
+      end = end.slice(close.length);
+    }
+    if (finishPart) text = await finishPart(text);
+    return enc.encode(text);
+  };
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       try {
         controller.enqueue(enc.encode(lifted));
-        if (rest?.length) controller.enqueue(rest);
+        if (rest?.length) controller.enqueue(await piece(rest));
         for (;;) {
           const { done, value } = await reader.read();
           if (done) break;
-          controller.enqueue(value);
+          controller.enqueue(await piece(value));
         }
-        controller.enqueue(enc.encode(tail));
+        controller.enqueue(enc.encode(end));
         controller.close();
       } catch (err) {
         controller.error(err);
