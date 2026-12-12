@@ -11,7 +11,7 @@ import * as __fluixi_core from '@fluixi/core';
 import * as __fluixi_core_router from '@fluixi/core/router';
 import * as __fluixi_core_storage from '@fluixi/core/storage';
 import * as __fluixi_dom from '@fluixi/dom';
-import * as __fluixi_reactive_cached_resource from '@fluixi/reactive/cached-resource';
+import * as __fluixi_reactive_query from '@fluixi/reactive/query';
 import * as __fluixi_reactive_signal from '@fluixi/reactive/signal';
 import * as __fluixi_reactive_store from '@fluixi/reactive/store';
 
@@ -40,7 +40,7 @@ declare global {
   const $effect: typeof __fluixi_reactive_signal.effect;
   const $store: typeof __fluixi_reactive_store.store;
   const $resource: typeof __fluixi_reactive_signal.resource;
-  const $cachedResource: typeof __fluixi_reactive_cached_resource.cachedResource;
+  const $query: typeof __fluixi_reactive_query.query;
   const $selector: typeof __fluixi_reactive_signal.createSelector;
   const $deferred: typeof __fluixi_reactive_signal.createDeferred;
   const $untrack: typeof __fluixi_reactive_signal.untrack;
