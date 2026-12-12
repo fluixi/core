@@ -10,6 +10,7 @@ import { createHandlerFrom } from './handler-core.js';
 import type { DocumentAssets } from './document-shell.js';
 import { PUBLIC_ENV_FILE, setBuildPublicEnv, setDeclaredPublicKeys } from './env.js';
 import { createPreloader, type RouteAssets } from './preload.js';
+import { readStylesheets } from './stylesheets.js';
 import { routeUpgrade, type ServerHooks } from './server.js';
 
 /**
@@ -47,7 +48,7 @@ export async function createProdHandler(config: FluixiConfig = {}): Promise<Fetc
   const errorFile = join(clientDir, 'error.html');
   const errorPage = existsSync(errorFile) ? readFileSync(errorFile, 'utf8') : undefined;
 
-  return createHandlerFrom({ template, mod, cfg, middleware, preload: await loadPreloader(cfg), errorPage, document });
+  return createHandlerFrom({ template, mod, cfg, middleware, preload: await loadPreloader(cfg), errorPage, document, stylesheets: readStylesheets(clientDir) });
 }
 
 /** The file the build writes the client entry's files to, for the document component. */

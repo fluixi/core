@@ -28,10 +28,12 @@ export interface EntrySource {
   routeAssets: Record<string, string[]>;
   /** With a document component: the client entry's files and the document's file, inlined. */
   document?: { assets: DocumentAssets; file: string } | null;
+  /** `stylesheets.json` of the browser build, inlined for the same reason as the route map. */
+  stylesheets?: Record<string, string[]> | null;
 }
 
 /** Imports and the handler, shared by every platform entry. */
-function preamble({ serverEntry, middleware, template, ssr, mountId, routeAssets, document }: EntrySource): string {
+function preamble({ serverEntry, middleware, template, ssr, mountId, routeAssets, document, stylesheets }: EntrySource): string {
   return [
     `import { createHandlerFrom, setClientAddress } from '@fluixi/start/handler-core';`,
     `import { createPreloader } from '@fluixi/start/preload';`,
@@ -49,6 +51,7 @@ function preamble({ serverEntry, middleware, template, ssr, mountId, routeAssets
     `  preload: createPreloader(routeAssets),`,
     middleware ? `  middleware,` : '',
     document ? `  document: ${JSON.stringify(document)},` : '',
+    stylesheets ? `  stylesheets: ${JSON.stringify(stylesheets)},` : '',
     `});`,
   ]
     .filter(Boolean)

@@ -95,7 +95,7 @@ describe('the document outside the server entry', () => {
     const plugin = documentVitePlugin({ root: '/app', serverEntry: 'src/entry-server.ts', document: 'src/document.tsx' });
     const id = plugin.resolveId(DOCUMENT_VMOD);
     expect(plugin.load(id)).toBe(
-      `export { default as Document } from "/app/src/document.tsx";\nexport { renderDocument } from '@fluixi/start/document';\n`,
+      `export { default as Document } from "/app/src/document.tsx";\nexport { renderDocument } from '@fluixi/start/document';\nexport { setStylesheetUrls } from '@fluixi/core';\n`,
     );
     const none = documentVitePlugin({ root: '/app', serverEntry: 'src/entry-server.ts', document: null });
     expect(none.resolveId(DOCUMENT_VMOD)).toBeNull();

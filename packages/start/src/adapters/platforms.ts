@@ -9,6 +9,7 @@
  * gets uploaded, not an install, so nothing may be left to resolve at runtime.
  */
 import { mkdir, writeFile, readFile, cp, readdir } from 'node:fs/promises';
+import { readStylesheets } from '../stylesheets.js';
 import { existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { readDocumentAssets, readTemplate, type Adapter, type AdapterBuildContext } from '../adapter.js';
@@ -42,6 +43,7 @@ async function entrySource(
     prerendered,
     routeAssets,
     document,
+    stylesheets: readStylesheets(ctx.clientDir),
   };
 }
 

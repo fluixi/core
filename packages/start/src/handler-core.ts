@@ -20,9 +20,10 @@ import { composeMiddleware, normalizeMiddleware } from './middleware.js';
 // The platform entries import only this module; they record the client address with it.
 export { setClientAddress } from './client-address.js';
 import { answerRequest, withPlatformRequest } from './platform-request.js';
+import { shareStylesheets, stylesheetFiles, type StylesheetsManifest, type StylesheetsModule } from './stylesheets-runtime.js';
 
 /** The shape a built `entry-server.js` exposes. Every field is optional. */
-export interface ServerModule {
+export interface ServerModule extends StylesheetsModule {
   render?: (url: string, request: Request) => string | Promise<string>;
   default?: (url: string, request: Request) => string | Promise<string>;
   renderStream?: (url: string, request: Request) => unknown;
@@ -54,13 +55,20 @@ export interface HandlerParts {
   errorPage?: string;
   /** With a document component: the client entry's files, and the document's file for errors. */
   document?: { assets: DocumentAssets; file: string };
+  /** `stylesheets.json` of the browser build: what each stylesheet loaded on demand was built into. */
+  stylesheets?: StylesheetsManifest | null;
 }
 
-export function createHandlerFrom({ template, mod, cfg, middleware, preload, errorPage, document }: HandlerParts): FetchHandler {
+export function createHandlerFrom({ template, mod, cfg, middleware, preload, errorPage, document, stylesheets = null }: HandlerParts): FetchHandler {
   // This handler serves a build: an error is logged, and the visitor never sees its stack.
   const onError = { production: true, page: errorPage };
-  const withPreload = (html: string, pathname: string): string =>
-    preload ? injectPreload(html, preload(pathname)) : html;
+  // Where each stylesheet loaded on demand was built, for the app's before-paint scripts.
+  shareStylesheets(mod, stylesheets);
+  // The route's files, then the stylesheets the server entry asks for on this request.
+  const withPreload = (html: string, pathname: string, request: Request): string => {
+    const files = [...(preload ? preload(pathname) : []), ...stylesheetFiles(stylesheets, mod, request)];
+    return files.length ? injectPreload(html, files) : html;
+  };
   // The page template: the document component rendered for this request, or index.html.
   const Document = document && mod.__fluixiDocument;
   const renderDocument = mod.__fluixiRenderDocument;
@@ -81,7 +89,7 @@ export function createHandlerFrom({ template, mod, cfg, middleware, preload, err
     // path is still known, though, and the route it names still loads its own chunk, so
     // the shell can say so and save the client a round trip it would otherwise start
     // only after the router had booted.
-    core = createRequestHandler(async (url) => withPreload(template, url.split('?')[0]), onError);
+    core = createRequestHandler(async (url, request) => withPreload(template, url.split('?')[0], request), onError);
   } else if (typeof mod.renderStream === 'function') {
     core = async (request) => {
       const url = new URL(request.url);
@@ -89,7 +97,7 @@ export function createHandlerFrom({ template, mod, cfg, middleware, preload, err
       // the head is the part that flushes before the body is known, which is the whole
       // reason streaming wants them, since the browser can start fetching the route's
       // chunk while the server is still awaiting data for it.
-      const { head, tail } = splitTemplate(withPreload(page(request), url.pathname), cfg.mountId);
+      const { head, tail } = splitTemplate(withPreload(page(request), url.pathname, request), cfg.mountId);
       const body = await withPlatformRequest(request, () => mod.renderStream!(url.pathname + url.search, request));
       return await streamDocument(head, body as never, tail, request);
     };
@@ -98,7 +106,7 @@ export function createHandlerFrom({ template, mod, cfg, middleware, preload, err
     core = createRequestHandler(
       async (url, request) =>
         // `url` here is `pathname + search`; matching only ever wants the path.
-        injectAppAndHead(withPreload(page(request), url.split('?')[0]), await render!(url, request), cfg.mountId),
+        injectAppAndHead(withPreload(page(request), url.split('?')[0], request), await render!(url, request), cfg.mountId),
       onError,
     );
   }

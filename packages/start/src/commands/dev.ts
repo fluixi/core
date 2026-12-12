@@ -19,6 +19,7 @@ import { answerRequest, withPlatformRequest } from '../platform-request.js';
 import { notFoundJson } from '../handler-core.js';
 import { devWorker } from '../dev-worker.js';
 import { devServerHooks } from '../dev-server-hooks.js';
+import { requestedStylesheets, type StylesheetsModule } from '../stylesheets-runtime.js';
 
 const STYLE_FILE = /\.(css|scss|sass|less|styl|stylus|pcss|postcss)(\?|$)/;
 
@@ -54,6 +55,28 @@ async function renderedStyles(vite: any, entry: string): Promise<string[]> {
 }
 
 /**
+ * The module URLs of the stylesheets the server entry asks for on this request (its `stylesheets`
+ * hook), resolved as the browser's own import of them would be: inlined with the others, so the
+ * page has them before the body renders, the way a build links them.
+ */
+async function requestedStyles(vite: any, root: string, mod: StylesheetsModule, request: Request): Promise<string[]> {
+  const asked = requestedStylesheets(mod, request);
+  if (asked.length === 0) return [];
+  const client = vite.environments?.client;
+  const urls: string[] = [];
+  for (const specifier of asked) {
+    const resolved = await client?.pluginContainer.resolveId(specifier, resolve(root, 'index.html'));
+    if (!resolved?.id) {
+      console.warn(`[fluixi] stylesheets(): the dev server cannot resolve ${specifier}.`);
+      continue;
+    }
+    const file = resolved.id.split('?')[0]!;
+    urls.push(file.startsWith(root + sep) ? file.slice(root.length).replace(/\\/g, '/') : `/@fs${file}`);
+  }
+  return urls;
+}
+
+/**
  * One stylesheet as the client will apply it: the CSS out of the module Vite serves the browser
  * for a plain import, and the id Vite's client keys its style tags by.
  *
@@ -73,6 +96,8 @@ async function clientStyle(vite: any, url: string): Promise<{ id: string; css: s
     return null;
   }
 }
+
+const unique = (urls: readonly string[]) => [...new Set(urls)];
 
 const escapeAttr = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 
@@ -183,7 +208,7 @@ export async function dev(config: FluixiConfig = {}): Promise<void> {
     if (typeof mod.renderStream === 'function') {
       const shell = await vite.transformIndexHtml(
         path,
-        await injectStyles(vite, page, await renderedStyles(vite, cfg.serverEntry)),
+        await injectStyles(vite, page, unique([...(await renderedStyles(vite, cfg.serverEntry)), ...(await requestedStyles(vite, cfg.root, mod, request))])),
       );
       const { head, tail } = splitTemplate(shell, cfg.mountId);
       return await streamDocument(head, await withPlatformRequest(request, () => mod.renderStream(path, request)), tail, request);
@@ -197,7 +222,7 @@ export async function dev(config: FluixiConfig = {}): Promise<void> {
     const styled = await injectStyles(
       vite,
       injectAppAndHead(page, appHtml, cfg.mountId),
-      await renderedStyles(vite, cfg.serverEntry),
+      unique([...(await renderedStyles(vite, cfg.serverEntry)), ...(await requestedStyles(vite, cfg.root, mod, request))]),
     );
     const html = await vite.transformIndexHtml(path, styled);
     return new Response(html, { status: takeResponseStatus(request) ?? 200, headers: { 'content-type': 'text/html; charset=utf-8' } });

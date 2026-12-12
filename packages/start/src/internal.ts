@@ -304,6 +304,12 @@ export async function fluixiPlugins(cfg: ResolvedConfig): Promise<any[]> {
     const { share } = await import('@fluixi/vite-plugin');
     plugins.push(share({ modules: cfg.share }));
   }
+  // Stylesheets loaded on demand: listed by the browser build, and the server entry re-exports
+  // what lets the handler tell the app's copy of @fluixi/core where they are.
+  if (!cfg.apiOnly) {
+    const { stylesheetsVitePlugins } = await import('./stylesheets.js');
+    plugins.push(...((await stylesheetsVitePlugins(cfg)) as typeof plugins));
+  }
   // Auto-discover translations (src/i18n/<locale>.json → virtual:fluixi-i18n) unless disabled.
   if (cfg.i18n) plugins.push(i18nVitePlugin(cfg.i18n));
   // File-based API routes (src/api/** → virtual:fluixi-api). No-op until the folder has files.

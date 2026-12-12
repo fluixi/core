@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { readStylesheets } from '../stylesheets.js';
 import { aliasesFromTsconfig } from '../tsconfig-paths.js';
 import { mkdir, writeFile, rm, copyFile, readFile } from 'node:fs/promises';
 import { resolve, dirname, join, basename } from 'node:path';
@@ -455,7 +456,9 @@ async function renderSpaShell(cfg: ResolvedConfig, plugins: unknown[]): Promise<
     build: { outDir, emptyOutDir: true, ssr: true, rollupOptions: { input: DOCUMENT_VMOD, output: { entryFileNames: 'document.mjs' } } },
   });
   try {
-    const { Document, renderDocument } = await import(pathToFileURL(join(outDir, 'document.mjs')).href);
+    const { Document, renderDocument, setStylesheetUrls } = await import(pathToFileURL(join(outDir, 'document.mjs')).href);
+    const list = readStylesheets(clientDir);
+    setStylesheetUrls?.(list ? (specifier: string) => list[specifier] ?? [] : null);
     const html: string = renderDocument(Document, {
       request: new Request('http://localhost/'),
       mountId: cfg.mountId,

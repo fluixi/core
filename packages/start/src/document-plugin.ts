@@ -30,7 +30,10 @@ export function documentVitePlugin(cfg: Pick<ResolvedConfig, 'root' | 'serverEnt
       if (id !== RESOLVED || !cfg.document) return null;
       return (
         `export { default as Document } from ${JSON.stringify(resolve(cfg.root, cfg.document))};\n` +
-        `export { renderDocument } from '@fluixi/start/document';\n`
+        `export { renderDocument } from '@fluixi/start/document';\n` +
+        // The document's own copy of @fluixi/core, told where stylesheets loaded on demand are,
+        // so a before-paint script it renders can link the reader's.
+        `export { setStylesheetUrls } from '@fluixi/core';\n`
       );
     },
     transform(code: string, id: string, options?: { ssr?: boolean }) {
