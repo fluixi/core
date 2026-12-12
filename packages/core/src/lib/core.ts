@@ -92,6 +92,7 @@ export {
 // Theme store: detect -> persist -> apply -> toggle + no-flash head script.
 export { createTheme, type Theme, type ThemeOptions } from './theme/index.js';
 export { setStylesheetUrls, stylesheetUrls, type StylesheetUrls } from './theme/stylesheets.js';
+export { Stylesheet, type StylesheetProps } from './render/stylesheet.js';
 export { createColorScheme, type ColorScheme, type ColorSchemeChoice, type ColorSchemeOptions } from './theme/color-scheme.js';
 export { ThemeProvider, ColorSchemeProvider, useTheme, useColorScheme } from './theme/provider.js';
 
