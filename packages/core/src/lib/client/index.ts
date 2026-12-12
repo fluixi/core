@@ -147,6 +147,10 @@ export async function startClient(
       break;
     }
   }
+  // A streamed boundary the server left on its fallback (it timed out) still has its markers:
+  // drop them with the fallback between, so the boundary hydrates as if the server had rendered
+  // nothing there, then shows its own fallback until its data arrives.
+  dropUnresolvedBoundaries(container as Element);
 
   if (shouldHydrate) {
     // Before the first await: custom elements the server rendered upgrade while the route
@@ -224,5 +228,29 @@ function replayEvents(): void {
         ? new MouseEvent(type, { bubbles: true, cancelable: true })
         : new Event(type, { bubbles: true, cancelable: true });
     target.dispatchEvent(ev);
+  }
+}
+
+/** Replaces each `<!--fx-b:ID-->`…`<!--/fx-b:ID-->` range a streamed page left with a placeholder. */
+function dropUnresolvedBoundaries(container: Element): void {
+  if (typeof document === 'undefined') return;
+  const walker = document.createTreeWalker(container, NodeFilter.SHOW_COMMENT);
+  const starts: Comment[] = [];
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Comment;
+    if (node.data.startsWith('fx-b:')) starts.push(node);
+  }
+  for (const start of starts) {
+    const endData = '/' + start.data;
+    let node: ChildNode | null = start.nextSibling;
+    while (node && !(node.nodeType === 8 && (node as Comment).data === endData)) {
+      const next = node.nextSibling;
+      node.remove();
+      node = next;
+    }
+    node?.remove();
+    // Hydration finds this where the server's markup was, and builds the client's own there
+    // without reporting a mismatch.
+    start.replaceWith(document.createComment('fx-b'));
   }
 }

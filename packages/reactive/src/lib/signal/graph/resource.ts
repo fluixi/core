@@ -61,17 +61,17 @@ const UNSET = Symbol();
 export type ResourceFetcherInfo<T> = { value: T | undefined; refetching: boolean };
 export function createResource<T>(
   fetcher: (k: true, info: ResourceFetcherInfo<T>) => T | Promise<T>,
-  options?: { initialValue?: T; name?: string; transport?: boolean },
+  options?: { initialValue?: T; name?: string; transport?: boolean; critical?: boolean },
 ): ResourceReturn<T>;
 export function createResource<T, S>(
   source: S | false | null | undefined | (() => S | false | null | undefined),
   fetcher: (k: S, info: ResourceFetcherInfo<T>) => T | Promise<T>,
-  options?: { initialValue?: T; name?: string; transport?: boolean },
+  options?: { initialValue?: T; name?: string; transport?: boolean; critical?: boolean },
 ): ResourceReturn<T>;
 export function createResource<T, S = true>(
   source: unknown,
   fetcherFn?: unknown,
-  options: { initialValue?: T; name?: string; transport?: boolean } = {},
+  options: { initialValue?: T; name?: string; transport?: boolean; critical?: boolean } = {},
 ): ResourceReturn<T> {
   let s: () => S;
   let fetcher: (v: S, info: { value: T | undefined; refetching: boolean }) => T | Promise<T>;
@@ -155,7 +155,8 @@ export function createResource<T, S = true>(
       if (isPromise(res)) {
         setPromise(res as Promise<T>);
         if (keepValue) trackTransitionLoad(res as Promise<T>);
-        trackResourcePromise(res); // server async SSR: collect & await
+        // Server async SSR: collect & await; a streamed page's shell waits for critical work.
+        trackResourcePromise(res, { critical: options.critical });
         (res as Promise<T>).then(
           (v) => {
             if (cancelled) return;

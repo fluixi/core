@@ -64,7 +64,8 @@ function generateRouteObject(
   props.push(`${indent}  path: ${JSON.stringify(routePath)}`);
 
   // Component: lazy-loaded via dynamic import + Suspense
-  props.push(`${indent}  component: lazy(() => import(${JSON.stringify(importPath)}))`);
+  // Critical: a streamed page holds its first part for the route's own module.
+  props.push(`${indent}  component: lazy(() => import(${JSON.stringify(importPath)}), { critical: true })`);
 
   // Data loader, only generated for routes that export `routeData`
   // This prevents unnecessary async imports and avoids calling d.data() for

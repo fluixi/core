@@ -19,6 +19,8 @@
 
 /** The id of the `<script type="application/json">` data block (also the legacy global name). */
 export const FX_DATA_ID = '__FX_DATA__';
+/** The attribute on a streamed part's data block. */
+export const STREAMED_DATA_ATTR = 'data-fx-data';
 
 let _scriptCache: Record<string, unknown> | null | undefined;
 
@@ -47,6 +49,15 @@ export function getServerData(): Record<string, unknown> | null {
         parsed = JSON.parse(text) as Record<string, unknown>;
       } catch {
         parsed = null; // malformed transport -> behave as if not server-rendered (refetch)
+      }
+    }
+    // A streamed page adds a block per part, after the shell's: merged in document order. One
+    // that does not parse is skipped, and its resources fetch.
+    for (const block of Array.from(document.querySelectorAll(`script[type="application/json"][${STREAMED_DATA_ATTR}]`))) {
+      try {
+        parsed = { ...(parsed ?? {}), ...(JSON.parse(block.textContent ?? '') as Record<string, unknown>) };
+      } catch {
+        /* skipped */
       }
     }
   }

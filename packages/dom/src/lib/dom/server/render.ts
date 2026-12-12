@@ -6,6 +6,7 @@
  * disposed afterwards.
  */
 import { encodeModulesMarker } from './modules.js';
+import { createStreamState, observeSuspends, streamRender, type StreamOptions, type StreamPart } from './stream.js';
 import { createRoot } from '@fluixi/reactive/signal';
 import { useHydrationKeys } from '../hydration-keys.js';
 import {
@@ -108,9 +109,13 @@ const requestCaches = new WeakMap<RequestContext, ResourceCache>();
 function ensureResourceHooks(): void {
   if (_hooksInstalled) return;
   _hooksInstalled = true;
-  setResourceTracker((p) => {
-    getRequestContext()?.pending.add(p);
+  setResourceTracker((p, work) => {
+    const ctx = getRequestContext();
+    ctx?.pending.add(p);
+    // A streamed page's shell waits for critical work, under a boundary or not.
+    if (work?.critical) ctx?.stream?.critical.add(p);
   });
+  observeSuspends();
   // Stable id (creation order) the client matches during hydration.
   setResourceIdSource(() => getRequestContext()?.nextResourceId() ?? '');
   // Resolved values are collected for serialization into the page.
@@ -154,9 +159,16 @@ export function setDataRedactor(fn: DataRedactor | null): void {
  * Each value passes through the redactor (if set) first.
  */
 export function serializeResourceData(ctx: RequestContext): string {
-  if (ctx.data.size === 0) return '';
+  return serializeDataEntries(ctx.data, `id="${FX_DATA_ID}"`);
+}
+
+/**
+ * Data entries as a JSON block with `attrs` on its tag: the whole page's under the transport id,
+ * or one streamed part's under `data-fx-data` (the client merges those in document order).
+ */
+export function serializeDataEntries(entries: Iterable<[string, unknown]>, attrs: string): string {
   const obj: Record<string, unknown> = {};
-  for (const [k, v] of ctx.data) {
+  for (const [k, v] of entries) {
     let out: unknown = v;
     if (_redactor) {
       // A throwing redactor must not crash the render or leak: omit on error.
@@ -184,7 +196,41 @@ export function serializeResourceData(ctx: RequestContext): string {
   // instance with a toJSON returning nothing). An empty payload still costs a
   // script tag in every document that has no data to send.
   if (json === '{}') return '';
-  return `<script type="application/json" id="${FX_DATA_ID}">${json}</script>`;
+  return `<script type="application/json" ${attrs}>${json}</script>`;
+}
+
+/**
+ * Async SSR in parts, for a host that streams the page: `emit` gets the shell once what it
+ * needs has resolved, then each `Suspense` boundary's content as it resolves (see stream.ts).
+ * Resolves when the last part has gone out.
+ */
+export async function renderToStreamParts(
+  app: () => any,
+  emit: (part: StreamPart) => void,
+  options: RenderOptions & StreamOptions = {},
+): Promise<void> {
+  const prev = isServer();
+  ensureServerNodes();
+  useHydrationKeys();
+  setServerMode(true);
+  ensureResourceHooks();
+  const ctx = createRequestContext(options.event);
+  ctx.hydrationKeys = options.hydrationKeys !== false;
+  ctx.stream = createStreamState();
+  try {
+    await runWithRequestContext(ctx, async () => {
+      if (options.preload) await options.preload(options.event);
+      await streamRender(
+        typeof app === 'function' ? app : () => app,
+        { ctx, flush, serializeNode, serializeData: serializeDataEntries, shellDataAttrs: `id="${FX_DATA_ID}"` },
+        emit,
+        options,
+      );
+    });
+  } finally {
+    endRequestContext(ctx);
+    setServerMode(prev);
+  }
 }
 
 /** Bound on resolve -> refetch waterfalls so a buggy loader can't spin forever. */

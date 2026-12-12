@@ -5,14 +5,23 @@
  * so they live in a TC39-owned module (not signal.ts, which is being retired).
  */
 
-let _resourceTracker: ((p: Promise<any>) => void) | null = null;
+/** What a resource says about its fetch, for a server that streams the page. */
+export interface ResourceWork {
+  /**
+   * The page cannot start without it: the shell waits for it even under a `Suspense` boundary
+   * (a route's data and its lazy module, a title's data).
+   */
+  critical?: boolean;
+}
+
+let _resourceTracker: ((p: Promise<any>, work: ResourceWork) => void) | null = null;
 /** Register a sink that receives every resource fetch promise (server: collect & await). */
-export function setResourceTracker(fn: ((p: Promise<any>) => void) | null): void {
+export function setResourceTracker(fn: ((p: Promise<any>, work: ResourceWork) => void) | null): void {
   _resourceTracker = fn;
 }
 /** @internal: resources report their fetch promise here. */
-export function trackResourcePromise(p: Promise<any>): void {
-  if (_resourceTracker) _resourceTracker(p);
+export function trackResourcePromise(p: Promise<any>, work: ResourceWork = {}): void {
+  if (_resourceTracker) _resourceTracker(p, work);
 }
 
 let _serverDataGetter: ((id: string) => { value: any } | undefined) | null = null;

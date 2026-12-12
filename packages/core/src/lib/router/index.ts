@@ -206,7 +206,9 @@ function renderLayer(
       }
       result = settle(result);
       return router ? router.trackLoad(result as never) : result;
-    });
+      // The route answers with this: its status, a redirect, the page's title. A streamed page
+      // holds its first part for it.
+    }, { critical: true });
     // A page hydrated from the server has its data without running the loader, which is where
     // `routeDeps` reaches trackDeps: the route can hand them over without loading.
     const depsOf = (m.route as RouteDefinition<any>).meta?.routeDeps;

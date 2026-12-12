@@ -11,6 +11,7 @@
  * don't pull it in. The default store is a synchronous module-global: correct
  * for a single sync render; concurrency isolation comes from the injected ALS.
  */
+import { isDevelopment } from '../dev-env.js';
 
 /**
  * Per-request mutable bag for data middleware attaches and loaders / server functions /
@@ -67,6 +68,8 @@ export interface RequestContext {
    * server build tagged them with. Not sent to the client: the host links their stylesheets.
    */
   modules: Set<string>;
+  /** Present while the render streams: its boundaries and what holds them (see stream.ts). */
+  stream?: import('./stream.js').StreamState;
 }
 
 /** Matches AsyncLocalStorage<RequestContext>: inject one for real isolation. */
@@ -387,7 +390,13 @@ export function appendResponseHeader(name: string, value: string, request: objec
     bag = { headers: new Headers(), sent: false };
     _responseHeaders.set(request, bag);
   }
-  if (bag.sent) return false;
+  if (bag.sent) {
+    // A streamed page sends its headers with the shell; a cookie set later never arrives.
+    if (isDevelopment()) {
+      console.warn(`[fluixi] ${name} set after the response's headers went out was dropped (a streamed page sends them with its shell). Set it in middleware or in critical work (route data), which the shell waits for.`);
+    }
+    return false;
+  }
   bag.headers.append(name, value);
   return true;
 }

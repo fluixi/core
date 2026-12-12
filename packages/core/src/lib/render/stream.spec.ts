@@ -1,0 +1,101 @@
+/**
+ * A server render in parts: the shell with each waiting boundary's fallback between markers,
+ * then each boundary's content as it resolves, with its own data.
+ */
+import { describe, expect, it } from 'vitest';
+import { createComponent } from '@fluixi/dom';
+import { renderToStreamParts, type StreamPart } from '@fluixi/dom/server';
+import { createResource } from '@fluixi/reactive/signal';
+// Keeps the request across awaits, as a server does.
+import '@fluixi/server';
+import { Suspense } from './suspense.js';
+
+const later = <T,>(value: T, ms: number) => new Promise<T>((resolve) => setTimeout(() => resolve(value), ms));
+
+/** A component whose text arrives after `ms`. */
+const Slow = (text: string, ms: number, options: { critical?: boolean } = {}) => () => {
+  const [value] = createResource(() => later(text, ms), options);
+  return () => value();
+};
+
+const render = async (app: () => unknown, timeout?: number) => {
+  const parts: StreamPart[] = [];
+  const started = Date.now();
+  const times: number[] = [];
+  await renderToStreamParts(
+    app,
+    (part) => {
+      parts.push(part);
+      times.push(Date.now() - started);
+    },
+    { hydrationKeys: false, ...(timeout ? { timeout } : {}) },
+  );
+  return { parts, times };
+};
+
+describe('renderToStreamParts', () => {
+  it('sends the shell before a slow boundary, then the boundary with its data', async () => {
+    const { parts, times } = await render(() => ['top ', createComponent(Suspense, { fallback: 'wait', children: createComponent(Slow('late', 60), {}) })]);
+    expect(parts.map((p) => p.kind)).toEqual(['shell', 'boundary']);
+    const [shell, part] = parts;
+    expect(shell!.html).toMatch(/^top <!--fx-b:([0-9a-z]+)-->wait<!--\/fx-b:\1-->$/);
+    expect(times[0]).toBeLessThan(50);
+    expect(part!.id).toBe(/fx-b:([0-9a-z]+)/.exec(shell!.html)![1]);
+    expect(part!.html).toBe('late');
+    expect(part!.data).toContain('data-fx-data');
+    expect(part!.data).toContain('"late"');
+    expect(shell!.data).not.toContain('"late"');
+  });
+
+  it('holds the shell for critical work, even under a boundary, and sends it whole', async () => {
+    const { parts } = await render(() => createComponent(Suspense, { fallback: 'wait', children: createComponent(Slow('route data', 30, { critical: true }), {}) }));
+    expect(parts.map((p) => p.kind)).toEqual(['shell']);
+    expect(parts[0]!.html).toBe('route data');
+    expect(parts[0]!.data).toContain('__FX_DATA__');
+  });
+
+  it('sends a boundary resolved before the shell inside it, without markers', async () => {
+    const { parts } = await render(() => createComponent(Suspense, { fallback: 'wait', children: 'ready' }));
+    expect(parts).toHaveLength(1);
+    expect(parts[0]!.html).toBe('ready');
+  });
+
+  it('streams a nested boundary after its outer one, each in its own part', async () => {
+    const Inner = () => createComponent(Suspense, { fallback: 'inner wait', children: createComponent(Slow('inner', 80), {}) });
+    const Outer = () => [createComponent(Slow('outer ', 30), {}), createComponent(Inner, {})];
+    const { parts } = await render(() => createComponent(Suspense, { fallback: 'outer wait', children: createComponent(Outer, {}) }));
+    expect(parts.map((p) => p.kind)).toEqual(['shell', 'boundary', 'boundary']);
+    expect(parts[1]!.html).toMatch(/^outer <!--fx-b:([0-9a-z]+)-->inner wait<!--\/fx-b:\1-->$/);
+    expect(parts[2]!.html).toBe('inner');
+  });
+
+  it('leaves a boundary that misses the timeout on its fallback', async () => {
+    const { parts } = await render(() => createComponent(Suspense, { fallback: 'wait', children: createComponent(Slow('never in time', 300), {}) }), 50);
+    expect(parts.map((p) => p.kind)).toEqual(['shell']);
+    expect(parts[0]!.html).toContain('wait');
+  });
+});
+
+describe('a shell node that changes after it went out', () => {
+  it('is reported in development', async () => {
+    const { createSignal } = await import('@fluixi/reactive/signal');
+    const { vi } = await import('vitest');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const [label, setLabel] = createSignal('before');
+    const Writes = () => {
+      const [value] = createResource(() => later('late', 30).then((v) => (setLabel('after'), v)));
+      return () => value();
+    };
+    await render(() => [() => label(), createComponent(Suspense, { fallback: 'wait', children: createComponent(Writes, {}) })]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('markup the shell sent changed after it went out'));
+    warn.mockRestore();
+  });
+
+  it('is not reported when the shell stays as sent', async () => {
+    const { vi } = await import('vitest');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await render(() => ['top ', createComponent(Suspense, { fallback: 'wait', children: createComponent(Slow('late', 30), {}) })]);
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('markup the shell sent changed'));
+    warn.mockRestore();
+  });
+});

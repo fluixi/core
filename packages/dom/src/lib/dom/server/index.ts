@@ -23,6 +23,7 @@ export { getServerData, FX_DATA_ID } from './fx-data.js';
 export {
   renderToString,
   renderToStringAsync,
+  renderToStreamParts,
   serializeResourceData,
   setDataRedactor,
   type RenderOptions,
@@ -57,3 +58,15 @@ export {
   type RequestLocals,
 } from './request-context.js';
 export { collectModule, encodeModulesMarker, extractModulesMarker } from './modules.js';
+export {
+  streamBoundary,
+  formatBoundaryPart,
+  linkBoundaryModules,
+  markStreamed,
+  streamedRequest,
+  SHELL_END,
+  SWAP_RUNTIME,
+  type StreamPart,
+  type StreamOptions,
+  type StreamedRequest,
+} from './stream.js';

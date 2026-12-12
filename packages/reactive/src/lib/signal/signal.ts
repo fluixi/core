@@ -893,6 +893,12 @@ export interface ResourceOptions<T, S = unknown> {
    * it. See the note in graph/resource.ts.
    */
   transport?: boolean;
+  /**
+   * The page cannot start without this value. A server that streams the page holds its first
+   * part for it, even under a `Suspense` boundary: data a route answers with, or that sets the
+   * page's title. Off by default: under a boundary, the value streams in when it arrives.
+   */
+  critical?: boolean;
 }
 const cache = new Map();
 function fetchCached(key: any) {

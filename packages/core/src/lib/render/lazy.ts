@@ -30,6 +30,11 @@ export interface LazyOptions {
   fallback?: any;
   /** If true, start loading immediately when lazy() is called */
   preload?: boolean;
+  /**
+   * The page cannot start without this module (a route's component): a server that streams the
+   * page holds its first part for it, even under a `Suspense` boundary.
+   */
+  critical?: boolean;
 }
 
 /**
@@ -127,7 +132,7 @@ export function lazy<T extends (...args: any[]) => any>(
       // travelled to the client, and the id it used to consume made the page's own
       // resource ids depend on whether this module was already loaded in the
       // process. The client re-imports the chunk itself either way.
-      const [resource] = createResource(() => load(), { transport: false });
+      const [resource] = createResource(() => load(), { transport: false, critical: options?.critical });
       component = resource;
       if (resource.error) throw resource.error;
     }

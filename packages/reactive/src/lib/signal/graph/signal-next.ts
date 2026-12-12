@@ -118,8 +118,12 @@ export { createResource, type ResourceReturn, type ResourceActions } from './res
 export {
   createSuspenseBoundary,
   provideSuspense,
+  setSuspendObserver,
+  setBoundaryWrapper,
+  wrapBoundaryOutput,
   SuspenseContext,
   type SuspenseBoundary,
+  type SuspendObserver,
 } from './suspense.js';
 
 // Error boundaries

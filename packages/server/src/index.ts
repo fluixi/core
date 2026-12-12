@@ -19,6 +19,11 @@ import {
   createComponent,
   renderToString,
   renderToStringAsync,
+  renderToStreamParts,
+  formatBoundaryPart,
+  streamedRequest,
+  SHELL_END,
+  encodeModulesMarker,
   serializeNode,
   setDataRedactor,
   getRequestEvent,
@@ -297,6 +302,9 @@ export function renderToBodyStream(
   app: (props: { url: string }) => any,
   event: RequestEvent,
 ): ReadableStream<Uint8Array> {
+  // A host that streams the page marks the request: then the body comes in parts.
+  const streaming = streamedRequest(event.request as object | undefined);
+  if (streaming) return renderRequestStream(app, event, streaming);
   const encoder = new TextEncoder();
   return new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -308,6 +316,55 @@ export function renderToBodyStream(
         // client bundle renders the app client-side, instead of erroring/truncating the
         // stream into a blank page.
         console.error('[fluixi] SSR render failed — falling back to client render:', err);
+      }
+      controller.close();
+    },
+  });
+}
+
+/**
+ * The body in parts: the shell, once what it cannot start without has resolved (with the head
+ * marker and its modules first, and `SHELL_END` after it), then each `Suspense` boundary's
+ * part as it resolves, written to go after the app's mount element. What `renderToBodyStream`
+ * returns for a request a host marked with `markStreamed`.
+ */
+export function renderRequestStream(
+  app: (props: { url: string }) => any,
+  event: RequestEvent,
+  options: { timeout?: number; nonce?: string } = {},
+): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder();
+  return new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const head = createHead();
+      let first = true;
+      try {
+        await renderToStreamParts(
+          () => createComponent(app, { url: event.url ?? '/' }),
+          (part) => {
+            if (part.kind === 'shell') {
+              const marker = encodeHeadMarker(renderHead(head));
+              controller.enqueue(encoder.encode(marker + encodeModulesMarker(part.modules) + part.html + part.data + SHELL_END));
+            } else {
+              controller.enqueue(encoder.encode(formatBoundaryPart(part, { first, nonce: options.nonce })));
+              first = false;
+            }
+          },
+          {
+            event,
+            timeout: options.timeout,
+            preload: async (e) => {
+              const ctx = getRequestContext();
+              if (ctx) requestHeads.set(ctx, head);
+              await prepareRender();
+              return preloadServerState(e);
+            },
+          },
+        );
+      } catch (err) {
+        // Before the shell, the page falls back to the client render as a whole-page stream does;
+        // after it, the boundaries still waiting stay on their fallbacks.
+        console.error('[fluixi] SSR stream failed:', err);
       }
       controller.close();
     },

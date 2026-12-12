@@ -38,6 +38,12 @@ export type {
 export {
   renderToString,
   renderToStringAsync,
+  renderToStreamParts,
+  formatBoundaryPart,
+  streamedRequest,
+  markStreamed,
+  SHELL_END,
+  encodeModulesMarker,
   serializeNode,
   serializeResourceData,
   setDataRedactor,

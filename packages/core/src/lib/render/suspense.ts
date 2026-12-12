@@ -17,6 +17,7 @@ import {
   createContext,
   createSuspenseBoundary,
   provideSuspense,
+  wrapBoundaryOutput,
   type SuspenseBoundary,
 } from '@fluixi/reactive/signal';
 import {
@@ -159,7 +160,8 @@ function SuspenseImpl(props: SuspenseProps): any {
     );
   }
 
-  return createMemo(() => {
+  // Where the server streams the page, the output sits between markers its parts fill.
+  return wrapBoundaryOutput(boundary, createMemo(() => {
     const showFallback = listState ? listState.showFallback() : boundary.inFallback();
     if (showFallback) return fallback;
     // Held by its list (an earlier item still loading) with no fallback of its own to show,
@@ -167,7 +169,7 @@ function SuspenseImpl(props: SuspenseProps): any {
     if (listState && !listState.showContent()) return null;
     if (childIsPromise) return resolved();
     return children;
-  });
+  }));
 }
 
 /**

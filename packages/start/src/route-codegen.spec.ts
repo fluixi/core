@@ -40,7 +40,7 @@ describe('generateRouteModule', () => {
     ];
 
     const output = generateRouteModule(routes, '/src/routes');
-    expect(output).toContain(`lazy(() => import("/src/routes/about.tsx"))`);
+    expect(output).toContain(`lazy(() => import("/src/routes/about.tsx"), { critical: true })`);
     expect(output).toContain(`path: "/about"`);
   });
 

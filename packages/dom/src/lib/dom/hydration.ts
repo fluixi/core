@@ -85,6 +85,21 @@ function recordServerContent(el: Element): void {
   if (!record[SERVER_CONTENT]) record[SERVER_CONTENT] = Array.from(el.childNodes);
 }
 
+/**
+ * Where a streamed boundary the server left on its fallback was (`startClient` drops that range
+ * and leaves this placeholder): the server sent nothing for this spot, so the client builds its
+ * own without a mismatch. The placeholder goes, and the cursor moves past it.
+ */
+export const DROPPED_BOUNDARY = 'fx-b';
+
+function skipDroppedBoundary(): boolean {
+  const c = hydration.cursor;
+  if (!c || c.nodeType !== 8 || (c as Comment).data !== DROPPED_BOUNDARY) return false;
+  hydration.cursor = c.nextSibling;
+  c.parentNode?.removeChild(c);
+  return true;
+}
+
 function hydrateElement(tag: string): Element | null {
   recoverCursor();
   let c = hydration.cursor;
@@ -104,6 +119,7 @@ function hydrateElement(tag: string): Element | null {
     }
     return c as Element;
   }
+  if (skipDroppedBoundary()) return null;
   if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment()) && c) warnMismatch(`<${tag}>`, c);
   return null;
 }
@@ -142,6 +158,7 @@ function hydrateStatic(tag: string, salt?: string): Element | null {
     hydration.cursor = c.nextSibling;
     return c as Element;
   }
+  if (skipDroppedBoundary()) return null;
   if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment()) && c) warnMismatch(`<${tag}> (static)`, c);
   return null;
 }

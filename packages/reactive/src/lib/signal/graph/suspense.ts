@@ -26,9 +26,38 @@ export interface SuspenseBoundary {
 
 const SuspenseContext = createContext<SuspenseBoundary | undefined>();
 
+/** Told of each suspended read and the boundary that holds it, if any. */
+export type SuspendObserver = (promise: Promise<unknown>, boundary: SuspenseBoundary | undefined) => void;
+
+let suspendObserver: SuspendObserver | null = null;
+
+/**
+ * Observe each suspended read with the boundary it suspends: a server that streams the page
+ * tells from this which boundary is waiting on which promise. `null` removes it.
+ */
+export function setSuspendObserver(fn: SuspendObserver | null): void {
+  suspendObserver = fn;
+}
+
+/** Wraps a boundary's output where the server streams the page; unset, the output is unchanged. */
+export type BoundaryWrapper = (boundary: SuspenseBoundary, output: unknown) => unknown;
+
+let boundaryWrapper: BoundaryWrapper | null = null;
+
+/** Set by a server that streams: a boundary's output gains the markers its parts fill. */
+export function setBoundaryWrapper(fn: BoundaryWrapper | null): void {
+  boundaryWrapper = fn;
+}
+
+/** A `Suspense` boundary's output, as the current render wants it. */
+export function wrapBoundaryOutput(boundary: SuspenseBoundary, output: unknown): unknown {
+  return boundaryWrapper ? boundaryWrapper(boundary, output) : output;
+}
+
 // Wire the runtime effect's suspend path to the nearest boundary. Registered once.
 setSuspendHandler((promise: Promise<unknown>, owner: Owner | null) => {
   const boundary = readContextFrom(owner, SuspenseContext);
+  suspendObserver?.(promise, boundary);
   if (!boundary) return; // no boundary above -> let it stay pending (no crash)
   boundary.increment();
   promise.finally(() => boundary.decrement());
