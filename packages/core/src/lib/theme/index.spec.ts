@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { createHead, mountHead, runWithHead } from '@fluixi/head';
 import { createTheme } from './index.js';
+import { setStylesheetUrls } from './stylesheets.js';
 
 const clearCookies = () => {
   for (const part of document.cookie.split(';')) {
@@ -66,12 +68,84 @@ describe('createTheme', () => {
       load: () => new Promise<void>((r) => (resolve = r)),
     });
     theme.set('dark');
-    expect(onChange).toHaveBeenCalledWith('dark', 'light');
     expect(theme.isLoading()).toBe(true);
+    // Applied, and so announced, once what the theme needs has arrived.
+    expect(onChange).not.toHaveBeenCalled();
     resolve();
-    await Promise.resolve();
-    await Promise.resolve();
+    await new Promise((r) => setTimeout(r, 0));
     expect(theme.isLoading()).toBe(false);
+    expect(onChange).toHaveBeenCalledWith('dark', 'light');
+  });
+
+  it('keeps the attribute on the shown theme until an async load finishes', async () => {
+    const loads = new Map<string, () => void>();
+    const theme = createTheme({
+      themes: ['soft', 'glass', 'paper'] as const,
+      default: 'soft',
+      storage: null,
+      attribute: 'data-ui',
+      load: (name) => new Promise<void>((r) => loads.set(name, r)),
+    });
+    const attribute = () => document.documentElement.getAttribute('data-ui');
+    document.documentElement.setAttribute('data-ui', 'soft');
+
+    theme.set('glass');
+    expect(theme.value()).toBe('glass');
+    expect(attribute()).toBe('soft');
+    loads.get('glass')!();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(attribute()).toBe('glass');
+
+    // The newest choice wins: paper's load finishing first, then an older glass one, leaves paper.
+    theme.set('soft');
+    theme.set('paper');
+    loads.get('paper')!();
+    await new Promise((r) => setTimeout(r, 0));
+    loads.get('soft')!();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(attribute()).toBe('paper');
+    document.documentElement.removeAttribute('data-ui');
+  });
+
+  it('keeps the head on the shown theme too, so it does not switch the page ahead of the load', async () => {
+    const head = createHead();
+    const unmount = mountHead(head);
+    let finish!: () => void;
+    const theme = runWithHead(head, () =>
+      createTheme({
+        themes: ['soft', 'glass'] as const,
+        default: 'soft',
+        storage: null,
+        attribute: 'data-skin',
+        script: false,
+        load: (name) => (name === 'glass' ? new Promise<void>((r) => (finish = r)) : undefined),
+      }),
+    );
+    const attribute = () => document.documentElement.getAttribute('data-skin');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(attribute()).toBe('soft');
+
+    theme.set('glass');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(attribute()).toBe('soft');
+    finish();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(attribute()).toBe('glass');
+    unmount();
+    document.documentElement.removeAttribute('data-skin');
+  });
+
+  it('applies at once when load is synchronous, and after a failed load too', async () => {
+    const theme = createTheme({ themes: ['a', 'b'] as const, default: 'a', storage: null, attribute: 'data-x', load: () => undefined });
+    theme.set('b');
+    expect(document.documentElement.getAttribute('data-x')).toBe('b');
+
+    const failing = createTheme({ themes: ['a', 'b'] as const, default: 'a', storage: null, attribute: 'data-y', load: () => Promise.reject(new Error('offline')) });
+    failing.set('b');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(document.documentElement.getAttribute('data-y')).toBe('b');
+    document.documentElement.removeAttribute('data-x');
+    document.documentElement.removeAttribute('data-y');
   });
 
   it('init runs load for a stored choice, not only on set', () => {
@@ -105,5 +179,49 @@ describe('createTheme', () => {
     document.documentElement.removeAttribute('data-mode');
     new Function(s.replace(/^<script>|<\/script>$/g, ''))();
     expect(document.documentElement.getAttribute('data-mode')).toBe('dark');
+  });
+
+  describe('the stored theme\'s stylesheet before paint', () => {
+    const links = () => [...document.head.querySelectorAll('link[rel="stylesheet"]')].map((l) => [l.getAttribute('href'), l.getAttribute('blocking')]);
+    const run = (script: string) => new Function(script.replace(/^<script>|<\/script>$/g, ''))();
+    const skins = () =>
+      createTheme({
+        themes: ['soft', 'glass'] as const,
+        default: 'soft',
+        storageKey: 'skin',
+        attribute: 'data-ui',
+        stylesheet: (skin) => `@ui/skin-${skin}/styles.css`,
+      });
+    beforeEach(() => {
+      document.head.querySelectorAll('link').forEach((l) => l.remove());
+      document.cookie = `skin=${envelope('glass')}; Path=/`;
+    });
+    afterEach(() => {
+      setStylesheetUrls(null);
+      document.documentElement.removeAttribute('data-ui');
+    });
+
+    it('links it, render-blocking, where the server can say where it is', () => {
+      setStylesheetUrls((specifier) => (specifier === '@ui/skin-glass/styles.css' ? ['/assets/glass-1.css'] : []));
+      run(skins().headScript());
+      expect(links()).toEqual([['/assets/glass-1.css', 'render']]);
+      expect(document.documentElement.getAttribute('data-ui')).toBe('glass');
+    });
+
+    it('adds nothing the page links already, as after a server render', () => {
+      setStylesheetUrls(() => ['/assets/glass-1.css']);
+      const existing = document.createElement('link');
+      existing.rel = 'stylesheet';
+      existing.href = '/assets/glass-1.css';
+      document.head.append(existing);
+      run(skins().headScript());
+      expect(links()).toEqual([['/assets/glass-1.css', null]]);
+    });
+
+    it('links nothing when nothing says where stylesheets are', () => {
+      run(skins().headScript());
+      expect(links()).toEqual([]);
+      expect(document.documentElement.getAttribute('data-ui')).toBe('glass');
+    });
   });
 });

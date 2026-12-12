@@ -13,6 +13,7 @@ import { StorageUnavailableError, type TypedStorage } from '@fluixi/storage';
 import { env } from '../env/index.js';
 import { persisted } from '../storage/persisted.js';
 import { useStorage } from '../storage/index.js';
+import { stylesheetUrls } from './stylesheets.js';
 
 export interface ThemeOptions<T extends string> {
   /** The full set of themes. `toggle()` cycles through them in order. */
@@ -34,8 +35,17 @@ export interface ThemeOptions<T extends string> {
    * themes literally include `"dark"`/`"light"`; pass `{ dark, light }` to map explicitly.
    */
   system?: boolean | { dark: T; light: T };
-  /** Optional async work per theme (e.g. lazy-import a CSS bundle). Drives `isLoading()`. */
+  /**
+   * Optional async work per theme (e.g. lazy-import a CSS bundle). Drives `isLoading()`. While a
+   * promise it returns is pending, the page keeps showing the theme before.
+   */
   load?: (theme: T) => void | Promise<void>;
+  /**
+   * The stylesheet a theme needs, as code imports it (`@fluixi-ui/skin-glass/styles.css`). The
+   * before-paint script links it for the stored choice when the server could not, as on a
+   * prerendered page or a single-page app, so the first paint is styled.
+   */
+  stylesheet?: (theme: T) => string | undefined;
   /** Fired after a theme is applied. */
   onChange?: (next: T, prev: T | undefined) => void;
   /**
@@ -132,19 +142,29 @@ export function createTheme<T extends string>(options: ThemeOptions<T>): Theme<T
   };
   const [isLoading, setLoading] = createSignal(false);
 
+  // The theme on the page: the choice once what it needs has loaded. The head renders the
+  // attribute from this, not from the choice, so it never runs ahead of the stylesheet.
+  const [shown, setShown] = createSignal<T>(value());
   const apply = (t: T): void => {
+    setShown(() => t);
     env.document?.documentElement.setAttribute(attribute, t);
   };
 
-  const runLoad = (t: T): void => {
-    if (!options.load) return;
+  // Runs `load` with its hooks; the promise when it is async, so the caller can wait for it.
+  const runLoad = (t: T): Promise<void> | undefined => {
+    if (!options.load) return undefined;
     setLoading(true);
     options.onLoading?.(t);
-    Promise.resolve(options.load(t)).finally(() => {
+    const result = options.load(t);
+    const done = Promise.resolve(result).finally(() => {
       setLoading(false);
       options.onLoaded?.(t);
     });
+    return result && typeof (result as Promise<void>).then === 'function' ? done : undefined;
   };
+
+  // The latest `set`: an earlier one whose load finishes later must not put its theme back.
+  let latest = 0;
 
   const set = (t: T): void => {
     if (!options.themes.includes(t)) return;
@@ -155,9 +175,19 @@ export function createTheme<T extends string>(options: ThemeOptions<T>): Theme<T
     } catch {
       setUnsaved(() => t);
     }
-    apply(t);
-    options.onChange?.(t, prev);
-    runLoad(t);
+    const ticket = ++latest;
+    const show = () => {
+      if (ticket !== latest) return;
+      apply(t);
+      options.onChange?.(t, prev);
+    };
+    // An async load (a stylesheet fetched on demand) is waited for: the attribute names the
+    // theme once its rules are there, so the page never shows it unstyled. The value changes
+    // at once; a failed load still applies it, as the choice stands. A server has no page to
+    // style: it applies at once and loads nothing.
+    const loading = env.document ? runLoad(t) : undefined;
+    if (loading) void loading.catch(() => undefined).then(show);
+    else show();
   };
   const toggle = (): void => {
     const i = options.themes.indexOf(value());
@@ -172,8 +202,22 @@ export function createTheme<T extends string>(options: ThemeOptions<T>): Theme<T
     if (env.document) runLoad(value());
   };
 
+  // Each theme's stylesheet URLs, for the before-paint script; none when no theme names one or
+  // this server cannot say where they are.
+  const linksByTheme = (): Record<string, readonly string[]> | null => {
+    if (!options.stylesheet) return null;
+    const links: Record<string, readonly string[]> = {};
+    for (const t of options.themes) {
+      const specifier = options.stylesheet(t);
+      const urls = specifier ? stylesheetUrls(specifier) : [];
+      if (urls.length) links[t] = urls;
+    }
+    return Object.keys(links).length ? links : null;
+  };
+
   const scriptBody = (): string => {
-    const cfg = JSON.stringify({ s: storedLookup(storage, storageKey), a: attribute, d: options.default, sys, ts: options.themes }).replace(/</g, '\\u003c');
+    const links = linksByTheme();
+    const cfg = JSON.stringify({ s: storedLookup(storage, storageKey), a: attribute, d: options.default, sys, ts: options.themes, ...(links ? { l: links } : {}) }).replace(/</g, '\\u003c');
     // Runs before paint: read the stored choice (or the system preference) and set the
     // attribute, for pages the server did not render with it. Stored values are envelopes.
     return (
@@ -183,7 +227,12 @@ export function createTheme<T extends string>(options: ThemeOptions<T>): Theme<T
       `if(r){var e=JSON.parse(r);t=e&&e.v===1?e.value:e;}` +
       `if(c.ts.indexOf(t)<0)t=null;` +
       `if(!t&&c.sys)t=matchMedia('(prefers-color-scheme: dark)').matches?c.sys.dark:c.sys.light;` +
-      `if(!t)t=c.d;document.documentElement.setAttribute(c.a,t);}catch(e){}})();`
+      `if(!t)t=c.d;` +
+      // The theme's stylesheet, unless the page links it already: render-blocking, so the first
+      // paint has it where the browser honours that.
+      `(c.l&&c.l[t]||[]).forEach(function(h){if(document.querySelector('link[rel="stylesheet"][href="'+h+'"]'))return;` +
+      `var k=document.createElement('link');k.rel='stylesheet';k.href=h;k.setAttribute('blocking','render');document.head.appendChild(k);});` +
+      `document.documentElement.setAttribute(c.a,t);}catch(e){}})();`
     );
   };
   const headScript = (): string => `<script>${scriptBody()}</script>`;
@@ -193,7 +242,7 @@ export function createTheme<T extends string>(options: ThemeOptions<T>): Theme<T
   // the script settles it before paint, from the same configuration.
   if (getActiveHead()) {
     useHead({
-      htmlAttrs: { [attribute]: () => value() },
+      htmlAttrs: { [attribute]: () => shown() },
       ...(options.script === false ? {} : { script: [{ children: scriptBody() }] }),
     });
   }
