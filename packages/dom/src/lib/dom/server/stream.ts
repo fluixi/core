@@ -34,11 +34,16 @@ export interface StreamState {
   holds: Map<Promise<unknown>, SuspenseBoundary | undefined>;
   /** Work the shell waits for whatever boundary it is under. */
   critical: WeakSet<Promise<unknown>>;
+  /**
+   * The boundary each resource was created under, for work not read yet: a read behind a lazy
+   * module that has not loaded has not suspended to its boundary.
+   */
+  created: WeakMap<Promise<unknown>, SuspenseBoundary | undefined>;
   next: number;
 }
 
 export function createStreamState(): StreamState {
-  return { byBoundary: new Map(), byId: new Map(), holds: new Map(), critical: new WeakSet(), next: 0 };
+  return { byBoundary: new Map(), byId: new Map(), holds: new Map(), critical: new WeakSet(), created: new WeakMap(), next: 0 };
 }
 
 let observing = false;
@@ -105,7 +110,7 @@ function settleMarkers(html: string, stream: StreamState): { html: string; waiti
 /** Work the shell waits for: critical, or held by no boundary this render streams. */
 function blocksShell(promise: Promise<unknown>, stream: StreamState): boolean {
   if (stream.critical.has(promise)) return true;
-  const boundary = stream.holds.get(promise);
+  const boundary = stream.holds.get(promise) ?? stream.created.get(promise);
   return !boundary || !stream.byBoundary.has(boundary);
 }
 

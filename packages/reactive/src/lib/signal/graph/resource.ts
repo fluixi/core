@@ -10,6 +10,8 @@
  * value instead.
  */
 import { G } from './state.js';
+import { readContextFrom } from './runtime.js';
+import { SuspenseContext } from './suspense.js';
 import {
   createSignal,
   createEffect,
@@ -73,6 +75,7 @@ export function createResource<T, S = true>(
   fetcherFn?: unknown,
   options: { initialValue?: T; name?: string; transport?: boolean; critical?: boolean } = {},
 ): ResourceReturn<T> {
+  const createdUnder = readContextFrom(G.owner, SuspenseContext);
   let s: () => S;
   let fetcher: (v: S, info: { value: T | undefined; refetching: boolean }) => T | Promise<T>;
   if (typeof fetcherFn === 'function') {
@@ -156,7 +159,7 @@ export function createResource<T, S = true>(
         setPromise(res as Promise<T>);
         if (keepValue) trackTransitionLoad(res as Promise<T>);
         // Server async SSR: collect & await; a streamed page's shell waits for critical work.
-        trackResourcePromise(res, { critical: options.critical });
+        trackResourcePromise(res, { critical: options.critical, boundary: createdUnder });
         (res as Promise<T>).then(
           (v) => {
             if (cancelled) return;

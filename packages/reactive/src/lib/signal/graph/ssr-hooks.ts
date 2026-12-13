@@ -12,6 +12,11 @@ export interface ResourceWork {
    * (a route's data and its lazy module, a title's data).
    */
   critical?: boolean;
+  /**
+   * The `Suspense` boundary the resource was created under. Its fetch can start where that
+   * owner is no longer current, so the resource reads it when it is created.
+   */
+  boundary?: unknown;
 }
 
 let _resourceTracker: ((p: Promise<any>, work: ResourceWork) => void) | null = null;

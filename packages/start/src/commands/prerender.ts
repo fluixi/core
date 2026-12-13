@@ -44,7 +44,9 @@ export async function prerender(config: FluixiConfig = {}): Promise<string[]> {
 
   step('prerender');
   const clientDir = resolve(cfg.root, 'dist/client');
-  const handler = await createProdHandler(config);
+  // Whole pages: a file has no slow data to stream around, and its parts would only add the
+  // runtime that moves them into place.
+  const handler = await createProdHandler({ ...config, stream: false });
   const { routes, crawl } = cfg.prerender;
 
   const queue = routes.map(norm);

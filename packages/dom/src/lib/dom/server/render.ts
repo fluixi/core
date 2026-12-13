@@ -7,7 +7,7 @@
  */
 import { encodeModulesMarker } from './modules.js';
 import { createStreamState, observeSuspends, streamRender, type StreamOptions, type StreamPart } from './stream.js';
-import { createRoot } from '@fluixi/reactive/signal';
+import { createRoot, type SuspenseBoundary } from '@fluixi/reactive/signal';
 import { useHydrationKeys } from '../hydration-keys.js';
 import {
   setResourceTracker,
@@ -112,8 +112,10 @@ function ensureResourceHooks(): void {
   setResourceTracker((p, work) => {
     const ctx = getRequestContext();
     ctx?.pending.add(p);
-    // A streamed page's shell waits for critical work, under a boundary or not.
+    // A streamed page's shell waits for critical work, under a boundary or not; other work
+    // belongs to the boundary it was created under until a read says otherwise.
     if (work?.critical) ctx?.stream?.critical.add(p);
+    ctx?.stream?.created.set(p, work?.boundary as SuspenseBoundary | undefined);
   });
   observeSuspends();
   // Stable id (creation order) the client matches during hydration.

@@ -99,3 +99,30 @@ describe('a shell node that changes after it went out', () => {
     warn.mockRestore();
   });
 });
+
+describe('a cold lazy route under a boundary', () => {
+  it('streams the slow boundary inside it, as on a warm request', async () => {
+    const { lazy } = await import('./lazy.js');
+    const Page = () => ['page ', createComponent(Suspense, { fallback: 'wait', children: createComponent(Slow('late', 80), {}) })];
+    const Route = lazy(() => new Promise<{ default: typeof Page }>((resolve) => setTimeout(() => resolve({ default: Page }), 20)), { critical: true });
+    const { parts } = await render(() => createComponent(Suspense, { fallback: 'route', children: createComponent(Route, {}) }));
+    expect(parts.map((p) => p.kind)).toEqual(['shell', 'boundary']);
+    expect(parts[0]!.html).toMatch(/^page <!--fx-b:/);
+  });
+});
+
+describe('a boundary whose read waits on a cold lazy child', () => {
+  it('still streams: its data belongs to the boundary it was created under', async () => {
+    const { lazy } = await import('./lazy.js');
+    const Child = (props: { text: () => string | undefined }) => () => props.text();
+    const LazyChild = lazy(() => new Promise<{ default: typeof Child }>((resolve) => setTimeout(() => resolve({ default: Child }), 10)));
+    const Holder = () => {
+      const [value] = createResource(() => later('late', 120));
+      return createComponent(LazyChild, { text: () => value() });
+    };
+    const { parts, times } = await render(() => ['top ', createComponent(Suspense, { fallback: 'wait', get children() { return createComponent(Holder, {}); } })]);
+    expect(parts.map((p) => p.kind)).toEqual(['shell', 'boundary']);
+    expect(times[0]).toBeLessThan(80);
+    expect(parts[1]!.html).toBe('late');
+  });
+});
