@@ -1,5 +1,20 @@
 # @fluixi/start
 
+## 1.0.0-alpha.119
+
+### Minor Changes
+
+- dcf1a57: The fluixi.config now accepts a new `stream` option (true or `{ timeout }`) to send server-rendered pages in parts, the shell's head now includes the title, status and known stylesheets with the mount element closing after the shell and lazy stylesheets linked per part, and every inline script the stream writes carries the Content Security Policy nonce middleware puts on `locals.nonce`.
+- ad8ce18: An app's server entry can export `stylesheets(request)`, returning the import names of on-demand stylesheets the page needs, and start puts their built files in the head before the body renders, including streamed pages and the single-page shell a start server sends (in dev, rendered and streamed pages only). Builds also tell `@fluixi/core` where these stylesheets are, so createTheme's before-paint script can link them on prerendered pages and single-page shells. A hook that throws is logged, and the page goes out without them.
+
+### Patch Changes
+
+- 8a5f6f3: Start now tags each loaded module with its id and links the rendered lazy component's stylesheet in the head for server-rendered and streamed pages, so the component appears styled immediately.
+- 291aa48: The first request after server start now streams the page, with resources recording their Suspense boundaries at creation. Prerendered pages are rendered whole.
+- Updated dependencies [0d78b73]
+  - @fluixi/vite-plugin@1.0.0-alpha.119
+  - @fluixi/compiler@1.0.0-alpha.119
+
 ## 1.0.0-alpha.118
 
 ### Patch Changes

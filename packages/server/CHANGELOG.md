@@ -1,5 +1,11 @@
 # @fluixi/server
 
+## 1.0.0-alpha.119
+
+### Minor Changes
+
+- 43adb53: A server render can now go out in parts (`renderToStreamParts`, `renderRequestStream`, and `renderToBodyStream` for a request a host marked with `markStreamed`), the shell to wait for work outside each Suspense boundary and send fallbacks followed by content, data, and stylesheets as they resolve, with critical resources and route data included in the first part, while the client merges the parts' data blocks. A boundary past the timeout stays on its fallback, and the browser loads its data.
+
 ## 1.0.0-alpha.118
 
 ## 1.0.0-alpha.117

@@ -1,5 +1,7 @@
 # @fluixi/template-parser
 
+## 1.0.0-alpha.119
+
 ## 1.0.0-alpha.118
 
 ## 1.0.0-alpha.117

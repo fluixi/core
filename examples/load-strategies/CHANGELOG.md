@@ -1,5 +1,19 @@
 # @fluixi/example-load-strategies
 
+## 0.0.1-alpha.50
+
+### Patch Changes
+
+- Updated dependencies [8a5f6f3]
+- Updated dependencies [291aa48]
+- Updated dependencies [43adb53]
+- Updated dependencies [305eafa]
+- Updated dependencies [1ab1135]
+  - @fluixi/core@1.0.0-alpha.119
+  - @fluixi/dom@1.0.0-alpha.119
+  - @fluixi/reactive@1.0.0-alpha.119
+  - @fluixi/jsx@1.0.0-alpha.119
+
 ## 0.0.1-alpha.49
 
 ### Patch Changes

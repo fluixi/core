@@ -1,5 +1,12 @@
 # @fluixi/oauth2
 
+## 1.0.0-alpha.119
+
+### Patch Changes
+
+- @fluixi/auth@1.0.0-alpha.119
+- @fluixi/session@1.0.0-alpha.119
+
 ## 1.0.0-alpha.118
 
 ### Patch Changes

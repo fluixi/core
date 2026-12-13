@@ -1,5 +1,17 @@
 # @fluixi/kettlejs
 
+## 1.0.0-alpha.119
+
+### Minor Changes
+
+- 43adb53: A server render can now go out in parts (`renderToStreamParts`, `renderRequestStream`, and `renderToBodyStream` for a request a host marked with `markStreamed`), the shell to wait for work outside each Suspense boundary and send fallbacks followed by content, data, and stylesheets as they resolve, with critical resources and route data included in the first part, while the client merges the parts' data blocks. A boundary past the timeout stays on its fallback, and the browser loads its data.
+- 305eafa: New `Stylesheet` component shows its content once a stylesheet loaded on demand applies: it waits on the server so the stylesheet is linked in the head, shows the content at once while hydrating, and shows the fallback in the browser until the stylesheet loads, without blocking content if the stylesheet fails to load.
+- 1ab1135: createTheme now keeps the page on the theme shown until a load promise settles, then applies the attribute and fires onChange while value() updates immediately, the head attribute follows the shown theme, you can provide a stylesheet(theme) option to link the theme's stylesheet before paint, written while the page parses so every browser waits for it, unless it's already linked, and setStylesheetUrls registers server-provided stylesheet URLs.
+
+### Patch Changes
+
+- 8a5f6f3: Start now tags each loaded module with its id and links the rendered lazy component's stylesheet in the head for server-rendered and streamed pages, so the component appears styled immediately.
+
 ## 1.0.0-alpha.118
 
 ### Patch Changes
