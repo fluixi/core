@@ -1,5 +1,16 @@
 # @fluixi/vite-plugin
 
+## 1.0.0-alpha.119
+
+### Minor Changes
+
+- 0d78b73: The browser build now lists each stylesheet loaded with `import()` by its import name and the URLs of the built files in a `stylesheets.json` file next to the assets, while statically imported stylesheets are omitted, aliased imports appear under the resolved alias, server builds write nothing, and disabling `cssCodeSplit` triggers a warning and lists none.
+
+### Patch Changes
+
+- @fluixi/compiler@1.0.0-alpha.119
+- @fluixi/devtools@1.0.0-alpha.119
+
 ## 1.0.0-alpha.118
 
 ### Patch Changes

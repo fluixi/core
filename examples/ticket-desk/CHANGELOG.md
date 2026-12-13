@@ -1,5 +1,27 @@
 # @fluixi/example-ticket-desk
 
+## 0.0.2-alpha.34
+
+### Patch Changes
+
+- Updated dependencies [8a5f6f3]
+- Updated dependencies [dcf1a57]
+- Updated dependencies [ad8ce18]
+- Updated dependencies [291aa48]
+- Updated dependencies [43adb53]
+- Updated dependencies [305eafa]
+- Updated dependencies [1ab1135]
+  - @fluixi/start@1.0.0-alpha.119
+  - @fluixi/core@1.0.0-alpha.119
+  - @fluixi/dom@1.0.0-alpha.119
+  - @fluixi/reactive@1.0.0-alpha.119
+  - @fluixi/server@1.0.0-alpha.119
+  - @fluixi/auth@1.0.0-alpha.119
+  - @fluixi/session@1.0.0-alpha.119
+  - @fluixi/jsx@1.0.0-alpha.119
+  - @fluixi/head@1.0.0-alpha.119
+  - @fluixi/cli@1.0.0-alpha.119
+
 ## 0.0.2-alpha.33
 
 ### Patch Changes
