@@ -18,6 +18,9 @@ import {
   createSuspenseBoundary,
   provideSuspense,
   wrapBoundaryOutput,
+  getOwner,
+  runWithOwner,
+  untrack,
   type SuspenseBoundary,
 } from '@fluixi/reactive/signal';
 import {
@@ -25,6 +28,7 @@ import {
   isComponent,
   createComponent,
   runWithoutHydration,
+  isServer,
 } from '@fluixi/dom';
 
 export interface SuspenseProps {
@@ -105,8 +109,21 @@ function SuspenseImpl(props: SuspenseProps): any {
   }
 
   // Build the fallback off the hydration cursor, it isn't shown when the server
-  // already rendered content, so it must not adopt (and duplicate) server nodes.
-  const fallback = runWithoutHydration(() => instantiateOnce(props.fallback ?? null));
+  // already rendered content, so it must not adopt (and duplicate) server nodes. In the browser
+  // it is built the first time it shows, under this boundary as before: a page that hydrates
+  // its content never runs it. The server builds it at once, where a streamed shell sends it.
+  const owner = getOwner();
+  let built = false;
+  let fallbackValue: unknown;
+  const fallback = (): unknown => {
+    if (!built) {
+      built = true;
+      // Untracked: it is built inside the output memo, which must not follow what it reads.
+      fallbackValue = untrack(() => runWithOwner(owner, () => runWithoutHydration(() => instantiateOnce(props.fallback ?? null))));
+    }
+    return fallbackValue;
+  };
+  if (isServer()) fallback();
 
   // Read the children under the boundary so the memos they create capture its owner;
   // then a suspended resource read inside them throws to this boundary, not the parent.
@@ -163,7 +180,7 @@ function SuspenseImpl(props: SuspenseProps): any {
   // Where the server streams the page, the output sits between markers its parts fill.
   return wrapBoundaryOutput(boundary, createMemo(() => {
     const showFallback = listState ? listState.showFallback() : boundary.inFallback();
-    if (showFallback) return fallback;
+    if (showFallback) return fallback();
     // Held by its list (an earlier item still loading) with no fallback of its own to show,
     // as with `collapsed` or `hidden`: nothing yet, not its content.
     if (listState && !listState.showContent()) return null;

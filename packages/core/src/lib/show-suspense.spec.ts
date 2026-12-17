@@ -61,3 +61,41 @@ describe('a Suspense inside a Show', () => {
     expect(container.textContent).toBe('client value');
   });
 });
+
+describe('a Suspense fallback in the browser', () => {
+  it('is not run when the content is ready, and runs once, cleaned up with its boundary, when it waits', async () => {
+    const { Ready, Waits, api } = compile(
+      `import { Suspense } from '@fluixi/core';
+       import { createResource, onCleanup } from '@fluixi/reactive/signal';
+       export const api = { built: 0, cleaned: 0 };
+       function Fallback() {
+         api.built++;
+         onCleanup(() => api.cleaned++);
+         return <p class="fallback">wait</p>;
+       }
+       function Data() {
+         const [r] = createResource(() => new Promise((res) => setTimeout(() => res('value'), 20)));
+         return <p class="value">{r()}</p>;
+       }
+       export const Ready = () => <Suspense fallback={<Fallback />}><p class="value">ready</p></Suspense>;
+       export const Waits = () => <Suspense fallback={<Fallback />}><Data /></Suspense>;`,
+      {},
+    );
+    const a = document.createElement('div');
+    const disposeReady = DOM.render(Ready, a);
+    expect(a.querySelector('.value')?.textContent).toBe('ready');
+    expect(api.built).toBe(0);
+    disposeReady();
+
+    const b = document.createElement('div');
+    const disposeWaits = DOM.render(Waits, b);
+    expect(b.querySelector('.fallback')).not.toBeNull();
+    await wait(40);
+    expect(b.querySelector('.value')?.textContent).toBe('value');
+    expect(b.querySelector('.fallback')).toBeNull();
+    expect(api.built).toBe(1);
+    expect(api.cleaned).toBe(0);
+    disposeWaits();
+    expect(api.cleaned).toBe(1);
+  });
+});
