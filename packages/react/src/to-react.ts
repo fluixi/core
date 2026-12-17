@@ -1,15 +1,31 @@
-import { createElement, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createElement, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { BOUNDARY_TAG, type Container, propsBridge, type PropsBridge, styleBoundaries } from '@fluixi/core/interop';
-import { mount } from '@fluixi/dom';
+import {
+  BOUNDARY_TAG,
+  type Container,
+  type HydrateTrigger,
+  propsBridge,
+  type PropsBridge,
+  renderForHost,
+  SERVER_RENDERED_ATTRIBUTE,
+  styleBoundaries,
+  whenTriggered,
+} from '@fluixi/core/interop';
+import { hydrate, isServer, mount } from '@fluixi/dom';
 import { keepAfter } from './keep-after.js';
 
 export interface ToReactOptions {
   /** `auto` places the component's nodes among its React siblings; `boundary` wraps them in `<fluixi-boundary>`. */
   container?: Container;
+  /** When a server-rendered component hydrates: `load`, `idle` (the default) or `visible`. */
+  hydrate?: HydrateTrigger;
 }
 
 type FluixiComponent<P> = (props: P) => unknown;
+
+const noSubscription = () => () => {};
+const onClient = () => false;
+const onServer = () => true;
 
 /**
  * A Fluixi component as a React component.
@@ -19,48 +35,92 @@ type FluixiComponent<P> = (props: P) => unknown;
  * component as getters, each updating on its own; function props stay the same function for
  * the component's life and call React's latest one. React children arrive as a node the
  * component places through `props.children`.
+ *
+ * In a React server render the component renders in a `<fluixi-boundary>`: React has no way to
+ * send markup without an element. The server entry calls `installServerRenderer()` from
+ * `@fluixi/dom/server` once. The client hydrates that markup when `options.hydrate` fires. A
+ * component with React children renders on the client only, for now.
  */
 export function toReact<P extends object>(component: FluixiComponent<P>, options: ToReactOptions = {}) {
-  const wrapped = options.container === 'boundary';
-
   function FluixiComponent(props: P & { children?: ReactNode }) {
     const host = useRef<Element>(null);
     const bridge = useRef<PropsBridge<P>>(null);
-    const [slot] = useState(() =>
-      typeof document === 'undefined' ? null : document.createElement(BOUNDARY_TAG),
-    );
+    const id = useId();
+    // True while React renders on the server and while it hydrates what the server sent. Kept
+    // from the first render: the one React makes after hydration must not change the element.
+    const early = useSyncExternalStore(noSubscription, onClient, onServer);
+    const [fromServer] = useState(early);
+    const [slot] = useState(() => (isServer() ? null : document.createElement(BOUNDARY_TAG)));
     const { children, ...rest } = props;
     const next = rest as Record<string, unknown>;
-    if (children !== undefined && slot) next.children = slot;
+    const hasChildren = children !== undefined;
+    if (hasChildren && slot) next.children = slot;
+    const wrapped = fromServer || options.container === 'boundary';
+    // The server sent no children: hydration must not meet the portal that carries them.
+    const [portalReady, setPortalReady] = useState(!fromServer);
 
     useLayoutEffect(() => {
       styleBoundaries();
       const anchor = host.current!;
-      const parent = wrapped ? anchor : anchor.parentNode!;
-      const before = wrapped ? null : anchor.nextSibling;
       const own = propsBridge<P>();
       own.write(next);
       bridge.current = own;
-      const dispose = mount(() => component(own.props), { parent, before });
-      const stop = wrapped ? undefined : keepAfter(anchor, anchor.nextSibling!, before ? before.previousSibling! : parent.lastChild!);
+      const code = () => component(own.props);
+      let dispose: (() => void) | undefined;
+      let cancel: (() => void) | undefined;
+      let stop: (() => void) | undefined;
+      if (anchor.hasAttribute(SERVER_RENDERED_ATTRIBUTE)) {
+        anchor.removeAttribute(SERVER_RENDERED_ATTRIBUTE);
+        cancel = whenTriggered(options.hydrate ?? 'idle', anchor, () => {
+          // Its own resource ids: the page's server data belongs to the page's root.
+          dispose = hydrate(code, anchor, { resourceNamespace: `fx-react${id}`, scope: true });
+        });
+      } else if (wrapped) {
+        dispose = mount(code, { parent: anchor });
+      } else {
+        const parent = anchor.parentNode!;
+        const before = anchor.nextSibling;
+        dispose = mount(code, { parent, before });
+        stop = keepAfter(anchor, anchor.nextSibling!, before ? before.previousSibling! : parent.lastChild!);
+      }
       return () => {
+        cancel?.();
         stop?.();
-        dispose();
+        dispose?.();
         bridge.current = null;
       };
     }, []);
 
     useLayoutEffect(() => {
       bridge.current?.write(next);
+      if (!portalReady) setPortalReady(true);
     });
 
-    const portal = children !== undefined && slot ? createPortal(children, slot) : null;
-    const anchor = wrapped
-      ? createElement(BOUNDARY_TAG, { ref: host })
-      : createElement('template', { ref: host });
+    const portal = hasChildren && slot && portalReady ? createPortal(children, slot) : null;
+    let anchor;
+    if (fromServer) {
+      // The markup is React's to send and Fluixi's to adopt: React leaves an element's content
+      // alone when it comes through dangerouslySetInnerHTML and stays the same.
+      const html = isServer() && !hasChildren ? serverHtml(component, next as P) : undefined;
+      anchor = createElement(BOUNDARY_TAG, {
+        ref: host,
+        style: { display: 'contents' },
+        suppressHydrationWarning: true,
+        dangerouslySetInnerHTML: { __html: html ?? '' },
+        ...(html === undefined ? {} : { [SERVER_RENDERED_ATTRIBUTE]: '' }),
+      });
+    } else {
+      anchor = createElement(wrapped ? BOUNDARY_TAG : 'template', { ref: host });
+    }
     return portal ? [anchor, portal] : anchor;
   }
 
   FluixiComponent.displayName = `Fluixi(${component.name || 'Component'})`;
   return FluixiComponent;
+}
+
+function serverHtml<P extends object>(component: FluixiComponent<P>, props: P): string | undefined {
+  const own = propsBridge<P>();
+  own.write(props as Record<string, unknown>);
+  return renderForHost('React', () => component(own.props));
 }

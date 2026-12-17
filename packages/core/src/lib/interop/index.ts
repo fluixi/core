@@ -1,4 +1,4 @@
-import { createNativeElement, FOREIGN_ATTRIBUTE, insert, isHydrating, isServer, spread, waitForServer } from '@fluixi/dom';
+import { createNativeElement, FOREIGN_ATTRIBUTE, getServerRender, insert, isHydrating, isServer, spread, waitForServer } from '@fluixi/dom';
 import { batch, effect, onCleanup, signal, untrack, type SignalHandle } from '@fluixi/reactive';
 import { onMount } from '../render/component.js';
 
@@ -152,7 +152,7 @@ export const SERVER_RENDERED_ATTRIBUTE = 'data-fx-ssr';
  * Calls `start` when `trigger` fires for `host`, and returns the cancel. `visible` watches the
  * host's element children: the host itself is `display: contents` and has no box to intersect.
  */
-function whenTriggered(trigger: HydrateTrigger, host: Element, start: () => void): () => void {
+export function whenTriggered(trigger: HydrateTrigger, host: Element, start: () => void): () => void {
   if (trigger === 'idle') {
     if (typeof requestIdleCallback === 'function') {
       const id = requestIdleCallback(start);
@@ -173,6 +173,25 @@ function whenTriggered(trigger: HydrateTrigger, host: Element, start: () => void
   });
   for (const box of boxes) observer.observe(box);
   return () => observer.disconnect();
+}
+
+let warnedNoRenderer = false;
+
+/**
+ * A Fluixi component's markup, for another framework rendering it on the server. Undefined when
+ * the server entry never installed Fluixi's renderer: the component then renders on the client.
+ */
+export function renderForHost(host: string, code: () => unknown): string | undefined {
+  const render = getServerRender();
+  if (render) return render(code);
+  if (!warnedNoRenderer && (typeof process === 'undefined' || process.env?.NODE_ENV !== 'production')) {
+    warnedNoRenderer = true;
+    console.warn(
+      `[fluixi] ${host} rendered a Fluixi component on the server before installServerRenderer() from ` +
+        '@fluixi/dom/server ran; it renders on the client.',
+    );
+  }
+  return undefined;
 }
 
 /**

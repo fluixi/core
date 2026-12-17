@@ -1,7 +1,9 @@
 import { createElement as h, useId } from 'react';
-import { createComponent } from '@fluixi/dom';
+import { renderToString } from 'react-dom/server';
+import { createComponent, createNativeElement, insert } from '@fluixi/dom';
 import { renderToStringAsync } from '@fluixi/dom/server';
 import { fromReact } from './from-react.js';
+import { toReact } from './to-react.js';
 
 function Card(props: { title: string; onOpen?: () => void }) {
   const id = useId();
@@ -26,5 +28,28 @@ describe('fromReact in a Node server render', () => {
     expect(a).toContain('>first</h2>');
     expect(a).not.toContain('second');
     expect(b).toContain('>second</h2>');
+  });
+});
+
+function Label(props: { text: string }) {
+  const span = createNativeElement('span');
+  insert(span, () => props.text);
+  return span;
+}
+
+describe('toReact in a Node server render', () => {
+  it('renders the markup, escaped, once the renderer is installed', async () => {
+    const { installServerRenderer } = await import('@fluixi/dom/server');
+    installServerRenderer();
+    const FxLabel = toReact(Label);
+    const html = renderToString(h(FxLabel, { text: '<i>&' }));
+    expect(html).toMatch(/^<fluixi-boundary style="display:contents" data-fx-ssr=""><span[^>]*>&lt;i&gt;&amp;<\/span><\/fluixi-boundary>$/);
+  });
+
+  it('renders Fluixi inside React inside a Fluixi page', async () => {
+    const FxLabel = toReact(Label);
+    const Inner = fromReact((props: { text: string }) => h('p', null, h(FxLabel, { text: props.text })));
+    const html = await renderToStringAsync(() => createComponent(Inner, { text: 'deep' }));
+    expect(html).toMatch(/<fluixi-boundary [^>]*data-fx-ssr[^>]*><p><fluixi-boundary [^>]*data-fx-ssr=""><span[^>]*>deep<\/span><\/fluixi-boundary><\/p><\/fluixi-boundary>/);
   });
 });
