@@ -150,6 +150,9 @@ function scheduleLifecycleFlush(lc: OwnerLifecycle): void {
     // inside a <Show> that closed synchronously). Running mount/effect callbacks on a
     // dead owner would re-attach listeners/effects whose cleanup never fires, a leak.
     // Match Solid: an unmounted component's onMount simply does not run.
+    // Cleared first: an owner can host components again after its flush (a hot swap rebuilds
+    // one under the same owner), and their onMount needs a flush of its own.
+    lc.scheduled = false;
     if (isOwnerDisposed(owner)) {
       lc.mounts = [];
       lc.effects = [];
