@@ -9,7 +9,7 @@
  * wordmark, gutter, arrow-key select) are hand-rolled ANSI.
  */
 import { INTRINSICS, TAG_INTRINSICS } from '@fluixi/compiler/intrinsics';
-import { cpSync, renameSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, renameSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { resolve, basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -127,6 +127,9 @@ const LAYERS_CSS = `/* Cascade-layer order. Imported before any component CSS, b
 type Ui = 'none' | 'fluixi-ui';
 type Css = 'none' | 'tailwind' | 'fluixi-css';
 type Auth = 'none' | 'oauth2' | 'better-auth';
+/** Components of other frameworks the app hosts, through `frameworks` in its config. */
+const GUESTS = ['none', 'react', 'vue', 'both'] as const;
+type Guests = (typeof GUESTS)[number];
 
 const USAGE = `Usage: create-fluixi [dir] [options]
 
@@ -137,6 +140,7 @@ Scaffold a Fluixi app in dir. What is not given is asked for.
   --document                  the page shell as a component (src/document.tsx) instead of index.html
   --ui | --no-ui              @fluixi-ui components
   --fluixi-css | --tailwind | --no-css
+  --react | --vue             React or Vue components in the app; both together, --no-frameworks for none
   --auth=oauth2|better-auth   authentication; --no-auth for none
   --provider=<name>           with --auth=oauth2: ${PROVIDERS.join(', ')}
   --tokens=browser|server     with --auth=oauth2: where the tokens live
@@ -146,7 +150,7 @@ npm keeps options for itself unless they follow --:
   npm create fluixi@alpha -- my-app --spa
 `;
 
-const FLAGS = new Set(['--ssr', '--spa', '--jsx', '--html', '--document', '--ui', '--no-ui', '--tailwind', '--fluixi-css', '--no-css', '--no-auth', '--help', '-h']);
+const FLAGS = new Set(['--ssr', '--spa', '--jsx', '--html', '--document', '--ui', '--no-ui', '--tailwind', '--fluixi-css', '--no-css', '--no-auth', '--react', '--vue', '--no-frameworks', '--help', '-h']);
 const VALUED = ['auth', 'provider', 'tokens'];
 
 /** `--name=value` or `--name value`. */
@@ -165,6 +169,124 @@ const PROVIDER_HINTS: Record<ProviderName, string> = {
   dex: 'server tokens only',
   oauth2: 'no discovery · endpoints by hand',
 };
+
+const REACT_COMPONENT = `/** @jsxImportSource react */
+// A React component. \`fromReact\` in src/lib/guests.ts makes it usable in Fluixi pages;
+// React's plugin compiles this folder (\`frameworks\` in fluixi.config.ts).
+import { useState } from 'react';
+
+export function WaveButton(props: { name: string; onWave?: () => void }) {
+  const [count, setCount] = useState(0);
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        setCount(count + 1);
+        props.onWave?.();
+      }}
+    >
+      Wave from {props.name} ({count})
+    </button>
+  );
+}
+`;
+
+const VUE_COMPONENT = `<!-- A Vue component. \`fromVue\` in src/lib/guests.ts makes it usable in Fluixi pages. -->
+<script setup lang="ts">
+import { ref } from 'vue';
+
+defineProps<{ name: string }>();
+const emit = defineEmits<{ wave: [] }>();
+const count = ref(0);
+
+function wave() {
+  count.value++;
+  emit('wave');
+}
+</script>
+
+<template>
+  <button type="button" @click="wave">Wave from {{ name }} ({{ count }})</button>
+</template>
+`;
+
+const VUE_SHIM = `declare module '*.vue' {
+  import type { DefineComponent } from 'vue';
+  const component: DefineComponent<object, object, unknown>;
+  export default component;
+}
+`;
+
+/**
+ * React and Vue components in the app: the `frameworks` option, the adapters and the
+ * frameworks' Vite plugins, one example of each wrapped for Fluixi, and the home page showing
+ * them update a Fluixi signal.
+ */
+function addGuests(target: string, pkg: Record<string, any>, guests: Guests, format: 'jsx' | 'html'): void {
+  const react = guests === 'react' || guests === 'both';
+  const vue = guests === 'vue' || guests === 'both';
+  const entries = [...(react ? [`react: 'src/react/**'`] : []), ...(vue ? ['vue: true'] : [])];
+  const config = join(target, CONFIG);
+  writeFileSync(
+    config,
+    readFileSync(config, 'utf8').replace(
+      'export default defineConfig({',
+      `export default defineConfig({\n  // React and Vue components, wrapped with fromReact / fromVue (src/lib/guests.ts).\n  frameworks: { ${entries.join(', ')} },`,
+    ),
+  );
+
+  const lines = ['// Components of other frameworks, wrapped once for Fluixi pages.'];
+  if (react) {
+    addDeps(pkg, 'dependencies', { '@fluixi/react': 'alpha', react: '^19', 'react-dom': '^19' });
+    addDeps(pkg, 'devDependencies', { '@vitejs/plugin-react': '^5', '@types/react': '^19', '@types/react-dom': '^19' });
+    mkdirSync(join(target, 'src', 'react'), { recursive: true });
+    writeFileSync(join(target, 'src', 'react', 'wave-button.tsx'), REACT_COMPONENT);
+    lines.push(
+      `import { fromReact } from '@fluixi/react';`,
+      `import { WaveButton } from '../react/wave-button.js';`,
+    );
+    // The html`` templates have no JSX setting; React's files are the project's only JSX.
+    if (format === 'html') {
+      const tsconfig = join(target, 'tsconfig.json');
+      writeFileSync(
+        tsconfig,
+        readFileSync(tsconfig, 'utf8').replace('"compilerOptions": {', '"compilerOptions": {\n    "jsx": "react-jsx",\n    "jsxImportSource": "react",'),
+      );
+    }
+  }
+  if (vue) {
+    addDeps(pkg, 'dependencies', { '@fluixi/vue': 'alpha', vue: '^3.5' });
+    addDeps(pkg, 'devDependencies', { '@vitejs/plugin-vue': '^6' });
+    mkdirSync(join(target, 'src', 'vue'), { recursive: true });
+    writeFileSync(join(target, 'src', 'vue', 'WaveButton.vue'), VUE_COMPONENT);
+    writeFileSync(join(target, 'src', 'vue', 'shims.d.ts'), VUE_SHIM);
+    lines.push(`import { fromVue } from '@fluixi/vue';`, `import VueWaveButton from '../vue/WaveButton.vue';`);
+  }
+  lines.push('');
+  // Hydrated when scrolled into view: until then the server's markup is all the page needs.
+  if (react) lines.push(`export const ReactWave = fromReact(WaveButton, { hydrate: 'visible' });`);
+  if (vue) lines.push(`export const VueWave = fromVue(VueWaveButton, { hydrate: 'visible' });`);
+  mkdirSync(join(target, 'src', 'lib'), { recursive: true });
+  writeFileSync(join(target, 'src', 'lib', `guests.ts`), lines.join('\n') + '\n');
+
+  const names = [...(react ? ['ReactWave'] : []), ...(vue ? ['VueWave'] : [])];
+  const home = join(target, 'src', 'routes', format === 'html' ? 'index.ts' : 'index.tsx');
+  let src = readFileSync(home, 'utf8');
+  src = `import { ${names.join(', ')} } from '../lib/guests.js';\n` + src;
+  src = src.replace(
+    '  const data = $resource(',
+    '  // Written by the React and Vue buttons below, read by this Fluixi page.\n  const waves = $signal(0);\n  const data = $resource(',
+  );
+  const wave = '() => waves.set(waves() + 1)';
+  const extra =
+    format === 'html'
+      ? [`      <p>Waves: \${waves()}</p>`, ...names.map((n) => `      <\${${n}} name="${n.startsWith('React') ? 'React' : 'Vue'}" onWave=\${${wave}} />`)]
+      : [`      <p>Waves: {waves()}</p>`, ...names.map((n) => `      <${n} name="${n.startsWith('React') ? 'React' : 'Vue'}" onWave={${wave}} />`)];
+  const end = '\n    </section>\n';
+  if (src.split(end).length !== 2) throw new Error(`[create-fluixi] the home route changed: ${home}`);
+  src = src.replace(end, '\n' + extra.join('\n') + end);
+  writeFileSync(home, src);
+}
 
 /** Add to a package.json section without dropping what the template already had. */
 function addDeps(pkg: Record<string, any>, section: string, deps: Record<string, string>): void {
@@ -340,6 +462,13 @@ async function main(): Promise<void> {
     : args.includes('--no-css') ? 'none'
     : undefined;
 
+  let guests: Guests | undefined =
+    args.includes('--react') && args.includes('--vue') ? 'both'
+    : args.includes('--react') ? 'react'
+    : args.includes('--vue') ? 'vue'
+    : args.includes('--no-frameworks') ? 'none'
+    : undefined;
+
   let auth = (args.includes('--no-auth') ? 'none' : option(args, 'auth')) as Auth | undefined;
   let provider = option(args, 'provider') as ProviderName | undefined;
   let tokens = option(args, 'tokens') as Tokens | undefined;
@@ -384,6 +513,16 @@ async function main(): Promise<void> {
         { value: 'fluixi-css', label: '@fluixi-css', hint: 'the Fluixi stylesheet' },
       ])) as Css;
     }
+    // Asked only in a session that already asks: a command line with every other option given
+    // stays non-interactive, and gets none.
+    if (!guests) {
+      guests = (await askSelect('Components from other frameworks', [
+        { value: 'none', label: 'None', hint: 'Fluixi only · add frameworks to fluixi.config.ts later' },
+        { value: 'react', label: 'React', hint: '@fluixi/react · fromReact, toReact' },
+        { value: 'vue', label: 'Vue', hint: '@fluixi/vue · fromVue, toVue' },
+        { value: 'both', label: 'React and Vue', hint: 'both adapters' },
+      ])) as Guests;
+    }
     if (!auth) {
       auth = (await askSelect('Authentication', [
         { value: 'none', label: 'None', hint: 'add it later with fluixi add auth' },
@@ -410,6 +549,7 @@ async function main(): Promise<void> {
   ui = ui ?? 'none';
   css = css ?? 'none';
   auth = auth ?? 'none';
+  guests = guests ?? 'none';
 
   const target = resolve(dir);
   const name = basename(target);
@@ -476,6 +616,8 @@ async function main(): Promise<void> {
     importStyles(target, ui, css);
   }
 
+  if (guests !== 'none') addGuests(target, pkg, guests, format);
+
   // The same wiring `fluixi add auth` writes into an existing app.
   let authResult: AuthResult | undefined;
   try {
@@ -494,6 +636,7 @@ async function main(): Promise<void> {
   const authTag = auth === 'oauth2' ? `OAuth2 ${provider ?? 'oidc'}` : auth === 'better-auth' ? 'Better Auth' : '';
   const tag =
     `${c.cyan(mode.toUpperCase())} ${c.gray('·')} ${c.cyan(format === 'html' ? 'html``' : 'JSX')}` +
+    (guests === 'none' ? '' : ` ${c.gray('·')} ${c.cyan(guests === 'both' ? 'React, Vue' : guests === 'react' ? 'React' : 'Vue')}`) +
     (authTag ? ` ${c.gray('·')} ${c.cyan(authTag)}` : '');
   if (interactive) output.write(`${BAR}\n`);
   else output.write('\n');

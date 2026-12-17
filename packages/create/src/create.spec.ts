@@ -138,3 +138,44 @@ describe('create-fluixi agent instructions', () => {
     expect(read('AGENTS.md')).toContain('node_modules/@fluixi-ui/kit/llms.txt');
   });
 });
+
+describe('create-fluixi --react / --vue', () => {
+  it('adds nothing without them', () => {
+    create('--ssr');
+    expect(read('fluixi.config.ts')).not.toContain('frameworks');
+    expect(existsSync(join(cwd, 'app/src/lib/guests.ts'))).toBe(false);
+  });
+
+  it('wires React into an SSR app: option, packages, an example wrapped and on the home page', () => {
+    const out = create('--ssr', '--react');
+    expect(out).toContain('React');
+    expect(read('fluixi.config.ts')).toContain(`frameworks: { react: 'src/react/**' },`);
+    const pkg = JSON.parse(read('package.json'));
+    expect(pkg.dependencies).toMatchObject({ '@fluixi/react': 'alpha', react: '^19', 'react-dom': '^19' });
+    expect(pkg.devDependencies['@vitejs/plugin-react']).toBe('^5');
+    expect(read('src/react/wave-button.tsx')).toMatch(/^\/\*\* @jsxImportSource react \*\//);
+    expect(read('src/lib/guests.ts')).toContain(`export const ReactWave = fromReact(WaveButton, { hydrate: 'visible' });`);
+    const home = read('src/routes/index.tsx');
+    expect(home).toMatch(/^import \{ ReactWave \} from '..\/lib\/guests.js';/);
+    expect(home).toContain('const waves = $signal(0);');
+    expect(home).toContain('<ReactWave name="React" onWave={() => waves.set(waves() + 1)} />\n    </section>');
+    expect(existsSync(join(cwd, 'app/src/vue'))).toBe(false);
+  });
+
+  it('wires both into an html`` SPA, with JSX on for the React files only', () => {
+    execFileSync('node', [bin, 'app', '--spa', '--html', '--no-ui', '--no-css', '--no-auth', '--react', '--vue'], { cwd, input: '', encoding: 'utf8' });
+    expect(read('fluixi.config.ts')).toContain(`frameworks: { react: 'src/react/**', vue: true },`);
+    expect(JSON.parse(read('package.json')).dependencies['@fluixi/vue']).toBe('alpha');
+    expect(read('tsconfig.json')).toContain('"jsx": "react-jsx",\n    "jsxImportSource": "react",');
+    expect(read('src/vue/WaveButton.vue')).toContain(`defineEmits<{ wave: [] }>()`);
+    expect(read('src/vue/shims.d.ts')).toContain(`declare module '*.vue'`);
+    const home = read('src/routes/index.ts');
+    expect(home).toContain('<${VueWave} name="Vue" onWave=${() => waves.set(waves() + 1)} />');
+    expect(home).toContain('<p>Waves: ${waves()}</p>');
+  });
+
+  it('takes --no-frameworks, and refuses nothing else new', () => {
+    create('--ssr', '--no-frameworks');
+    expect(read('fluixi.config.ts')).not.toContain('frameworks');
+  });
+});
