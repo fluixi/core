@@ -1,4 +1,4 @@
-import { createNativeElement, FOREIGN_ATTRIBUTE, getServerRender, insert, isHydrating, isServer, spread, waitForServer } from '@fluixi/dom';
+import { createNativeElement, FOREIGN_ATTRIBUTE, type ComponentChild, getServerRender, insert, isHydrating, isServer, spread, waitForServer } from '@fluixi/dom';
 import { batch, effect, onCleanup, signal, untrack, type SignalHandle } from '@fluixi/reactive';
 import { onMount } from '../render/component.js';
 
@@ -218,6 +218,13 @@ function renderOnServer<C>(renderer: Renderer<C>, component: C, props: object, h
 }
 
 /**
+ * The props a boundary takes: the guest's own, with `children` as Fluixi children. The guest's
+ * `children` type (`ReactNode`, a slot) describes what it receives after conversion, not what a
+ * Fluixi page passes. Distributed over a union of prop shapes so each keeps its own fields.
+ */
+export type HostProps<P> = P extends unknown ? Omit<P, 'children'> & { children?: ComponentChild } : never;
+
+/**
  * A component of another framework as a Fluixi component.
  *
  * The guest mounts once, after the boundary is in the page, and gets every later prop change
@@ -234,7 +241,7 @@ export function boundary<C, P extends object = Record<string, unknown>>(
   renderer: Renderer<C>,
   component: C,
   options: BoundaryOptions = {},
-): (props: P & { children?: unknown }) => Node {
+): (props: HostProps<P>) => Node {
   return (props) => {
     const all = props as Record<string, unknown>;
     // A server render and the hydration that follows always use the element, so both agree.
