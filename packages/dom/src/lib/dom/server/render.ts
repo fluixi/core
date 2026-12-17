@@ -8,7 +8,7 @@
 import { encodeModulesMarker } from './modules.js';
 import { createStreamState, observeSuspends, streamRender, type StreamOptions, type StreamPart } from './stream.js';
 import { createRoot, type SuspenseBoundary } from '@fluixi/reactive/signal';
-import { useHydrationKeys } from '../hydration-keys.js';
+import { resourceKey, useHydrationKeys } from '../hydration-keys.js';
 import {
   setResourceTracker,
   setResourceIdSource,
@@ -119,7 +119,7 @@ function ensureResourceHooks(): void {
   });
   observeSuspends();
   // Stable id (creation order) the client matches during hydration.
-  setResourceIdSource(() => getRequestContext()?.nextResourceId() ?? '');
+  setResourceIdSource(() => getRequestContext()?.nextResourceId(resourceKey()) ?? '');
   // Resolved values are collected for serialization into the page.
   setResourceDataSink((id, value) => {
     if (id) getRequestContext()?.data.set(id, value);

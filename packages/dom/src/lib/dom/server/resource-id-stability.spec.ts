@@ -48,8 +48,10 @@ describe('resource ids do not depend on cross-request state', () => {
     expect(first).toContain('PAGE');
     expect(second).toContain('PAGE');
     // The id the client will look for: identical across the two.
-    expect(first).toContain('"r0"');
-    expect(second).toContain('"r0"');
+    // The same id both times: the page's resource is named by where it renders, not by count.
+    const idOf = (html: string) => /"(r[0-9a-z]+)":"PAGE"/.exec(html)?.[1];
+    expect(idOf(first)).toBeTruthy();
+    expect(idOf(first)).toBe(idOf(second));
     expect(first).toEqual(second);
   });
 

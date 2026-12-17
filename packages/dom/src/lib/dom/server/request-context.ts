@@ -54,7 +54,8 @@ export interface RequestContext {
    * independently and restarts its local counter, reproduces the same ids and seeds each
    * island's resources from `__FX_DATA__` without a global render.
    */
-  nextResourceId(): string;
+  /** A resource's id: `key` when the render gives one (see `resourceKey`), else the next count. */
+  nextResourceId(key?: string | null): string;
   /** Allocate the next namespace for an island of this name (doc/render order): `name#N`. */
   nextIslandNamespace(name: string): string;
   /** Run `fn` with resource ids scoped to island `ns` (server: namespaced creation order). */
@@ -150,8 +151,10 @@ export function createRequestContext(event: RequestEvent = {}): RequestContext {
     routeData: new Map(),
     matchedRoute: new Map(),
     nextId: () => `s${id++}`,
-    nextResourceId: () => {
-      if (scope === null) return `r${rid++}`;
+    nextResourceId: (key) => {
+      if (scope === null) return key ?? `r${rid++}`;
+      // An island hydrates from its own root in the browser, so its scope path differs from
+      // the server's: it counts within its namespace.
       const n = scopeCounters.get(scope) ?? 0;
       scopeCounters.set(scope, n + 1);
       return `${scope}:r${n}`;

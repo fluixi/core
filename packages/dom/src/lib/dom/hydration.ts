@@ -16,7 +16,7 @@ import { render } from './runtime.js';
 import { setResourceIdSource, setServerDataGetter } from '@fluixi/reactive/signal';
 import { getServerData } from './server/fx-data.js';
 import { hydration, registerHydrationWalker, flushAfterHydrationPass, warnTextMismatch } from './hydration-state.js';
-import { clearHydrationKeys, indexHydrationKeys, keySalt, releaseKeyed, removeUnclaimedKeyed, useHydrationKeys } from './hydration-keys.js';
+import { clearHydrationKeys, indexHydrationKeys, keySalt, releaseKeyed, removeUnclaimedKeyed, resourceKey, useHydrationKeys } from './hydration-keys.js';
 // `__DEV__` is folded by a build that defines it, so a bundler drops what it guards; without it
 // the check reads NODE_ENV. Written inline at each use: a bundler keeps a function whose only
 // caller sits behind an imported or local constant.
@@ -250,7 +250,8 @@ export function hydrate<T>(
   const data: Record<string, unknown> | null = getServerData();
   const ns = options?.resourceNamespace;
   let rid = 0;
-  setResourceIdSource(() => (ns ? `${ns}:r${rid++}` : `r${rid++}`));
+  // An island (`ns`) counts within its namespace: see the server's `nextResourceId`.
+  setResourceIdSource(() => (ns ? `${ns}:r${rid++}` : (resourceKey() ?? `r${rid++}`)));
   // The data belongs to the address the server rendered. Once the browser is elsewhere (a
   // redirect while this page hydrates), a new page fetches its own: matched by creation order,
   // it would take the first page's values.

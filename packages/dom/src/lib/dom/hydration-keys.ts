@@ -28,6 +28,8 @@ interface KeyScope {
   next: number;
   /** `createUniqueId` calls in this scope, counted apart so element keys do not move. */
   ids?: number;
+  /** Resources created in this scope, counted apart for the same reason. */
+  resources?: number;
 }
 
 type ScopedOwner = Owner & { contexts: Map<symbol, unknown> | null };
@@ -103,6 +105,19 @@ export function createUniqueId(): string {
   const scope = scopeOf(getOwner());
   scope.ids = (scope.ids ?? 0) + 1;
   return `fx-${hashKey(`${scope.id}#${scope.ids}`)}`;
+}
+
+/**
+ * A resource's transport id from its component's scope, as `createUniqueId`: the server and the
+ * browser give it the same id whatever was created before it. A lazy component the server had
+ * not loaded yet creates its resources late, and a counter then handed them each other's data.
+ * `null` where nothing hydrates: the caller counts instead.
+ */
+export function resourceKey(): string | null {
+  if (!keyed()) return null;
+  const scope = scopeOf(getOwner());
+  scope.resources = (scope.resources ?? 0) + 1;
+  return `r${hashKey(`${scope.id}$${scope.resources}`)}`;
 }
 
 /** A template's identity for its keys: hashed once per template string. */
