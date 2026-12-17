@@ -66,6 +66,7 @@
         "src/index.ts",
         "src/lib/client/index.ts",
         "src/lib/i18n/index.ts",
+        "src/lib/interop/index.ts",
         "src/lib/jsx-runtime/index.ts",
         "src/lib/jsx-runtime/jsx-dev-runtime.ts",
         "src/lib/router/index.ts",
