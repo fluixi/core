@@ -1,4 +1,4 @@
-import { createNativeElement, FOREIGN_ATTRIBUTE, insert, isHydrating, isServer, spread } from '@fluixi/dom';
+import { createNativeElement, FOREIGN_ATTRIBUTE, insert, isHydrating, isServer, spread, waitForServer } from '@fluixi/dom';
 import { batch, effect, onCleanup, signal, untrack, type SignalHandle } from '@fluixi/reactive';
 import { onMount } from '../render/component.js';
 
@@ -145,6 +145,59 @@ function readProps(props: Record<string, unknown>): Record<string, unknown> {
   return out;
 }
 
+/** Set on a boundary the server rendered, so the client hydrates it instead of rendering again. */
+export const SERVER_RENDERED_ATTRIBUTE = 'data-fx-ssr';
+
+/**
+ * Calls `start` when `trigger` fires for `host`, and returns the cancel. `visible` watches the
+ * host's element children: the host itself is `display: contents` and has no box to intersect.
+ */
+function whenTriggered(trigger: HydrateTrigger, host: Element, start: () => void): () => void {
+  if (trigger === 'idle') {
+    if (typeof requestIdleCallback === 'function') {
+      const id = requestIdleCallback(start);
+      return () => cancelIdleCallback(id);
+    }
+    const id = setTimeout(start, 1);
+    return () => clearTimeout(id);
+  }
+  const boxes = trigger === 'visible' && typeof IntersectionObserver === 'function' ? [...host.children] : [];
+  if (!boxes.length) {
+    start();
+    return () => {};
+  }
+  const observer = new IntersectionObserver((entries) => {
+    if (!entries.some((entry) => entry.isIntersecting)) return;
+    observer.disconnect();
+    start();
+  });
+  for (const box of boxes) observer.observe(box);
+  return () => observer.disconnect();
+}
+
+/**
+ * The guest's markup in the boundary element, on the server. An async renderer holds the async
+ * render until its HTML is in; a sync `renderToString` cannot wait, so there the boundary goes
+ * out empty and renders on the client.
+ */
+function renderOnServer<C>(renderer: Renderer<C>, component: C, props: object, host: Element): void {
+  const fill = (html: string) => {
+    (host as unknown as { innerHTML: string }).innerHTML = html;
+    // Until the client's stylesheet takes over: it is in no stylesheet the page has yet.
+    spread({ element: host, props: { [SERVER_RENDERED_ATTRIBUTE]: '', style: 'display:contents' } });
+  };
+  const out = renderer.renderToString!(component, props, {});
+  if (typeof out === 'string') fill(out);
+  else {
+    waitForServer(
+      out.then(fill, (error) => {
+        // The boundary goes out empty and the client renders the guest instead.
+        console.error(`[fluixi] the ${renderer.name} server render failed; it renders on the client.`, error);
+      }),
+    );
+  }
+}
+
 /**
  * A component of another framework as a Fluixi component.
  *
@@ -152,6 +205,11 @@ function readProps(props: Record<string, unknown>): Record<string, unknown> {
  * as one `update`. Children are rendered by Fluixi into a slot node the guest places. Disposing
  * the boundary unmounts the guest once; updates after that are dropped. An error the guest
  * reports through `onError` reaches the nearest `ErrorBoundary` around the boundary.
+ *
+ * When the renderer can render on the server, the server sends the guest's markup and the client
+ * hydrates it when `options.hydrate` fires: `load`, `idle` (the default) or `visible`. Its props
+ * must then render the same markup on both sides. A boundary with children renders on the client
+ * only, for now.
  */
 export function boundary<C, P extends object = Record<string, unknown>>(
   renderer: Renderer<C>,
@@ -163,8 +221,16 @@ export function boundary<C, P extends object = Record<string, unknown>>(
     // A server render and the hydration that follows always use the element, so both agree.
     const range = renderer.placement === 'range' && options.container !== 'boundary' && !isServer() && !isHydrating();
     const node: Node = range ? document.createComment(BOUNDARY_TAG) : hostElement();
-    if (isServer()) return node;
+    if (isServer()) {
+      if (renderer.renderToString && !('children' in all)) {
+        renderOnServer(renderer, component, untrack(() => readProps(all)), node as Element);
+      }
+      return node;
+    }
+    // Adopted from the server's markup, which the guest takes over instead of rendering anew.
+    const adopt = !range && isHydrating() && (node as Element).hasAttribute(SERVER_RENDERED_ATTRIBUTE);
     styleBoundaries();
+    if (adopt) (node as Element).removeAttribute('style');
 
     const slots: Slots = {};
     if ('children' in all) {
@@ -180,14 +246,22 @@ export function boundary<C, P extends object = Record<string, unknown>>(
     });
 
     let mounted: Mounted | undefined;
+    let disposed = false;
+    let cancel = () => {};
     let first = true;
-    onMount(() => {
+    const start = () => {
+      if (disposed) return;
       const target: Target = range ? { parent: node.parentNode!, before: node } : (node as Element);
+      // The latest props: they may have changed while the trigger waited.
       mounted = renderer.mount(target, component, untrack(() => readProps(all)), {
-        hydrate: false,
+        hydrate: adopt,
         slots,
         onError: (error) => failure.set({ error }),
       });
+    };
+    onMount(() => {
+      if (adopt) cancel = whenTriggered(options.hydrate ?? 'idle', node as Element, start);
+      else start();
     });
     effect(() => {
       const next = readProps(all);
@@ -195,6 +269,8 @@ export function boundary<C, P extends object = Record<string, unknown>>(
       if (mounted) untrack(() => mounted!.update(next));
     });
     onCleanup(() => {
+      disposed = true;
+      cancel();
       const done = mounted;
       mounted = undefined;
       done?.unmount();

@@ -3,7 +3,8 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   resolve: {
-    conditions: ['development', 'import', 'default'],
+    // browser first, as a page resolves.
+    conditions: ['browser', 'development', 'import', 'default'],
   },
   define: {
     __VUE_OPTIONS_API__: 'true',

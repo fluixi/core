@@ -1,0 +1,91 @@
+import { defineComponent, h, onMounted, ref, useId } from 'vue';
+import { hydrate } from '@fluixi/dom';
+import { renderToStringAsync } from '@fluixi/dom/server';
+import { captureWarnings, container, fx, settle } from '../test/fixtures.js';
+import { fromVue } from './from-vue.js';
+
+const vue = { mounts: 0 };
+
+const Card = defineComponent({
+  props: { title: String },
+  setup(props, { slots }) {
+    const id = useId();
+    const n = ref(0);
+    onMounted(() => void vue.mounts++);
+    return () =>
+      h('article', { 'aria-labelledby': id }, [
+        h('h2', { id }, props.title),
+        h('button', { onClick: () => n.value++ }, String(n.value)),
+        slots.default?.(),
+      ]);
+  },
+});
+
+/** Server markup in a fresh container, as a page would arrive. */
+async function page(app: () => unknown) {
+  const html = await renderToStringAsync(app);
+  const el = container();
+  el.innerHTML = html;
+  return { el, html };
+}
+
+describe('fromVue on the server', () => {
+  beforeEach(() => {
+    vue.mounts = 0;
+  });
+
+  it('sends the markup and hydrates it in place, keeping the server nodes', async () => {
+    const FxCard = fromVue(Card, { hydrate: 'load' });
+    const { el, html } = await page(() => fx(FxCard, { title: 'a' }));
+    expect(html).toContain('data-fx-ssr');
+    expect(html).toContain('<h2');
+    const article = el.querySelector('article')!;
+    const warnings = captureWarnings();
+    const dispose = hydrate(() => fx(FxCard, { title: 'a' }), el);
+    await settle();
+    warnings.restore();
+    expect(vue.mounts).toBe(1);
+    expect(el.querySelector('article')).toBe(article);
+    el.querySelector('button')!.click();
+    await settle();
+    expect(el.querySelector('button')!.textContent).toBe('1');
+    expect(getComputedStyle(el.querySelector('fluixi-boundary')!).display).toBe('contents');
+    expect(warnings.messages).toEqual([]);
+    dispose();
+  });
+
+  it('reports a mismatch between the server and the client props', async () => {
+    const FxCard = fromVue(Card, { hydrate: 'load' });
+    const { el } = await page(() => fx(FxCard, { title: 'a' }));
+    const warnings = captureWarnings();
+    const dispose = hydrate(() => fx(FxCard, { title: 'b' }), el);
+    await settle();
+    warnings.restore();
+    expect(warnings.messages.join('\n')).toMatch(/mismatch/i);
+    expect(el.querySelector('h2')!.textContent).toBe('b');
+    dispose();
+  });
+
+  it('waits until the boundary is visible with hydrate: visible', async () => {
+    const FxCard = fromVue(Card, { hydrate: 'visible' });
+    const { el } = await page(() => fx(FxCard, { title: 'a' }));
+    el.style.marginTop = '3000px';
+    const dispose = hydrate(() => fx(FxCard, { title: 'a' }), el);
+    await settle();
+    expect(vue.mounts).toBe(0);
+    el.querySelector('article')!.scrollIntoView();
+    await settle();
+    await settle();
+    expect(vue.mounts).toBe(1);
+    dispose();
+  });
+
+  it('never hydrates a boundary disposed before its trigger', async () => {
+    const FxCard = fromVue(Card, { hydrate: 'idle' });
+    const { el } = await page(() => fx(FxCard, { title: 'a' }));
+    const dispose = hydrate(() => fx(FxCard, { title: 'a' }), el);
+    dispose();
+    await new Promise((resolve) => requestIdleCallback(() => setTimeout(resolve, 20)));
+    expect(vue.mounts).toBe(0);
+  });
+});

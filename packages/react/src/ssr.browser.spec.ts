@@ -1,0 +1,122 @@
+import { createElement as h, useEffect, useId, useState, type ReactNode } from 'react';
+import { hydrate } from '@fluixi/dom';
+import { renderToString, renderToStringAsync } from '@fluixi/dom/server';
+import { captureWarnings, container, fx, settle } from '../test/fixtures.js';
+import { fromReact } from './from-react.js';
+
+const react = { mounts: 0 };
+
+function Card(props: { title?: string; children?: ReactNode }) {
+  const id = useId();
+  const [n, setN] = useState(0);
+  useEffect(() => void react.mounts++, []);
+  return h('article', { 'aria-labelledby': id }, h('h2', { id }, props.title), h('button', { onClick: () => setN(n + 1) }, String(n)), props.children);
+}
+
+/** Server markup in a fresh container, as a page would arrive. */
+async function page(app: () => unknown) {
+  const html = await renderToStringAsync(app);
+  const el = container();
+  el.innerHTML = html;
+  return { el, html };
+}
+
+describe('fromReact on the server', () => {
+  beforeEach(() => {
+    react.mounts = 0;
+  });
+
+  it('sends the markup and hydrates it in place, keeping the server nodes', async () => {
+    const FxCard = fromReact(Card, { hydrate: 'load' });
+    const { el, html } = await page(() => fx(FxCard, { title: 'a' }));
+    expect(html).toContain('data-fx-ssr');
+    expect(html).toContain('<h2');
+    const article = el.querySelector('article')!;
+    const warnings = captureWarnings();
+    const dispose = hydrate(() => fx(FxCard, { title: 'a' }), el);
+    await settle();
+    warnings.restore();
+    expect(react.mounts).toBe(1);
+    expect(el.querySelector('article')).toBe(article);
+    el.querySelector('button')!.click();
+    await settle();
+    expect(el.querySelector('button')!.textContent).toBe('1');
+    expect(el.querySelector('fluixi-boundary')!.hasAttribute('style')).toBe(false);
+    expect(getComputedStyle(el.querySelector('fluixi-boundary')!).display).toBe('contents');
+    expect(warnings.messages).toEqual([]);
+    dispose();
+  });
+
+  it('waits until the boundary is visible with hydrate: visible', async () => {
+    const FxCard = fromReact(Card, { hydrate: 'visible' });
+    const { el } = await page(() => fx(FxCard, { title: 'a' }));
+    el.style.marginTop = '3000px';
+    const dispose = hydrate(() => fx(FxCard, { title: 'a' }), el);
+    await settle();
+    expect(react.mounts).toBe(0);
+    el.querySelector('article')!.scrollIntoView();
+    await settle();
+    await settle();
+    expect(react.mounts).toBe(1);
+    dispose();
+  });
+
+  it('hydrates when idle by default', async () => {
+    const FxCard = fromReact(Card);
+    const { el } = await page(() => fx(FxCard, { title: 'a' }));
+    const dispose = hydrate(() => fx(FxCard, { title: 'a' }), el);
+    await new Promise((resolve) => requestIdleCallback(() => setTimeout(resolve, 20)));
+    expect(react.mounts).toBe(1);
+    dispose();
+  });
+
+  it('renders a boundary with children on the client only', async () => {
+    const FxCard = fromReact(Card, { hydrate: 'load' });
+    const app = () =>
+      fx(FxCard, {
+        title: 'a',
+        get children() {
+          return document.createElement('b');
+        },
+      });
+    const { el, html } = await page(app);
+    expect(html).not.toContain('data-fx-ssr');
+    expect(el.querySelector('article')).toBeNull();
+    const dispose = hydrate(app, el);
+    await settle();
+    expect(el.querySelector('article > fluixi-boundary > b')).not.toBeNull();
+    dispose();
+  });
+
+  it('renders on the client when the page was rendered without waiting', async () => {
+    const FxCard = fromReact(Card, { hydrate: 'load' });
+    const html = renderToString(() => fx(FxCard, { title: 'a' }));
+    expect(html).not.toContain('data-fx-ssr');
+    const el = container();
+    el.innerHTML = html;
+    const dispose = hydrate(() => fx(FxCard, { title: 'a' }), el);
+    await settle();
+    expect(react.mounts).toBe(1);
+    expect(el.querySelector('h2')!.textContent).toBe('a');
+    dispose();
+  });
+
+  it('reports a failed server render and renders on the client', async () => {
+    let server = true;
+    function Fragile(props: { title?: string }) {
+      if (server) throw new Error('no window');
+      return h(Card, props);
+    }
+    const FxFragile = fromReact(Fragile, { hydrate: 'load' });
+    const warnings = captureWarnings();
+    const { el, html } = await page(() => fx(FxFragile, { title: 'a' }));
+    warnings.restore();
+    expect(html).not.toContain('data-fx-ssr');
+    expect(warnings.messages.join('\n')).toContain('react server render failed');
+    server = false;
+    const dispose = hydrate(() => fx(FxFragile, { title: 'a' }), el);
+    await settle();
+    expect(el.querySelector('h2')!.textContent).toBe('a');
+    dispose();
+  });
+});

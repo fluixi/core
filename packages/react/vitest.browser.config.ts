@@ -13,7 +13,8 @@ const test = (name: string) => ({
   },
 });
 
-const conditions = ['development', 'import', 'default'];
+// browser first, as a page resolves: react-dom/server otherwise picks its Node build.
+const conditions = ['browser', 'development', 'import', 'default'];
 
 // Every spec runs against React 19 and React 18, which report errors differently.
 export default defineConfig({
