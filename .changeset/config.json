@@ -19,6 +19,7 @@
       "@fluixi/jobs",
       "@fluixi/jsx",
       "@fluixi/oauth2",
+      "@fluixi/react",
       "@fluixi/reactive",
       "@fluixi/realtime",
       "@fluixi/router",
@@ -31,6 +32,7 @@
       "@fluixi/testing",
       "@fluixi/ts-plugin",
       "@fluixi/vite-plugin",
+      "@fluixi/vue",
       "@fluixi/web-components",
       "create-fluixi"
     ]
