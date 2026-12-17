@@ -152,10 +152,17 @@ export async function streamRender(
   };
   // Settled work leaves the pending set; what is still running stays.
   const settled = new WeakSet<Promise<unknown>>();
+  // Boundaries whose own work failed: an error boundary around one catches the error and its
+  // content renders empty, so the part would blank the fallback. The browser renders them.
+  const failed = new WeakMap<SuspenseBoundary, unknown>();
   const track = (promise: Promise<unknown>) =>
     promise.then(
       () => settled.add(promise),
-      () => settled.add(promise),
+      (error) => {
+        settled.add(promise);
+        const boundary = stream.holds.get(promise) ?? stream.created.get(promise);
+        if (boundary && !failed.has(boundary)) failed.set(boundary, error);
+      },
     );
   const drop = () => {
     for (const promise of ctx.pending) if (settled.has(promise)) ctx.pending.delete(promise);
@@ -213,6 +220,11 @@ export async function streamRender(
       for (const id of [...waiting]) {
         const entry = stream.byId.get(id)!;
         if (entry.boundary.inFallback()) continue;
+        if (failed.has(entry.boundary)) {
+          waiting.delete(id);
+          console.error(`[fluixi] a streamed Suspense boundary failed to render; the browser renders it:`, failed.get(entry.boundary));
+          continue;
+        }
         let content: { html: string; waiting: string[] };
         try {
           content = settleMarkers(runWithOwner(root, () => serializeNode(entry.output)) as string, stream);

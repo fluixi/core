@@ -173,10 +173,6 @@ export async function startClient(
       break;
     }
   }
-  // A streamed boundary the server left on its fallback (it timed out) still has its markers:
-  // drop them with the fallback between, so the boundary hydrates as if the server had rendered
-  // nothing there, then shows its own fallback until its data arrives.
-  dropUnresolvedBoundaries(container as Element);
 
   if (shouldHydrate) {
     // Before the first await: custom elements the server rendered upgrade while the route
@@ -197,6 +193,11 @@ export async function startClient(
       await preloadRenderedModules(renderedModules());
       await ready;
       deserializeHydrationData();
+      // A streamed boundary the server left on its fallback (it timed out or failed) still has its
+      // markers: drop them with the fallback between, so the boundary hydrates as if the server
+      // had rendered nothing there and shows its own fallback until its data arrives. Here, in the
+      // task that hydrates, so no frame shows the page without either fallback.
+      dropUnresolvedBoundaries(container as Element);
       setHydrating(true);
       // A memo around createComponent, which is what compiled JSX emits for every other
       // component. Called directly, the root is the one component the runtime never hears

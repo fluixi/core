@@ -128,6 +128,23 @@ describe('a boundary whose read waits on a cold lazy child', () => {
 });
 
 describe('a streamed boundary whose data fails', () => {
+  it('is left to the browser when an error boundary around it catches the error and its content renders empty', async () => {
+    const { vi } = await import('vitest');
+    const { ErrorBoundary } = await import('@fluixi/dom');
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const Broken = () => {
+      const [value] = createResource(() => later(null, 30).then(() => Promise.reject(new Error('gone'))));
+      return createComponent(() => () => (value() as { title?: string } | undefined)?.title, {});
+    };
+    const { parts } = await render(() =>
+      createComponent(ErrorBoundary, { fallback: 'failed', get children() { return createComponent(Suspense, { fallback: 'wait', get children() { return createComponent(Broken, {}); } }); } }),
+    );
+    // No part: an empty one would replace the fallback with nothing until the browser renders it.
+    expect(parts.map((p) => p.kind)).toEqual(['shell']);
+    expect(parts[0]!.html).toContain('wait');
+    logged.mockRestore();
+  });
+
   it('is left to the browser, the response completes, and nothing goes unhandled', async () => {
     const { vi } = await import('vitest');
     const { ErrorBoundary } = await import('@fluixi/dom');
