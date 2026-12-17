@@ -11,7 +11,7 @@ export const NAV: { group: Record<Lang, string>; slugs: string[] }[] = [
   },
   {
     group: { en: 'Components', fr: 'Composants' },
-    slugs: ['components', 'control-flow', 'lifecycle', 'context', 'web-components', 'component-resolution', 'load-strategies'],
+    slugs: ['components', 'control-flow', 'lifecycle', 'context', 'web-components', 'react-and-vue', 'component-resolution', 'load-strategies'],
   },
   {
     group: { en: 'Templates', fr: 'Templates' },

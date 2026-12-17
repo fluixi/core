@@ -1,0 +1,139 @@
+# React and Vue
+
+`@fluixi/react` and `@fluixi/vue` put React or Vue components in a Fluixi app and Fluixi
+components in a React or Vue app. Both directions render on the server and hydrate.
+
+| | In a Fluixi app | In a React or Vue app |
+| --- | --- | --- |
+| React | `fromReact(Card)` | `toReact(Counter)` |
+| Vue | `fromVue(Panel)` | `toVue(Counter)` |
+| Read a Fluixi signal | | `useSignal(signal)` |
+
+## Setup in a Fluixi app
+
+```sh
+pnpm add @fluixi/react react react-dom
+pnpm add -D @vitejs/plugin-react @types/react @types/react-dom
+```
+
+```ts
+// fluixi.config.ts
+export default defineConfig({
+  frameworks: { react: 'src/react/**', vue: true },
+});
+```
+
+Start loads React's and Vue's Vite plugins, React's for the files you name. Fluixi's compiler
+leaves those files and `.vue` files alone, and React or Vue is resolved once for the whole app.
+`create-fluixi --react --vue` writes all of this, with an example of each.
+
+React files share the `.tsx` extension with Fluixi's, so each starts with a pragma for the type
+checker:
+
+```tsx
+/** @jsxImportSource react */
+import { useState } from 'react';
+
+export function Card(props: { title: string; onLike?: (n: number) => void }) {
+  const [n, setN] = useState(0);
+  return (
+    <button onClick={() => { setN(n + 1); props.onLike?.(n + 1); }}>
+      {props.title}: {n}
+    </button>
+  );
+}
+```
+
+To use another plugin, `@vitejs/plugin-react-swc` or the React Compiler's setup, pass it as
+`plugin` and give it the same files as `include`:
+
+```ts
+frameworks: { react: { files: 'src/react/**', plugin: reactSwc({ include: ['src/react/**'] }) } },
+```
+
+## React or Vue components in Fluixi pages
+
+Wrap each component once, at module scope:
+
+```ts
+// src/lib/guests.ts
+import { fromReact } from '@fluixi/react';
+import { fromVue } from '@fluixi/vue';
+import { Card } from '../react/card.js';
+import Panel from '../vue/Panel.vue';
+
+export const FxCard = fromReact(Card, { hydrate: 'visible' });
+export const FxPanel = fromVue(Panel);
+```
+
+```tsx
+export default function Home() {
+  const likes = $signal(0);
+  return (
+    <section>
+      <p>Likes: {likes()}</p>
+      <FxCard title="Like" onLike={(n) => likes.set(n)} />
+      <FxPanel label="Settings" />
+    </section>
+  );
+}
+```
+
+- Props update the component in place. A function prop stays the same function and calls the
+  latest one you passed. For Vue, `onSave` listens to `emit('save')`.
+- Fluixi children arrive as React children or as Vue's default slot.
+- An error the component does not handle reaches the nearest `ErrorBoundary`.
+- The component sits in a `<fluixi-boundary>` styled `display: contents`.
+
+The server sends the component's markup. `hydrate` says when the browser takes it over:
+
+| `hydrate` | When |
+| --- | --- |
+| `'idle'` (default) | the browser is idle |
+| `'load'` | as soon as the page runs |
+| `'visible'` | the component scrolls into view |
+
+Until then the markup is there to read, and the component has not run in the browser.
+
+## Fluixi components in a React or Vue app
+
+```tsx
+import { toReact, useSignal } from '@fluixi/react';
+import { Counter } from './fluixi/counter.js';
+import { likes } from './fluixi/likes.js';
+
+const FxCounter = toReact(Counter);
+
+export function App() {
+  const likeCount = useSignal(likes);
+  return <FxCounter label={`Likes: ${likeCount}`} />;
+}
+```
+
+Props reach the Fluixi component as getters, each updating on its own. No element is added: its
+nodes sit among their React or Vue siblings, so lists, flex and grid see them as written. Pass
+`{ container: 'boundary' }` to wrap them instead. Keep a signal shared with React or Vue in its
+own module, so hot reload can update the modules around it.
+
+The two compilers need their files split:
+
+```ts
+// vite.config.ts in a React app
+plugins: [fluixi({ include: ['src/fluixi/**'] }), react({ exclude: ['src/fluixi/**'] })];
+```
+
+Fluixi files there start with `/** @jsxImportSource @fluixi/jsx */`. A Vue app needs only
+`fluixi()` beside `vue()`.
+
+When React or Vue renders on the server, call `installServerRenderer()` from
+`@fluixi/dom/server` once in its server entry. The component then renders in a
+`<fluixi-boundary>` and hydrates with the same `hydrate` option. Without the call the server
+warns once and the component renders in the browser.
+
+## Limits
+
+- A component given children or a slot renders in the browser only, for now.
+- Under the sync `renderToString`, a React or Vue component renders in the browser:
+  `renderToStringAsync`, which `@fluixi/start` uses, waits for it.
+- The props must give the same markup on the server and in the browser: no random values or
+  dates in them.
