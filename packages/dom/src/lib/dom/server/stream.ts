@@ -287,6 +287,17 @@ export function formatBoundaryPart(part: StreamPart, options: { stylesheets?: re
   return `${runtime}${links}<div hidden id="fx-b:${id}">${part.html}</div>${data}<script${nonce}>$fx.s(${JSON.stringify(part.id ?? '')})</script>`;
 }
 
+/** The attribute of a block naming the modules loaded on demand that rendered, read by the client. */
+export const MODULES_ATTR = 'data-fx-modules';
+
+/**
+ * The modules loaded on demand that rendered, as a JSON block: the client loads their lazy
+ * components before it hydrates, so they adopt the server's markup instead of suspending.
+ */
+export function modulesBlock(modules: readonly string[]): string {
+  return modules.length ? `<script type="application/json" ${MODULES_ATTR}>${JSON.stringify(modules).replace(/</g, '\\u003c')}</script>` : '';
+}
+
 /** Each boundary's modules marker in `html`, replaced with the links `hrefs` gives for them. */
 export function linkBoundaryModules(html: string, hrefs: (modules: string[]) => readonly string[]): string {
   return html.replace(BOUNDARY_MODULES, (_match, id: string, list: string) => {
@@ -297,7 +308,7 @@ export function linkBoundaryModules(html: string, hrefs: (modules: string[]) => 
     } catch {
       /* no links */
     }
-    return boundaryLinks(id, hrefs(modules));
+    return boundaryLinks(id, hrefs(modules)) + modulesBlock(modules);
   });
 }
 

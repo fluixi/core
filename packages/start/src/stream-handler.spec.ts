@@ -37,7 +37,7 @@ describe('a streamed page through start', () => {
     const handler = createHandlerFrom({ template: TEMPLATE, mod, cfg: { ssr: true, mountId: 'root', stream: { timeout: 3000 } }, moduleAssets: { 'src/late.tsx': ['/assets/late-1.css'] } });
     const html = await (await handler(request)).text();
     expect(seen).toEqual({ timeout: 3000, nonce: 'n0nce' });
-    expect(html).toMatch(/<div id="root" data-fluixi="[^"]*"><p>shell<\/p><!--fx-b:1-->wait<!--\/fx-b:1--><\/div><link rel="stylesheet" href="\/assets\/late-1.css" data-fx-b="1"><div hidden id="fx-b:1">late<\/div>/);
+    expect(html).toMatch(/<div id="root" data-fluixi="[^"]*"><p>shell<\/p><!--fx-b:1-->wait<!--\/fx-b:1--><\/div><link rel="stylesheet" href="\/assets\/late-1.css" data-fx-b="1"><script type="application\/json" data-fx-modules>\[[^\]]*\]<\/script><div hidden id="fx-b:1">late<\/div>/);
     expect(html).not.toContain('fx-shell-end');
     expect(html.endsWith('<p>after</p></body></html>')).toBe(true);
     expect(html.match(/<\/div>/g)!.length).toBe(2);

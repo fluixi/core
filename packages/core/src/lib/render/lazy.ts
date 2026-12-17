@@ -12,7 +12,7 @@
  */
 
 import { Component, ComponentProps, collectModule, createComponent, isServer } from '@fluixi/dom';
-import { moduleIdOf } from './module-ids.js';
+import { moduleIdOf, registerLazyModule } from './module-ids.js';
 import {
   Accessor,
   createMemo,
@@ -149,6 +149,8 @@ export function lazy<T extends (...args: any[]) => any>(
   // Callers (link hover, router prefetch, the hydration preload pass) start the download
   // before the component enters the view: <a onMouseEnter={() => LazyFoo.preload()}>.
   LazyWrapper.preload = () => load().then(() => undefined);
+  // Before hydrating, the client loads the lazy components the server page rendered by id.
+  registerLazyModule(loader, LazyWrapper.preload);
   (LazyWrapper as any).$lazy = true;
   (LazyWrapper as any).loader = loader;
 

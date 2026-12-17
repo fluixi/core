@@ -82,6 +82,28 @@ function dynamicImports(node: unknown, found: { end: number; source: string }[] 
   return found;
 }
 
+/** `() => import('…')` in the app's code: the loaders `lazy` is given. */
+function importLoaders(node: unknown, found: { start: number; end: number; source: string }[] = []): { start: number; end: number; source: string }[] {
+  if (!node || typeof node !== 'object') return found;
+  const n = node as AstNode & { body?: AstNode; start?: number };
+  const body = n.body;
+  if (
+    n.type === 'ArrowFunctionExpression' &&
+    body?.type === 'ImportExpression' &&
+    body.source?.type === 'Literal' &&
+    typeof body.source.value === 'string' &&
+    typeof n.start === 'number' &&
+    typeof n.end === 'number'
+  ) {
+    found.push({ start: n.start, end: n.end, source: body.source.value });
+  }
+  for (const value of Object.values(n)) {
+    if (Array.isArray(value)) for (const item of value) importLoaders(item, found);
+    else if (value && typeof value === 'object') importLoaders(value, found);
+  }
+  return found;
+}
+
 /**
  * In the server build and the dev server, each module an app's own code loads with
  * `import('…')` is tagged, once loaded, with its id relative to the root: the key of Vite's
@@ -94,12 +116,27 @@ export function moduleIdsVitePlugin(cfg: { root: string }): unknown {
     name: 'fluixi-module-ids',
     async transform(this: any, code: string, id: string, options?: { ssr?: boolean }) {
       const file = id.split('?')[0]!;
-      if (!options?.ssr || !/\.[cm]?[jt]sx?$/.test(file) || file.includes('/node_modules/') || !code.includes('import(')) return null;
+      if (!/\.[cm]?[jt]sx?$/.test(file) || file.includes('/node_modules/') || !code.includes('import(')) return null;
       let ast: unknown;
       try {
         ast = this.parse(code);
       } catch {
         return null;
+      }
+      const idOf = async (source: string, ssr: boolean) => {
+        const target = await this.resolve(source, id, { ssr });
+        return target && !target.external ? relative(root, target.id.split('?')[0]!).split(sep).join('/') : undefined;
+      };
+      if (!options?.ssr) {
+        // The browser: each loader carries the id of the module it loads, so the client can load
+        // the lazy components a server page rendered before it hydrates them.
+        let out = code;
+        for (const { start, end, source } of importLoaders(ast).sort((a, b) => b.start - a.start)) {
+          const relativeId = await idOf(source, false);
+          if (!relativeId) continue;
+          out = out.slice(0, start) + `Object.assign(${out.slice(start, end)}, { [Symbol.for('fluixi.moduleId')]: ${JSON.stringify(relativeId)} })` + out.slice(end);
+        }
+        return out === code ? null : { code: out, map: null };
       }
       const found = dynamicImports(ast);
       if (found.length === 0) return null;

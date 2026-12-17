@@ -19,6 +19,7 @@ import {
 // hydrate path marked the mount element with dom's version instead of core's.
 import '../render/versions.js';
 import { isDevelopment } from '../dev-env.js';
+import { preloadRenderedModules } from '../render/module-ids.js';
 import {
   deserializeHydrationData,
   setHydrating,
@@ -55,6 +56,20 @@ export function mount(App: () => any, container: HTMLElement | null) {
 }
 
 export { hydrate } from '@fluixi/dom';
+
+/** The modules loaded on demand the server page rendered: one list in the head, one per streamed part. */
+function renderedModules(): string[] {
+  const ids: string[] = [];
+  for (const block of Array.from(document.querySelectorAll('script[type="application/json"][data-fx-modules]'))) {
+    try {
+      const list = JSON.parse(block.textContent ?? '') as unknown;
+      if (Array.isArray(list)) for (const id of list) if (typeof id === 'string') ids.push(id);
+    } catch {
+      // A list that does not parse: its components load when they render.
+    }
+  }
+  return ids;
+}
 
 /** Where a generated file-routes module leaves its route list (see `@fluixi/start`'s route codegen). */
 const FILE_ROUTES_KEY = Symbol.for('fluixi.fileRoutes');
@@ -178,6 +193,8 @@ export async function startClient(
         const { preloadRoutes } = await import('../router/index.js');
         await preloadRoutes(routes, window.location.pathname);
       }
+      // Then the lazy components the server rendered inside the page, named in its module lists.
+      await preloadRenderedModules(renderedModules());
       await ready;
       deserializeHydrationData();
       setHydrating(true);

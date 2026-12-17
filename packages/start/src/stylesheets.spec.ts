@@ -118,7 +118,21 @@ describe('stylesheets of lazy components rendered on the server', () => {
     expect(out!.code).toBe(
       "const C = import('./chart.js').then((m) => ((globalThis[Symbol.for('fluixi.moduleIds')] ??= new WeakMap()).set(m, \"src/chart.tsx\"), m));",
     );
-    expect(await plugin.transform.call(context, code, '/app/src/page.tsx', { ssr: false })).toBeNull();
+    expect(await plugin.transform.call(context, code, '/app/node_modules/x/index.js', { ssr: false })).toBeNull();
     expect(await plugin.transform.call(context, code, '/app/node_modules/x/index.js', { ssr: true })).toBeNull();
+  });
+
+  it('names the module each loader loads in the browser build, for preloading before hydration', async () => {
+    const plugin = moduleIdsVitePlugin({ root: '/app' }) as { transform: (this: unknown, code: string, id: string, options?: { ssr?: boolean }) => Promise<{ code: string } | null> };
+    const code = "const C = lazy(() => import('./chart.js'));";
+    const arrow = { type: 'ArrowFunctionExpression', start: code.indexOf('() =>'), end: code.indexOf("'))") + 2, body: { type: 'ImportExpression', source: { type: 'Literal', value: './chart.js' } } };
+    const context = {
+      parse: () => ({ type: 'Program', body: [{ type: 'ExpressionStatement', expression: { type: 'CallExpression', arguments: [arrow] } }] }),
+      resolve: async (source: string) => ({ id: '/app/src/' + source.replace('./', '').replace('.js', '.tsx') }),
+    };
+    const out = await plugin.transform.call(context, code, '/app/src/page.tsx', { ssr: false });
+    expect(out!.code).toBe(
+      "const C = lazy(Object.assign(() => import('./chart.js'), { [Symbol.for('fluixi.moduleId')]: \"src/chart.tsx\" }));",
+    );
   });
 });

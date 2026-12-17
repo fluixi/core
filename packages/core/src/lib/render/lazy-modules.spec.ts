@@ -41,3 +41,24 @@ describe('lazy components on the server', () => {
     expect(extractModulesMarker('<!--fx-m:%7Bbroken-->x')).toEqual({ modules: [], body: 'x' });
   });
 });
+
+describe('lazy components a server page rendered, in the browser', () => {
+  it('load by the id their loader carries, nested ones included, unknown ids ignored', async () => {
+    const { LOADER_ID_KEY, preloadRenderedModules } = await import('./module-ids.js');
+    const { lazy } = await import('./lazy.js');
+    const named = <T,>(id: string, loader: () => Promise<T>) => Object.assign(loader, { [LOADER_ID_KEY]: id });
+    let innerLoaded = false;
+    const Inner = () => 'inner';
+    const Outer = () => 'outer';
+    lazy(
+      named('src/outer.tsx', async () => {
+        // A module that defines a lazy component of its own registers it as it loads.
+        lazy(named('src/inner.tsx', async () => ((innerLoaded = true), { default: Inner })));
+        return { default: Outer };
+      }),
+    );
+    await preloadRenderedModules(['src/outer.tsx', 'src/inner.tsx', 'src/unknown.tsx']);
+    expect(innerLoaded).toBe(true);
+  });
+});
+

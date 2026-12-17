@@ -14,7 +14,7 @@
 import type { ResolvedConfig } from './config.js';
 import type { DocumentAssets, DocumentRender } from './document-shell.js';
 import { injectAppAndHead, injectPreload, splitTemplate, guardHandler } from './document.js';
-import { extractModulesMarker, linkBoundaryModules, markStreamed } from '@fluixi/dom/server';
+import { extractModulesMarker, linkBoundaryModules, markStreamed, modulesBlock } from '@fluixi/dom/server';
 import { getRequestLocals } from '@fluixi/dom';
 import { createRequestHandler, streamDocument, withResponseHeaders, type FetchHandler } from './respond.js';
 import { composeMiddleware, normalizeMiddleware } from './middleware.js';
@@ -83,7 +83,9 @@ export function createHandlerFrom({ template, mod, cfg, middleware, preload, err
   const moduleFiles = (modules: readonly string[]): string[] => [...new Set(modules.flatMap((id) => moduleAssets?.[id] ?? []))];
   const withModules = (html: string, modules: readonly string[]): string => {
     const files = moduleFiles(modules);
-    return files.length ? injectPreload(html, files) : html;
+    const linked = files.length ? injectPreload(html, files) : html;
+    // And their names, for the client to load their components before it hydrates.
+    return modules.length ? linked.replace('</head>', () => `${modulesBlock(modules)}</head>`) : linked;
   };
   // The page template: the document component rendered for this request, or index.html.
   const Document = document && mod.__fluixiDocument;

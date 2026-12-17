@@ -62,6 +62,8 @@ export {
   streamBoundary,
   formatBoundaryPart,
   linkBoundaryModules,
+  modulesBlock,
+  MODULES_ATTR,
   markStreamed,
   streamedRequest,
   SHELL_END,
