@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { writeFile, unlink } from 'node:fs/promises';
 import { resolve, isAbsolute } from 'node:path';
 import type { Adapter } from './adapter.js';
+import type { FrameworksConfig } from './frameworks.js';
 import type { ComponentResolverRule } from '@fluixi/compiler';
 
 /**
@@ -164,6 +165,20 @@ export interface FluixiConfig {
    */
   vitePlugin?: Record<string, unknown>;
   /**
+   * Components of other frameworks in the app, through `@fluixi/react` / `@fluixi/vue`.
+   *
+   * Start loads the framework's Vite plugin for its files, keeps Fluixi's compiler off them and
+   * resolves the framework once. React's files are named, since they are `.tsx` like Fluixi's;
+   * each starts with `/** @jsxImportSource react *\/` for the type checker.
+   *
+   * @example
+   * ```ts
+   * frameworks: { react: 'src/react/**', vue: true }
+   * frameworks: { react: { files: 'src/react/**', plugin: reactSwc({ include: ['src/react/**'] }) } }
+   * ```
+   */
+  frameworks?: FrameworksConfig;
+  /**
    * Components to publish as custom elements.
    *
    * `fluixi build` emits one file per entry alongside the app. `fluixi build
@@ -291,6 +306,7 @@ export function resolveConfig(config: FluixiConfig = {}): ResolvedConfig {
     env: { public: config.env?.public ?? [] },
     resolve: config.resolve ?? [],
     vitePlugin: config.vitePlugin ?? {},
+    frameworks: config.frameworks ?? {},
     plugins: config.plugins ?? [],
     share: config.share ?? [],
     webComponents: config.webComponents,

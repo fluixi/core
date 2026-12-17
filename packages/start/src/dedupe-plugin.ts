@@ -20,7 +20,7 @@ export const FRAMEWORK_PACKAGES = [
 ] as const;
 
 /** Installed where the app's resolution would find it: its node_modules or a parent's. */
-function installed(root: string, name: string): boolean {
+export function installed(root: string, name: string): boolean {
   for (let dir = root; ; dir = dirname(dir)) {
     if (existsSync(join(dir, 'node_modules', name))) return true;
     if (dirname(dir) === dir) return false;

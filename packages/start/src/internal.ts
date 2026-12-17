@@ -261,10 +261,17 @@ export async function fluixiPlugins(cfg: ResolvedConfig): Promise<any[]> {
   const { serverOnlyVitePlugin } = await import('./server-only-plugin.js');
   const { dedupeVitePlugin } = await import('./dedupe-plugin.js');
   const { eventReplayVitePlugin } = await import('./event-replay-plugin.js');
+  const { frameworkBuild } = await import('./frameworks.js');
+  // React and Vue components in the app: their plugins, and the files Fluixi must not compile.
+  const frameworks = await frameworkBuild(cfg.root, cfg.frameworks);
+  const fluixiOptions: Record<string, unknown> = { ...(cfg.vitePlugin ?? {}) };
+  if (frameworks.exclude.length) {
+    fluixiOptions.exclude = [...([] as unknown[]).concat(fluixiOptions.exclude ?? []), ...frameworks.exclude];
+  }
   const plugins: any[] = [
     // First: a value it defines has to be visible to everything after it.
     envVitePlugin(cfg),
-    dedupeVitePlugin(cfg.root, cfg.dedupe),
+    dedupeVitePlugin(cfg.root, [...cfg.dedupe, ...frameworks.dedupe]),
     appConfigVitePlugin(cfg),
     elementHydrationVitePlugin(cfg),
     documentVitePlugin(cfg),
@@ -287,9 +294,11 @@ export async function fluixiPlugins(cfg: ResolvedConfig): Promise<any[]> {
       ...(cfg.apiOnly ? { globals: false as const } : {}),
       // Nothing is server rendered, so nothing hydrates: the lighter browser output.
       ...(cfg.ssr === false ? { hydratable: false } : {}),
-      ...(cfg.vitePlugin ?? {}),
+      ...fluixiOptions,
       ...(cfg.resolve ? { resolve: cfg.resolve } : {}),
     }),
+    // After Fluixi's, before the app's own: the app's plugins see every framework's output.
+    ...frameworks.plugins,
   ];
   // The app's own, after the framework's: a plugin that transforms css or assets runs
   // on what the framework produced rather than racing it.

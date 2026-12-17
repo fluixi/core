@@ -30,6 +30,7 @@
 // Config authoring. The loader is not here: it resolves and reads a file.
 export { defineConfig } from './define-config.js';
 export type { FluixiConfig, ResolvedConfig } from './config.js';
+export type { FrameworksConfig, FrameworkSetup, FrameworkPluginInstance } from './frameworks.js';
 
 // The html``/svg`` template tags, so a meta-framework app can author without JSX:
 // `import { html } from '@fluixi/start'`. Inert markers; the compiler lowers them.
