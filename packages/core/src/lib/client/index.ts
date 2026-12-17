@@ -18,6 +18,7 @@ import {
 // separate subpath, so it does not otherwise load core's render, and without this the
 // hydrate path marked the mount element with dom's version instead of core's.
 import '../render/versions.js';
+import { isDevelopment } from '../dev-env.js';
 import {
   deserializeHydrationData,
   setHydrating,
@@ -54,6 +55,9 @@ export function mount(App: () => any, container: HTMLElement | null) {
 }
 
 export { hydrate } from '@fluixi/dom';
+
+/** Where a generated file-routes module leaves its route list (see `@fluixi/start`'s route codegen). */
+const FILE_ROUTES_KEY = Symbol.for('fluixi.fileRoutes');
 
 export interface StartClientOptions {
   /** CSS selector or HTMLElement for the app root. Default: '#app' */
@@ -125,9 +129,16 @@ export async function startClient(
   // hydrating an app with async lazy file-routes is only safe once those chunks are preloaded
   // (below): without the route tree we can't preload, so we fall back to the render() path. A
   // client-only app mounts into an empty `<div id="root">` (firstElementChild null) -> client render.
-  const hasServerDom =
-    !!document.getElementById('__FLUIXI_HYDRATION__') ||
-    (!!options.routes && (container as Element).firstElementChild != null);
+  // A file-routed app's generated routes module registers its list, so an entry that passes no
+  // `routes` still preloads the current route and hydrates.
+  const routes = options.routes ?? ((globalThis as Record<symbol, unknown>)[FILE_ROUTES_KEY] as any[] | undefined);
+  const serverRendered = (container as Element).firstElementChild != null;
+  const hasServerDom = !!document.getElementById('__FLUIXI_HYDRATION__') || (!!routes && serverRendered);
+  if (isDevelopment() && serverRendered && !hasServerDom && options.hydrate === undefined) {
+    console.warn(
+      '[fluixi] startClient renders the server-rendered page again instead of hydrating it: its server data is fetched again. Pass the route tree, `startClient(App, { routes })`, or `hydrate: true` when the app has no lazy routes.',
+    );
+  }
   const shouldHydrate = options.hydrate ?? hasServerDom;
 
   // Active head registry for this document: seo()/useHead() during the app render register here;
@@ -163,9 +174,9 @@ export async function startClient(
       // client-only bundles that never pass `routes`.
       // The app's own work before its first render (DI app initializers), alongside.
       const ready = prepareRender();
-      if (options.routes && options.routes.length) {
+      if (routes && routes.length) {
         const { preloadRoutes } = await import('../router/index.js');
-        await preloadRoutes(options.routes, window.location.pathname);
+        await preloadRoutes(routes, window.location.pathname);
       }
       await ready;
       deserializeHydrationData();

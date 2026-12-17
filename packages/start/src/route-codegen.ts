@@ -34,6 +34,9 @@ export function generateRouteModule(
   lines.push(``);
   lines.push(`export const routes = ${generateRouteArray(routes, routesDir, 0)};`);
   lines.push(``);
+  // startClient preloads the current route's chunks from this list when the entry passes none.
+  lines.push(`globalThis[Symbol.for('fluixi.fileRoutes')] = routes;`);
+  lines.push(``);
 
   return lines.join('\n');
 }
