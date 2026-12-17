@@ -505,7 +505,7 @@ function runComputation(c: Computation, value: any): void {
       const ctx = _SuspenseContext && useContext(_SuspenseContext);
       if (ctx) {
         ctx.increment();
-        (err as Promise<unknown>).finally(() => ctx.decrement());
+        (err as Promise<unknown>).finally(() => ctx.decrement()).catch(() => {});
         if (c.suspense) ctx.effects.push(c);
       }
       return;
@@ -684,7 +684,7 @@ export function createMemo<T>(
           }
           if (ctx) {
             ctx.increment();
-            (err as Promise<unknown>).finally(() => (ctx as any).decrement());
+            (err as Promise<unknown>).finally(() => (ctx as any).decrement()).catch(() => {});
           }
           return c.value as T;
         }
@@ -1037,7 +1037,7 @@ export function createResource<T, S = true>(
         const suspenseCtx = _SuspenseContext && useContext(_SuspenseContext);
         if (suspenseCtx) {
           suspenseCtx.increment();
-          res.finally(() => suspenseCtx.decrement());
+          res.finally(() => suspenseCtx.decrement()).catch(() => {});
         }
       } else {
         if (cancelled) return;
@@ -1296,7 +1296,7 @@ function runRenderComputation(c: Computation): void {
       const ctx = _SuspenseContext && useContext(_SuspenseContext);
       if (ctx) {
         ctx.increment();
-        (err as Promise<unknown>).finally(() => ctx.decrement());
+        (err as Promise<unknown>).finally(() => ctx.decrement()).catch(() => {});
         if (c.suspense) ctx.effects.push(c);
       }
       return;
@@ -1395,7 +1395,7 @@ export function trackPromise<T>(promise: Promise<T>): Promise<T> {
   const ctx = _SuspenseContext && useContext(_SuspenseContext);
   if (!ctx) return promise;
   ctx.increment();
-  promise.finally(() => ctx.decrement());
+  promise.finally(() => ctx.decrement()).catch(() => {});
   return promise;
 }
 export type Context<T> = {

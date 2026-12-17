@@ -60,7 +60,8 @@ setSuspendHandler((promise: Promise<unknown>, owner: Owner | null) => {
   suspendObserver?.(promise, boundary);
   if (!boundary) return; // no boundary above -> let it stay pending (no crash)
   boundary.increment();
-  promise.finally(() => boundary.decrement());
+  // The request's failure belongs to the resource that made it: this chain only counts it done.
+  promise.finally(() => boundary.decrement()).catch(() => {});
 });
 
 /** Create a boundary's reactive state (pending counter + inFallback). */

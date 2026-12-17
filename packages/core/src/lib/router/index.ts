@@ -724,7 +724,7 @@ export function Router<C = any>(props: RouterProps<C>) {
       const run = preloadRouteData(props.routes, href);
       if (!run) return;
       warming.add(href);
-      void run.finally(() => warming.delete(href));
+      void run.finally(() => warming.delete(href)).catch(() => {});
     },
     location: createMemo(() => state().location),
     params: createMemo(() => state().match?.params ?? {}),

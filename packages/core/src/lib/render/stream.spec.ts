@@ -126,3 +126,32 @@ describe('a boundary whose read waits on a cold lazy child', () => {
     expect(parts[1]!.html).toBe('late');
   });
 });
+
+describe('a streamed boundary whose data fails', () => {
+  it('is left to the browser, the response completes, and nothing goes unhandled', async () => {
+    const { vi } = await import('vitest');
+    const { ErrorBoundary } = await import('@fluixi/dom');
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+    const Broken = () => {
+      const [value] = createResource(() => later(null, 30).then(() => Promise.reject(new Error('gone'))));
+      return () => value();
+    };
+    const Fine = Slow('fine', 60);
+    const { parts } = await render(() => [
+      createComponent(ErrorBoundary, { fallback: 'failed', get children() { return createComponent(Suspense, { fallback: 'wait', get children() { return createComponent(Broken, {}); } }); } }),
+      createComponent(Suspense, { fallback: 'later', get children() { return createComponent(Fine, {}); } }),
+    ]);
+    await later(null, 20);
+    process.off('unhandledRejection', onUnhandled);
+    // The failed boundary keeps its markers and fallback for the browser; the other one streams.
+    expect(parts.map((p) => p.kind)).toEqual(['shell', 'boundary']);
+    expect(parts[0]!.html).toMatch(/<!--fx-b:([0-9a-z]+)-->wait<!--\/fx-b:\1-->/);
+    expect(parts[1]!.html).toBe('fine');
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('failed to render'), expect.any(Error));
+    expect(unhandled).toEqual([]);
+    logged.mockRestore();
+  });
+});

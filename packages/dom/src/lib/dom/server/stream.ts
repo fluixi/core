@@ -213,7 +213,16 @@ export async function streamRender(
       for (const id of [...waiting]) {
         const entry = stream.byId.get(id)!;
         if (entry.boundary.inFallback()) continue;
-        const content = settleMarkers(runWithOwner(root, () => serializeNode(entry.output)) as string, stream);
+        let content: { html: string; waiting: string[] };
+        try {
+          content = settleMarkers(runWithOwner(root, () => serializeNode(entry.output)) as string, stream);
+        } catch (error) {
+          // Its content threw (its data failed): the browser renders it, as a boundary past the
+          // timeout, and the error boundary around it shows the error there.
+          waiting.delete(id);
+          console.error(`[fluixi] a streamed Suspense boundary failed to render; the browser renders it:`, error);
+          continue;
+        }
         waiting.delete(id);
         for (const nested of content.waiting) waiting.add(nested);
         emit({ kind: 'boundary', id, html: content.html, data: serializeData(newData(), 'data-fx-data'), modules: newModules() });
