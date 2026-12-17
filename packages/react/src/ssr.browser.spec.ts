@@ -1,5 +1,5 @@
 import { createElement as h, useEffect, useId, useState, type ReactNode } from 'react';
-import { hydrate } from '@fluixi/dom';
+import { createNativeElement, hydrate, insert } from '@fluixi/dom';
 import { renderToString, renderToStringAsync } from '@fluixi/dom/server';
 import { captureWarnings, container, fx, settle } from '../test/fixtures.js';
 import { fromReact } from './from-react.js';
@@ -119,4 +119,34 @@ describe('fromReact on the server', () => {
     expect(el.querySelector('h2')!.textContent).toBe('a');
     dispose();
   });
+  it('builds children outside hydration, so the server nodes after the boundary are still adopted', async () => {
+    const FxCard = fromReact(Card, { hydrate: 'load' });
+    // What the compiler emits for <p>{text}</p> as children, and a <footer> after the boundary.
+    const app = () => [
+      fx(FxCard, {
+        title: 'a',
+        get children() {
+          const p = createNativeElement('p');
+          insert(p, 'inside');
+          return p;
+        },
+      }),
+      (() => {
+        const footer = createNativeElement('footer');
+        insert(footer, 'after');
+        return footer;
+      })(),
+    ];
+    const { el } = await page(app);
+    const footer = el.querySelector('footer')!;
+    const warnings = captureWarnings();
+    const dispose = hydrate(app, el);
+    await settle();
+    warnings.restore();
+    expect(warnings.messages).toEqual([]);
+    expect(el.querySelector('footer')).toBe(footer);
+    expect(el.querySelector('fluixi-boundary > p')!.textContent).toBe('inside');
+    dispose();
+  });
+
 });

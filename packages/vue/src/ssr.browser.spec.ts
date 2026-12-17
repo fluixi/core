@@ -1,5 +1,5 @@
 import { defineComponent, h, onMounted, ref, useId } from 'vue';
-import { hydrate } from '@fluixi/dom';
+import { createNativeElement, hydrate, insert } from '@fluixi/dom';
 import { renderToStringAsync } from '@fluixi/dom/server';
 import { captureWarnings, container, fx, settle } from '../test/fixtures.js';
 import { fromVue } from './from-vue.js';
@@ -88,4 +88,34 @@ describe('fromVue on the server', () => {
     await new Promise((resolve) => requestIdleCallback(() => setTimeout(resolve, 20)));
     expect(vue.mounts).toBe(0);
   });
+  it('builds children outside hydration, so the server nodes after the boundary are still adopted', async () => {
+    const FxCard = fromVue(Card, { hydrate: 'load' });
+    // What the compiler emits for <p>{text}</p> as children, and a <footer> after the boundary.
+    const app = () => [
+      fx(FxCard, {
+        title: 'a',
+        get children() {
+          const p = createNativeElement('p');
+          insert(p, 'inside');
+          return p;
+        },
+      }),
+      (() => {
+        const footer = createNativeElement('footer');
+        insert(footer, 'after');
+        return footer;
+      })(),
+    ];
+    const { el } = await page(app);
+    const footer = el.querySelector('footer')!;
+    const warnings = captureWarnings();
+    const dispose = hydrate(app, el);
+    await settle();
+    warnings.restore();
+    expect(warnings.messages).toEqual([]);
+    expect(el.querySelector('footer')).toBe(footer);
+    expect(el.querySelector('fluixi-boundary > p')!.textContent).toBe('inside');
+    dispose();
+  });
+
 });
