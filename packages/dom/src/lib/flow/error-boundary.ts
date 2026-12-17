@@ -170,5 +170,5 @@ export function ErrorBoundary(props: ErrorBoundaryProps): Accessor<any> {
       untrack(dropContent);
       return showFallback(e);
     }
-  }, undefined, { name: 'ErrorBoundary' });
+  }, undefined, { name: 'ErrorBoundary', ownsBranches: true });
 }

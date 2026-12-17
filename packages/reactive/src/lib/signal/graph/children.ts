@@ -23,9 +23,10 @@ function resolveChildrenValue(children: any): any {
   return children;
 }
 
+// Resolving children builds them: the component that reads them decides how long they live.
 export function readChildren(fn: any) {
-  const children = createMemo(fn);
+  const children = createMemo(fn, undefined, { ownsBranches: true });
   return __DEV__
-    ? createMemo(() => resolveChildrenValue(children()), undefined, { name: 'children' })
-    : createMemo(() => resolveChildrenValue(children()));
+    ? createMemo(() => resolveChildrenValue(children()), undefined, { name: 'children', ownsBranches: true })
+    : createMemo(() => resolveChildrenValue(children()), undefined, { ownsBranches: true });
 }

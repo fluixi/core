@@ -25,6 +25,7 @@ import {
   reportSuspend,
   getOwner,
   runWithOwner,
+  type Owner,
   onCleanup as l1onCleanup,
 } from './runtime.js';
 import { isObserved, reportReactiveDispose, reportReactiveNode } from './observe.js';
@@ -63,6 +64,11 @@ export interface SignalOptions<T> {
   name?: string;
   /** Framework machinery: a watcher keeps it out of the graph and credits what it makes to its creator. */
   internal?: boolean;
+  /**
+   * A memo that disposes what its runs create itself, as control flow does (`Show`, `For`):
+   * development does not warn when it runs again with what it built still alive.
+   */
+  ownsBranches?: boolean;
 }
 export interface MemoOptions<T> extends SignalOptions<T> {
   initial?: T;
@@ -105,6 +111,11 @@ export function createSignal<T>(value: T, options?: SignalOptions<T>): Signal<T>
   return [read, write];
 }
 
+/** What `owner` holds that a memo run could have added: cleanups and child scopes. */
+function created(owner: Owner | null): number {
+  return owner ? (owner.cleanups?.length ?? 0) + (owner.owned?.length ?? 0) : 0;
+}
+
 /** createMemo, a lazy, cached derived value (legacy accessor). */
 export function createMemo<T>(
   fn: (prev?: T) => T,
@@ -116,11 +127,26 @@ export function createMemo<T>(
   // a lazy route) runs under this scope's owner, preserving context up the owner chain
   // even when the memo recomputes later (async SSR drain). Matches legacy memo semantics.
   const owner = getOwner();
+  // Development: a memo whose run created components, effects or cleanups, run again, leaves
+  // them alive, as memos do not dispose per run (control flow owns what it renders).
+  const watch = !options?.internal && !options?.ownsBranches && (typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment());
+  let createdBefore = false;
+  let warned = false;
   const c = new Computed<T>(
     () =>
       runWithOwner(owner, () => {
+        if (watch && createdBefore && !warned) {
+          warned = true;
+          console.warn(
+            `[fluixi] memo${options?.name ? ` "${options.name}"` : ''} runs again while what its previous run created (components, effects, cleanups) is still alive: memos do not dispose per run. Render with Show, Switch or Dynamic, which dispose the branch they replace, or keep the memo a pure derivation.`,
+          );
+        }
+        const before = watch ? created(owner) : 0;
         try {
-          return (prev = fn(prev));
+          if (!watch) return (prev = fn(prev));
+          const next = fn(prev);
+          if (created(owner) > before) createdBefore = true;
+          return (prev = next);
         } catch (e) {
           // A suspended read (resource/lazy while pending) throws its promise. Legacy
           // memos keep their previous value and let a Suspense boundary handle it,

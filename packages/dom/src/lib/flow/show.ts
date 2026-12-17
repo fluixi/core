@@ -105,6 +105,6 @@ export function Show<T>(props: ShowProps<T>): any {
       undefined,
     // Not `Show`: the compiler already marks the memo it wraps the component in with that,
     // and two cards of the same name in one graph is worse than a longer one.
-    { name: 'Show.result' }
+    { name: 'Show.result', ownsBranches: true }
   );
 }

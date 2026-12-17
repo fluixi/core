@@ -91,7 +91,7 @@ export function mapArray<T, U>(
       items = result;
       return result.map((e) => e.rendered);
     });
-  }, undefined, { name: 'mapArray' });
+  }, undefined, { name: 'mapArray', ownsBranches: true });
 }
 
 /**
@@ -160,7 +160,7 @@ export function keyArray<T, U>(
       entries = resultEntries;
       return resultEntries.map((e) => e.rendered);
     });
-  }, undefined, { name: 'keyArray' });
+  }, undefined, { name: 'keyArray', ownsBranches: true });
 }
 
 /**
@@ -211,5 +211,5 @@ export function indexArray<T, U>(
 
       return slots.map((s) => s.rendered);
     });
-  }, undefined, { name: 'indexArray' });
+  }, undefined, { name: 'indexArray', ownsBranches: true });
 }

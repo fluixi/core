@@ -375,7 +375,7 @@ function renderChild(ctx: OutletCtxValue): any {
         dispose,
       })),
     );
-  });
+  }, undefined, { ownsBranches: true });
 
   return createMemo(() => {
     const next = incoming();
@@ -399,7 +399,7 @@ function renderChild(ctx: OutletCtxValue): any {
     shown = next;
     pending = null;
     return shown.view;
-  });
+  }, undefined, { ownsBranches: true });
 }
 
 /**

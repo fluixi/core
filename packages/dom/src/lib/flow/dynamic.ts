@@ -66,5 +66,5 @@ export function Dynamic<T extends Record<string, any> = Record<string, any>>(
             untrack(() => (typeof C === 'string' ? createDynamicElement(C, rest) : createComponent(C as (p: any) => any, rest))),
           );
     return rendered;
-  }, undefined, { name: 'Dynamic' });
+  }, undefined, { name: 'Dynamic', ownsBranches: true });
 }

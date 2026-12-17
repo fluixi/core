@@ -186,7 +186,7 @@ function SuspenseImpl(props: SuspenseProps): any {
     if (listState && !listState.showContent()) return null;
     if (childIsPromise) return resolved();
     return children;
-  }));
+  }, undefined, { ownsBranches: true }));
 }
 
 /**
