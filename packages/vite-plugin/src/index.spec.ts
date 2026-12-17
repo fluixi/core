@@ -1,4 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fluixi } from './index.js';
 
 // Validate the plugin end-to-end: its transform() runs the Fluixi compile.
@@ -38,6 +41,25 @@ describe('@fluixi/vite-plugin', () => {
     expect(code).toContain('insert');
     // There is no jsx-factory backend: the output is runtime calls, never jsx().
     expect(code).not.toMatch(/\bjsx\(/);
+  });
+
+  it('leaves excluded files to another JSX plugin', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'fx-filter-'));
+    const p: any = fluixi({ exclude: ['src/react/**', /\.react\.tsx$/] });
+    await p.configResolved({ root, command: 'build' });
+    const jsx = 'export const A = () => <div className="a" />;';
+    expect(await p.transform(jsx, join(root, 'src/react/Card.tsx'))).toBeNull();
+    expect(await p.transform(jsx, join(root, 'src/chart.react.tsx'))).toBeNull();
+    expect((await p.transform(jsx, join(root, 'src/App.tsx')))?.code).toMatch(/templateNode|createNativeElement/);
+  });
+
+  it('compiles only included files when include is set', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'fx-filter-'));
+    const p: any = fluixi({ include: ['src/fluixi/**'] });
+    await p.configResolved({ root, command: 'build' });
+    const jsx = 'export const A = () => <div />;';
+    expect(await p.transform(jsx, join(root, 'src/App.tsx'))).toBeNull();
+    expect((await p.transform(jsx, join(root, 'src/fluixi/App.tsx')))?.code).toMatch(/templateNode|createNativeElement/);
   });
 
   it('compiles html`` templates through the same pipeline', async () => {

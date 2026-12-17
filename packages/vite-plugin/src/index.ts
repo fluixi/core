@@ -1,4 +1,4 @@
-import type { Plugin } from 'vite';
+import { createFilter, type FilterPattern, type Plugin } from 'vite';
 import { createVitePlugin, hotRewrite, type CompilerOptions } from '@fluixi/compiler/integrations';
 import { withGraphChannel } from './graph-channel.js';
 
@@ -12,6 +12,14 @@ export type FluixiViteOptions = CompilerOptions & {
    * `// @refresh reset` in a file opts that file out.
    */
   hot?: boolean | { keepState?: boolean };
+  /**
+   * Files the plugin compiles, as globs or regular expressions matched against the module id;
+   * relative globs resolve from the Vite root. By default every file the compiler takes. Two JSX
+   * transforms cannot share a file: with React or Vue in the same project, exclude their files
+   * here and include them in their plugin.
+   */
+  include?: FilterPattern;
+  exclude?: FilterPattern;
 };
 
 /**
@@ -37,6 +45,8 @@ export function fluixi(options: FluixiViteOptions = {}): Plugin {
     sourceRoot?: string;
   };
   let serving = false;
+  const filtered = options.include !== undefined || options.exclude !== undefined;
+  let owns = filtered ? createFilter(options.include, options.exclude) : () => true;
   const enabled = () => serving && settings.devtools !== false;
 
   const base = createVitePlugin<Plugin>(settings);
@@ -62,10 +72,12 @@ export function fluixi(options: FluixiViteOptions = {}): Plugin {
         // channel turns them on from configureServer, which only a real server calls.
         serving = config?.command === 'serve';
         settings.sourceRoot = config.root;
+        if (filtered) owns = createFilter(options.include, options.exclude, { resolve: config.root });
       },
       // After the compiler, on the app's own files, in dev: the server render goes through it too,
       // so both sides have the same structure to hydrate.
       async transform(this: unknown, code: string, id: string, opts?: { ssr?: boolean }) {
+        if (!owns(id)) return null;
         const result = (await compile.call(this, code, id, opts)) as { code: string; map?: unknown } | string | null | undefined;
         // The app's own files only: a package linked from outside the root (a workspace copy of
         // the framework or a component library) is left as it is.
