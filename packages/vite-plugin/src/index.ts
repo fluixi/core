@@ -1,3 +1,6 @@
+import { realpathSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join, sep } from 'node:path';
 import { createFilter, type FilterPattern, type Plugin } from 'vite';
 import { createVitePlugin, hotRewrite, type CompilerOptions } from '@fluixi/compiler/integrations';
 import { withGraphChannel } from './graph-channel.js';
@@ -21,6 +24,38 @@ export type FluixiViteOptions = CompilerOptions & {
   include?: FilterPattern;
   exclude?: FilterPattern;
 };
+
+/**
+ * Modules the plugin's output imports in dev that the app's source never names: the compiled
+ * runtime, the hot runtime and the devtools agent's reactive graph. Vite's dependency scan reads
+ * the source before any plugin runs, so it finds them only when the first page asks, then
+ * prebundles them and reloads. Named up front, they are ready on the first load.
+ */
+function devRuntime(options: FluixiViteOptions): string[] {
+  const settings = options as { signalModule?: string; controlFlowModule?: string; reactiveModule?: string };
+  const ids = [
+    settings.signalModule ?? '@fluixi/dom',
+    settings.controlFlowModule ?? '@fluixi/dom',
+    settings.reactiveModule ?? '@fluixi/reactive/signal',
+    '@fluixi/reactive',
+  ];
+  if (options.hot !== false) ids.push('@fluixi/dom/hot');
+  return [...new Set(ids)];
+}
+
+/**
+ * Whether the package of `id` comes from `node_modules`. One linked from source is served as
+ * source and must stay out of a prebundle, which would carry a second copy of the runtime.
+ */
+function installed(id: string, root = process.cwd()): boolean {
+  const name = id.split('/').slice(0, id.startsWith('@') ? 2 : 1).join('/');
+  try {
+    const file = createRequire(join(root, 'package.json')).resolve(`${name}/package.json`);
+    return realpathSync(file).includes(`${sep}node_modules${sep}`);
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Fluixi Vite plugin.
@@ -77,6 +112,13 @@ export function fluixi(options: FluixiViteOptions = {}): Plugin {
       ...base,
       config(this: unknown, ...args: unknown[]) {
         const config = configure?.apply(this, args);
+        const user = args[0] as { root?: string } | undefined;
+        const env = args[1] as { command?: string } | undefined;
+        const runtime = env?.command === 'serve' ? devRuntime(options).filter((id) => installed(id, user?.root)) : [];
+        if (config && runtime.length) {
+          const include = (config.optimizeDeps?.include as string[] | undefined) ?? [];
+          config.optimizeDeps = { ...config.optimizeDeps, include: [...include, ...runtime] };
+        }
         if (!filtered || !config) return config;
         if (config.oxc?.jsx) config.oxc = { ...config.oxc, jsx: { runtime: config.oxc.jsx.runtime } };
         if (config.esbuild) delete config.esbuild.jsxImportSource;

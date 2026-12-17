@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fluixi } from './index.js';
@@ -74,6 +74,25 @@ describe('@fluixi/vite-plugin', () => {
     expect(await p.transform('export const n = 1;', join(root, 'src/util.ts'))).toBeNull();
     const marked = '/** @jsxImportSource other */\nexport const n = 1;';
     expect(await p.transform(marked, join(root, 'src/app.tsx'))).toBeNull();
+  });
+
+  it('asks Vite to prebundle the runtime it imports in dev, when installed', () => {
+    const installed = mkdtempSync(join(tmpdir(), 'fx-hot-'));
+    mkdirSync(join(installed, 'node_modules/@fluixi/dom'), { recursive: true });
+    writeFileSync(join(installed, 'package.json'), '{}');
+    writeFileSync(join(installed, 'node_modules/@fluixi/dom/package.json'), JSON.stringify({ name: '@fluixi/dom', exports: { './package.json': './package.json' } }));
+    const run = (options: object, root: string, command: string) =>
+      (fluixi(options) as any).config.call({ meta: { rolldownVersion: '1' } }, { root }, { mode: 'development', command }).optimizeDeps?.include;
+    expect(run({}, installed, 'serve')).toEqual(['@fluixi/dom', '@fluixi/dom/hot']);
+    expect(run({}, installed, 'build')).toBeUndefined();
+    expect(run({ hot: false }, installed, 'serve')).toEqual(['@fluixi/dom']);
+    const linked = mkdtempSync(join(tmpdir(), 'fx-hot-'));
+    writeFileSync(join(linked, 'package.json'), '{}');
+    mkdirSync(join(linked, 'node_modules/@fluixi'), { recursive: true });
+    mkdirSync(join(linked, 'packages/dom'), { recursive: true });
+    writeFileSync(join(linked, 'packages/dom/package.json'), JSON.stringify({ name: '@fluixi/dom', exports: { './package.json': './package.json' } }));
+    symlinkSync(join(linked, 'packages/dom'), join(linked, 'node_modules/@fluixi/dom'));
+    expect(run({}, linked, 'serve')).toBeUndefined();
   });
 
   it('compiles html`` templates through the same pipeline', async () => {
