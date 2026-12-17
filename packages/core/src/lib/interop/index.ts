@@ -1,5 +1,5 @@
 import { createNativeElement, FOREIGN_ATTRIBUTE, insert, isHydrating, isServer, spread } from '@fluixi/dom';
-import { effect, onCleanup, signal, untrack } from '@fluixi/reactive';
+import { batch, effect, onCleanup, signal, untrack, type SignalHandle } from '@fluixi/reactive';
 import { onMount } from '../render/component.js';
 
 /** The element a boundary renders when the guest needs one, and the one that carries slots. */
@@ -54,10 +54,69 @@ export interface BoundaryOptions {
   container?: Container;
 }
 
+/** Props for a Fluixi guest, written by a host that passes plain objects on each render. */
+export interface PropsBridge<P extends object = Record<string, unknown>> {
+  /** One getter per key, each backed by its own signal; kept when the host drops the key. */
+  readonly props: P;
+  /** The host's latest props. Keys it stopped passing become `undefined`. */
+  write(next: Record<string, unknown>): void;
+}
+
+/**
+ * The props a Fluixi component receives from another framework.
+ *
+ * Values pass as they are, never wrapped or copied. A function prop reaches the component as
+ * one stable forwarder that calls the host's latest function, because compiled Fluixi binds
+ * handlers once.
+ */
+export function propsBridge<P extends object = Record<string, unknown>>(): PropsBridge<P> {
+  const values = new Map<string, SignalHandle<unknown>>();
+  const latest = new Map<string, (...args: unknown[]) => unknown>();
+  const forwarders = new Map<string, (...args: unknown[]) => unknown>();
+  const props = {} as P;
+
+  function forwarder(key: string) {
+    let forward = forwarders.get(key);
+    if (!forward) {
+      forward = (...args) => latest.get(key)?.(...args);
+      forwarders.set(key, forward);
+    }
+    return forward;
+  }
+
+  function write(next: Record<string, unknown>): void {
+    batch(() => {
+      for (const key of Object.keys(next)) {
+        let value = next[key];
+        if (typeof value === 'function') {
+          latest.set(key, value as (...args: unknown[]) => unknown);
+          value = forwarder(key);
+        } else {
+          latest.delete(key);
+        }
+        const current = values.get(key);
+        if (current) current.set(() => value);
+        else {
+          const handle = signal<unknown>(value);
+          values.set(key, handle);
+          Object.defineProperty(props, key, { enumerable: true, configurable: true, get: handle });
+        }
+      }
+      for (const [key, handle] of values) if (!(key in next)) handle.set(undefined);
+    });
+  }
+
+  return { props, write };
+}
+
 let styled = false;
 
-/** `fluixi-boundary` lays out as its children would, at zero specificity so an app can change it. */
-function styleBoundaries(): void {
+/**
+ * Defines `fluixi-boundary` and gives it `display: contents` at zero specificity, so it lays out
+ * as its children would and an app can still change it. Runs once; adapters call it before they
+ * put one in the page.
+ */
+export function styleBoundaries(): void {
   if (styled || typeof document === 'undefined') return;
   styled = true;
   if (!customElements.get(BOUNDARY_TAG)) customElements.define(BOUNDARY_TAG, class extends HTMLElement {});
