@@ -52,6 +52,18 @@ export function fluixi(options: FluixiViteOptions = {}): Plugin {
   const base = createVitePlugin<Plugin>(settings);
   const inherited = base.configResolved as ((config: unknown) => void | Promise<void>) | undefined;
   const compile = base.transform as (this: unknown, code: string, id: string, opts?: { ssr?: boolean }) => Promise<unknown>;
+  const configure = base.config as ((this: unknown, ...args: unknown[]) => Record<string, any>) | undefined;
+  const source = `/** @jsxImportSource ${(options as { importSource?: string }).importSource || '@fluixi/jsx'} */ `;
+
+  // With the files split between plugins, the JSX this plugin leaves to Vite's transform takes
+  // Fluixi's runtime through a pragma in each file it owns, and the project-wide import source
+  // stays the default for the other plugin's files. Kept on the first line, so line numbers in
+  // source maps hold.
+  const markSource = (id: string, result: unknown, code: string): unknown => {
+    if (!filtered || !/\.[jt]sx$/.test(id) || id.includes('?')) return result;
+    const out = !result ? { code, map: null } : typeof result === 'string' ? { code: result, map: null } : (result as { code: string; map?: unknown });
+    return /^\s*\/\*\*?\s*@jsxImportSource\s/.test(out.code) ? result : { ...out, code: source + out.code };
+  };
 
   const start = () => {
     settings.sourceLocations = true;
@@ -63,6 +75,13 @@ export function fluixi(options: FluixiViteOptions = {}): Plugin {
   return withGraphChannel(
     {
       ...base,
+      config(this: unknown, ...args: unknown[]) {
+        const config = configure?.apply(this, args);
+        if (!filtered || !config) return config;
+        if (config.oxc?.jsx) config.oxc = { ...config.oxc, jsx: { runtime: config.oxc.jsx.runtime } };
+        if (config.esbuild) delete config.esbuild.jsxImportSource;
+        return config;
+      },
       // Awaited: the compiler's own hook loads the transform it needs for component styles, and
       // Vite starts transforming as soon as every configResolved has settled.
       async configResolved(config: { root?: string; command?: string }) {
@@ -83,14 +102,14 @@ export function fluixi(options: FluixiViteOptions = {}): Plugin {
         // the framework or a component library) is left as it is.
         const own = settings.sourceRoot !== undefined && id.startsWith(settings.sourceRoot.replace(/\/$/, '') + '/');
         if (!serving || options.hot === false || !own || !/\.[cm]?[jt]sx?$/.test(id) || id.includes('/node_modules/') || id.startsWith('\0') || id.includes('?')) {
-          return result;
+          return markSource(id, result, code);
         }
         // A module with nothing to compile (no JSX, no html``) comes back null: a custom element
         // in plain TypeScript still needs its swap.
         const compiled = !result ? { code, map: null } : typeof result === 'string' ? { code: result, map: null } : result;
         const file = id.slice(settings.sourceRoot!.replace(/\/$/, '').length + 1);
         const hot = hotRewrite(compiled.code, file, { keepState: typeof options.hot === 'object' && !!options.hot.keepState });
-        return hot ? { ...compiled, code: hot } : result ?? null;
+        return markSource(id, hot ? { ...compiled, code: hot } : result ?? null, code);
       },
     } as Plugin,
     enabled,

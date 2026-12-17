@@ -62,6 +62,20 @@ describe('@fluixi/vite-plugin', () => {
     expect((await p.transform(jsx, join(root, 'src/fluixi/App.tsx')))?.code).toMatch(/templateNode|createNativeElement/);
   });
 
+  it('keeps the project JSX import source when the files are split, and marks its own files', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'fx-filter-'));
+    const p: any = fluixi({ exclude: ['src/react/**'] });
+    const config = p.config.call({ meta: { rolldownVersion: '1' } }, {}, { mode: 'development' });
+    expect(config.oxc.jsx).toEqual({ runtime: 'automatic' });
+    expect(fluixi().config.call({ meta: { rolldownVersion: '1' } }, {}, { mode: 'development' }).oxc.jsx.importSource).toBe('@fluixi/jsx');
+    await p.configResolved({ root, command: 'build' });
+    const owned = await p.transform('export const n = 1;', join(root, 'src/app.tsx'));
+    expect(owned.code.startsWith('/** @jsxImportSource @fluixi/jsx */ ')).toBe(true);
+    expect(await p.transform('export const n = 1;', join(root, 'src/util.ts'))).toBeNull();
+    const marked = '/** @jsxImportSource other */\nexport const n = 1;';
+    expect(await p.transform(marked, join(root, 'src/app.tsx'))).toBeNull();
+  });
+
   it('compiles html`` templates through the same pipeline', async () => {
     const code = await runTransform(
       { importSource: '@fluixi/dom', signalModule: '@fluixi/dom', controlFlowModule: '@fluixi/dom' },
