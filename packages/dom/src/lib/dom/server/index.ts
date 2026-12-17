@@ -22,6 +22,7 @@ export { serializeNode } from './serialize.js';
 export { getServerData, FX_DATA_ID } from './fx-data.js';
 export {
   renderToString,
+  installServerRenderer,
   renderToStringAsync,
   renderToStreamParts,
   serializeResourceData,

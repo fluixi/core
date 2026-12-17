@@ -12,6 +12,7 @@ export {
   isDomNode,
   isDomElement,
   isDomText,
+  getServerRender,
 } from './server/host.js';
 // A lazy component records its module as it renders on the server: the host links its CSS.
 export { collectModule } from './server/modules.js';

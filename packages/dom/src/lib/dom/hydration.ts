@@ -13,6 +13,7 @@
 import { VOID_ELEMENTS } from '@utilsbi/html';
 import { insert } from './insert.js';
 import { render } from './runtime.js';
+import { scopeEvents } from './events.js';
 import { setResourceIdSource, setServerDataGetter } from '@fluixi/reactive/signal';
 import { getServerData } from './server/fx-data.js';
 import { hydration, registerHydrationWalker, flushAfterHydrationPass, warnTextMismatch } from './hydration-state.js';
@@ -230,12 +231,14 @@ const currentAddress = () => (typeof location === 'undefined' ? null : `${locati
  * Hydrate `element` over the server-rendered markup already in `container`: reuse the
  * existing DOM and wire events/reactivity in place (no re-render).
  *
- * `options.resourceNamespace` scopes resource ids for partial (island) hydration.
+ * `options.resourceNamespace` scopes resource ids for partial (island) hydration. `options.scope`
+ * delegates events on `container` as well, for a tree inside another framework's DOM (see
+ * `mount`).
  */
 export function hydrate<T>(
   element: T,
   container: Element,
-  options?: { resourceNamespace?: string },
+  options?: { resourceNamespace?: string; scope?: boolean },
 ): () => void {
   ensureWalker();
   hydration.active = true;
@@ -259,7 +262,13 @@ export function hydrate<T>(
   setServerDataGetter(data ? (id) => (id in data && currentAddress() === rendered ? { value: data[id] } : undefined) : null);
 
   try {
-    return render(element, container);
+    const dispose = render(element, container);
+    if (!options?.scope) return dispose;
+    const release = scopeEvents(container);
+    return () => {
+      dispose();
+      release();
+    };
   } finally {
     // Stop DOM-reuse after the synchronous pass, but KEEP the resource id source + server-data
     // getter active: lazy file-routes create resources after this returns and still seed

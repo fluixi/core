@@ -19,6 +19,7 @@ const STATE: unique symbol = Symbol.for('fluixi.dom.server-host') as never;
 interface HostState {
   server: boolean;
   nodes: ServerNodeFactory | null;
+  render?: (app: () => unknown) => string;
 }
 
 const realm = globalThis as unknown as Record<PropertyKey, HostState | undefined>;
@@ -83,4 +84,17 @@ export function isDomElement(x: any): x is Element {
 export function isDomText(x: any): x is Text {
   if (x != null && x[SERVER_NODE] === true) return x.nodeType === 3;
   return typeof Text !== 'undefined' && x instanceof Text;
+}
+
+/** Set by `@fluixi/dom/server`, so code outside it can render Fluixi to a string. */
+export function registerServerRender(render: (app: () => unknown) => string): void {
+  state.render = render;
+}
+
+/**
+ * The sync string renderer of `@fluixi/dom/server`, once it is installed, for another framework
+ * rendering a Fluixi component on the server. Undefined in a bundle that never loaded it.
+ */
+export function getServerRender(): ((app: () => unknown) => string) | undefined {
+  return state.render;
 }

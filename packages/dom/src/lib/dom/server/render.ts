@@ -20,7 +20,7 @@ import {
   runWithOwner,
   flush,
 } from '@fluixi/reactive/signal';
-import { isServer, setServerMode, registerServerNodes } from './host.js';
+import { isServer, setServerMode, registerServerNodes, registerServerRender } from './host.js';
 import { ServerElement, ServerText,
   ServerRaw, ServerComment } from './nodes.js';
 import { serializeNode } from './serialize.js';
@@ -32,6 +32,7 @@ let _nodesRegistered = false;
 function ensureServerNodes(): void {
   if (_nodesRegistered) return;
   _nodesRegistered = true;
+  registerServerRender(renderToString);
   registerServerNodes({
     createElement: (tag, isSVG) => new ServerElement(tag, isSVG),
     createText: (value) => new ServerText(value),
@@ -76,6 +77,14 @@ export interface RenderOptions {
  * inside one request context and one owner, so a resource created during the render is
  * collected and its data serialized for the client to hydrate from.
  */
+/**
+ * Lets another framework render Fluixi components on the server: call it once in a server entry
+ * that is not Fluixi's (a React or Vue server render). Fluixi's own renders install it themselves.
+ */
+export function installServerRenderer(): void {
+  ensureServerNodes();
+}
+
 export function renderToString(app: () => any, options: RenderOptions = {}): string {
   const prev = isServer();
   ensureServerNodes();
