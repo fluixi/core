@@ -1,5 +1,5 @@
 import { createElement as h, useEffect, type ReactNode } from 'react';
-import { ErrorBoundary, insert } from '@fluixi/dom';
+import { addDelegatedEventListener, ErrorBoundary, insert } from '@fluixi/dom';
 import { signal } from '@fluixi/reactive';
 import { fx, renderFx, resetCounts, settle } from '../test/fixtures.js';
 import { fromReact } from './from-react.js';
@@ -80,6 +80,53 @@ describe('fromReact', () => {
     expect(el.querySelector('article > template')).not.toBeNull();
     text.set('two');
     expect(el.querySelector('article b')!.textContent).toBe('two');
+    dispose();
+  });
+
+  it('runs Fluixi handlers in children when the guest stops clicks around them', async () => {
+    function Panel(props: { children?: ReactNode }) {
+      return h('div', { onClick: (e: { stopPropagation(): void }) => e.stopPropagation() }, props.children);
+    }
+    const FxPanel = fromReact(Panel);
+    let clicks = 0;
+    const { el, dispose } = renderFx(() =>
+      fx(FxPanel, {
+        get children() {
+          const button = document.createElement('button');
+          addDelegatedEventListener(button, 'click', () => clicks++);
+          return button;
+        },
+      }),
+    );
+    await settle();
+    el.querySelector('div > fluixi-boundary > button')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(clicks).toBe(1);
+    dispose();
+  });
+
+  it('runs a Fluixi handler in children before the React handler around them, and can stop it', async () => {
+    const order: string[] = [];
+    function Panel(props: { children?: ReactNode }) {
+      return h('div', { onClick: () => order.push('react') }, props.children);
+    }
+    const FxPanel = fromReact(Panel);
+    const { el, dispose } = renderFx(() =>
+      fx(FxPanel, {
+        get children() {
+          const button = document.createElement('button');
+          addDelegatedEventListener(button, 'click', (e) => {
+            order.push('fluixi');
+            if (order.length > 2) e.stopPropagation();
+          });
+          return button;
+        },
+      }),
+    );
+    await settle();
+    const button = el.querySelector('div > fluixi-boundary > button')!;
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(order).toEqual(['fluixi', 'react', 'fluixi']);
     dispose();
   });
 

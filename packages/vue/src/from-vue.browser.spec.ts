@@ -1,5 +1,5 @@
 import { defineComponent, h, onMounted, onUnmounted } from 'vue';
-import { ErrorBoundary, insert } from '@fluixi/dom';
+import { addDelegatedEventListener, ErrorBoundary, insert } from '@fluixi/dom';
 import { signal } from '@fluixi/reactive';
 import { fx, renderFx, settle } from '../test/fixtures.js';
 import { fromVue } from './from-vue.js';
@@ -78,6 +78,54 @@ describe('fromVue', () => {
     expect(el.querySelector('article > fluixi-boundary > b')!.textContent).toBe('one');
     text.set('two');
     expect(el.querySelector('article b')!.textContent).toBe('two');
+    dispose();
+  });
+
+  it('runs Fluixi handlers in the slot when the guest stops clicks around it', async () => {
+    // Headless UI's DialogPanel stops every click inside it from reaching the document.
+    const Panel = defineComponent({
+      setup: (_, { slots }) => () => h('div', { onClick: (e: Event) => e.stopPropagation() }, slots.default?.()),
+    });
+    const FxPanel = fromVue(Panel);
+    let clicks = 0;
+    const { el, dispose } = renderFx(() =>
+      fx(FxPanel, {
+        get children() {
+          const button = document.createElement('button');
+          addDelegatedEventListener(button, 'click', () => clicks++);
+          return button;
+        },
+      }),
+    );
+    await settle();
+    el.querySelector('div > fluixi-boundary > button')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(clicks).toBe(1);
+    dispose();
+  });
+
+  it('runs a Fluixi handler in the slot before the guest handler around it, and can stop it', async () => {
+    const order: string[] = [];
+    const Panel = defineComponent({
+      setup: (_, { slots }) => () => h('div', { onClick: () => order.push('vue') }, slots.default?.()),
+    });
+    const FxPanel = fromVue(Panel);
+    const { el, dispose } = renderFx(() =>
+      fx(FxPanel, {
+        get children() {
+          const button = document.createElement('button');
+          addDelegatedEventListener(button, 'click', (e) => {
+            order.push('fluixi');
+            if (order.length > 2) e.stopPropagation();
+          });
+          return button;
+        },
+      }),
+    );
+    await settle();
+    const button = el.querySelector('div > fluixi-boundary > button')!;
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(order).toEqual(['fluixi', 'vue', 'fluixi']);
     dispose();
   });
 
