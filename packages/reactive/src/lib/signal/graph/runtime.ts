@@ -375,7 +375,10 @@ class EffectNode extends Computed<void> {
   run(): void {
     if (this.disposed) return;
     try {
-      this.get(); // recompute if dirty (re-runs the effect body)
+      // Untracked: an effect created while a memo computes runs at once, and reading it there
+      // made the memo depend on it, so the memo re-ran (and rebuilt its children) whenever the
+      // effect's own sources changed.
+      untrack(() => this.get()); // recompute if dirty (re-runs the effect body)
     } catch (e) {
       // A suspended read (createResource while pending) throws its promise. Report
       // it to the nearest Suspense boundary; the effect re-runs via normal

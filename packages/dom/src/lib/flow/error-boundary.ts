@@ -3,10 +3,16 @@ import {
   createContext,
   createEffect,
   createErrorBoundary,
+  createChildOwner,
   createMemo,
+  disposeScope,
+  getOwner,
+  onCleanup,
   provideErrorBoundary,
+  runWithOwner,
   untrack,
   useContext,
+  type Owner,
 } from '@fluixi/reactive/signal';
 import { isServer } from '../dom/server/host.js';
 import { errorResponseStatus, setResponseStatus } from '../dom/server/request-context.js';
@@ -126,15 +132,34 @@ export function ErrorBoundary(props: ErrorBoundaryProps): Accessor<any> {
   const navigation = useContext(ErrorResetContext);
   if (navigation) resetOnNavigation(navigation, boundary);
 
+  // The children live in a scope of their own: a memo runs under the owner it was created in,
+  // so without one, content replaced by the fallback (or rebuilt after a reset) kept its effects
+  // and never ran its cleanups.
+  const parent = getOwner();
+  let scope: Owner | null = null;
+  const dropContent = () => {
+    if (!scope) return;
+    const owned = parent?.owned;
+    const at = owned ? owned.indexOf(scope) : -1;
+    if (at >= 0) owned!.splice(at, 1);
+    disposeScope(scope);
+    scope = null;
+  };
+  onCleanup(dropContent);
+
   return createMemo(() => {
     const err = boundary.error();
+    untrack(dropContent);
     if (err !== undefined) return showFallback(err);
+    scope = createChildOwner(parent);
     try {
-      const content = provideErrorBoundary(boundary, () => {
-        // Read once: a children getter builds its content on every read.
-        const children = props.children;
-        return guard(typeof children === 'function' ? children() : children);
-      });
+      const content = runWithOwner(scope, () =>
+        provideErrorBoundary(boundary, () => {
+          // Read once: a children getter builds its content on every read.
+          const children = props.children;
+          return guard(typeof children === 'function' ? children() : children);
+        }),
+      );
       // On the server, an effect of the children that failed while they were built has only
       // been recorded so far: the content still holds the empty element it was writing into.
       const caught = isServer() ? boundary.caught() : undefined;
@@ -142,6 +167,7 @@ export function ErrorBoundary(props: ErrorBoundaryProps): Accessor<any> {
     } catch (e) {
       // Thrown while building: the fallback now, and the error kept for reset().
       report(e);
+      untrack(dropContent);
       return showFallback(e);
     }
   }, undefined, { name: 'ErrorBoundary' });

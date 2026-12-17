@@ -120,9 +120,7 @@ describe('boundary', () => {
     expect(container.textContent).toBe('failed: guest broke');
   });
 
-  // ErrorBoundary shows its fallback without disposing the children it replaced: their
-  // cleanups never run, so a guest inside stays mounted. Fails until ErrorBoundary disposes them.
-  it.fails('unmounts the guest when the fallback replaces it', async () => {
+  it('unmounts the guest when the fallback replaces it', async () => {
     const { renderer, log } = guest('element');
     const Card = boundary<(p: object) => string>(renderer, () => 'card');
     setup(() => ErrorBoundary({ fallback: 'failed', get children() { return Card({}); } } as never));
