@@ -1,5 +1,11 @@
 # @fluixi/compiler
 
+## 1.0.0-alpha.120
+
+### Patch Changes
+
+- @fluixi/template-parser@1.0.0-alpha.120
+
 ## 1.0.0-alpha.119
 
 ### Patch Changes

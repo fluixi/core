@@ -1,5 +1,17 @@
 # @fluixi/example-api-only
 
+## 0.0.1-alpha.27
+
+### Patch Changes
+
+- Updated dependencies [143f6bb]
+- Updated dependencies [72eff2e]
+- Updated dependencies [5931cb6]
+- Updated dependencies [647b9d9]
+  - @fluixi/start@1.0.0-alpha.120
+  - @fluixi/api@1.0.0-alpha.120
+  - @fluixi/cli@1.0.0-alpha.120
+
 ## 0.0.1-alpha.26
 
 ### Patch Changes

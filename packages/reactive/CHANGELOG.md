@@ -1,5 +1,13 @@
 # @fluixi/reactive
 
+## 1.0.0-alpha.120
+
+### Patch Changes
+
+- 8b408e2: ErrorBoundary now disposes the children its fallback replaces and runs their cleanups, and an effect's run no longer causes an enclosing memo to depend on it.
+- 033af16: `createMemo` now emits a development warning once per memo when it re-runs while components, effects or cleanups from its previous run are still alive, and a new `ownsBranches` option marks a memo that disposes what it renders itself, as control flow does.
+- 25eef94: The streamed boundary now leaves failed data to the browser's error boundary, logs the error on the server, and completes the response without causing unhandled rejections.
+
 ## 1.0.0-alpha.119
 
 ### Minor Changes
