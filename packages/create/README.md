@@ -41,6 +41,11 @@ create-fluixi my-app --spa --html    # same app, html`` templates instead of JSX
 JSX-free: plain `.ts` files, no `jsxImportSource`, and [`@fluixi/ts-plugin`](../ts-plugin)
 wired up so the editor still understands the templates. Both compile to the same thing.
 
+`--react` and `--vue` add components from those frameworks, in either mode and format: the
+adapter and the Vite plugin as dependencies, the `frameworks` option in `fluixi.config.ts`, and
+one example component of each on the home page. `--no-frameworks` skips the question. See
+[`@fluixi/react`](../react) and [`@fluixi/vue`](../vue).
+
 Then:
 
 ```bash

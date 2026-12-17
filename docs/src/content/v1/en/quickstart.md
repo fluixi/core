@@ -30,13 +30,16 @@ You can also skip the prompts:
 ```bash
 npm create fluixi@latest my-app -- --ssr --jsx    # or --spa / --html
 npm create fluixi@latest my-app -- --ssr --auth=oauth2 --provider=keycloak --tokens=server
+npm create fluixi@latest my-app -- --ssr --react --vue
 ```
 
 Each question is represented by a flag, so any question answered on the command line is not asked
 again. Authentication flags include `--auth=oauth2`, `--auth=better-auth`, or `--no-auth`; when
 using `oauth2` you can also give `--provider` and `--tokens`. Google and Dex store tokens on the
 server, therefore `--tokens=browser` is refused with those providers, and an SSR app is required for
-authentication, so `--spa` combined with `--auth` is refused.
+authentication, so `--spa` combined with `--auth` is refused. `--react` and `--vue` set the app up
+for components from those frameworks, with an example of each; `--no-frameworks` skips the question.
+See [React and Vue](/v1/en/react-and-vue).
 
 ## JSX or html``?
 

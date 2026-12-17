@@ -31,13 +31,16 @@ Vous pouvez aussi ignorer les questions :
 ```bash
 npm create fluixi@latest mon-app -- --ssr --jsx    # ou --spa / --html
 npm create fluixi@latest mon-app -- --ssr --auth=oauth2 --provider=keycloak --tokens=server
+npm create fluixi@latest mon-app -- --ssr --react --vue
 ```
 
 Chaque question possède son option. Une question réglée en ligne de commande n'est pas posée. Les
 options d'authentification sont : `--auth=oauth2`, `--auth=better-auth` ou `--no-auth`. Avec
 `oauth2`, les options `--provider` et `--tokens` sont facultatives. Google et Dex conservent les
 tokens sur le serveur ; l'usage de `--tokens=browser` avec eux est refusé. L'authentification
-nécessite une application SSR ; l'option `--spa` combinée à `--auth` est refusée.
+nécessite une application SSR ; l'option `--spa` combinée à `--auth` est refusée. `--react` et
+`--vue` préparent l'application pour des composants de ces frameworks, avec un exemple de chacun ;
+`--no-frameworks` saute la question. Voir [React et Vue](/v1/fr/react-and-vue).
 
 ## JSX ou html`` ?
 
