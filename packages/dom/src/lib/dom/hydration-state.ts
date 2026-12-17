@@ -58,6 +58,12 @@ export interface HydrationKeys {
 export const HOLE_TAG = '__fx_at';
 
 export const HYDRATION_KEY = 'data-hk';
+/**
+ * On an element whose content another framework rendered and hydrates. Fluixi adopts the element
+ * and leaves its content: keyed nodes inside belong to a tree hydrated later, even when they look
+ * like this one's.
+ */
+export const FOREIGN_ATTRIBUTE = 'data-fx-foreign';
 
 let keys: HydrationKeys | null = null;
 

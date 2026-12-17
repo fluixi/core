@@ -7,7 +7,7 @@
 import { createChildOwner, getOwner, type Owner } from '@fluixi/reactive/signal';
 import { isServer } from './server/host.js';
 import { getRequestContext } from './server/request-context.js';
-import { HOLE_TAG, HYDRATION_KEY, hydration, installHydrationKeys, runHydrationAt } from './hydration-state.js';
+import { FOREIGN_ATTRIBUTE, HOLE_TAG, HYDRATION_KEY, hydration, installHydrationKeys, runHydrationAt } from './hydration-state.js';
 
 // Hydration keys
 //
@@ -173,6 +173,9 @@ let keyed_nodes: Map<string, Element> | null = null;
 export function indexHydrationKeys(container: ParentNode): void {
   keyed_nodes ??= new Map();
   for (const el of container.querySelectorAll(`[${HYDRATION_KEY}]`)) {
+    // Inside a foreign host below the container: another tree's, claimed by its own hydration.
+    const host = el.parentElement?.closest(`[${FOREIGN_ATTRIBUTE}]`);
+    if (host && host !== container && container.contains(host)) continue;
     const key = el.getAttribute(HYDRATION_KEY)!;
     if (!keyed_nodes.has(key)) keyed_nodes.set(key, el);
   }

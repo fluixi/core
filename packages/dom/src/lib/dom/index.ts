@@ -29,6 +29,7 @@ export {
   isAppHydrationPending,
   whenAppHydrated,
   HYDRATION_KEY,
+  FOREIGN_ATTRIBUTE,
   isHydrating,
   afterHydrationPass,
 } from './hydration-state.js';
