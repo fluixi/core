@@ -54,6 +54,8 @@ export function located<T extends Element>(element: T, at?: { file: string; line
 export interface DelegationState {
   names: Set<string>;
   dispatch?: EventListener;
+  /** The capture listener every scope gets, shared the same way. */
+  capture?: EventListener;
   /** Elements that delegate too, for trees mounted inside another framework, with a count of mounts. */
   scopes?: Map<EventTarget, number>;
 }

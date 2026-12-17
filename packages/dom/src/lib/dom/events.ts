@@ -13,9 +13,9 @@ export function delegateEvents(eventNames: string[]): void {
     delegatedSet.add(name);
     // The first copy to get here owns the function every copy then registers, so a
     // second build cannot add a second listener for the same event.
-    delegation.dispatch ??= delegatedEventHandler as EventListener;
+    delegation.dispatch ??= walk as EventListener;
     document.addEventListener(name, delegation.dispatch);
-    if (delegation.scopes) for (const scope of delegation.scopes.keys()) scope.addEventListener(name, delegation.dispatch);
+    if (delegation.scopes) for (const scope of delegation.scopes.keys()) scope.addEventListener(name, delegation.capture!, true);
   }
 }
 
@@ -28,16 +28,17 @@ const WALKED = '__fx_walked';
 
 /**
  * Delegate on `scope` as well as on the document, for a tree mounted inside another
- * framework's DOM. That framework listens at its root, below the document: without this its
- * parents' handlers run before the tree's, and `stopPropagation` in the tree cannot stop them.
- * Returns the release; a scope shared by several mounts keeps its listeners until the last one.
+ * framework's DOM. That framework listens at its root or on its own elements, the scope
+ * included: without this their handlers run before the tree's, and `stopPropagation` in the
+ * tree cannot stop them. Returns the release; a scope shared by several mounts keeps its
+ * listeners until the last one.
  */
 export function scopeEvents(scope: EventTarget): () => void {
   const scopes = (delegation.scopes ??= new Map());
   const count = scopes.get(scope) ?? 0;
   scopes.set(scope, count + 1);
-  const dispatch = (delegation.dispatch ??= delegatedEventHandler as EventListener);
-  if (count === 0) for (const name of delegatedSet) scope.addEventListener(name, dispatch);
+  const capture = (delegation.capture ??= scopeCapture);
+  if (count === 0) for (const name of delegatedSet) scope.addEventListener(name, capture, true);
   let released = false;
   return () => {
     if (released) return;
@@ -45,15 +46,36 @@ export function scopeEvents(scope: EventTarget): () => void {
     const left = scopes.get(scope)! - 1;
     if (left > 0) { scopes.set(scope, left); return; }
     scopes.delete(scope);
-    for (const name of delegatedSet) scope.removeEventListener(name, dispatch);
+    for (const name of delegatedSet) scope.removeEventListener(name, capture, true);
   };
 }
 
-function delegatedEventHandler(e: Event): void {
+/**
+ * A listener on the scope itself would run after the framework's own listeners there. So the
+ * scope only captures, and the walk up to it runs from the node below it on the path: the
+ * target, or the nearest scope nested inside, which hands over once its own walk is done.
+ */
+function scopeCapture(e: Event): void {
+  const scope = e.currentTarget as EventTarget;
+  const path = e.composedPath();
+  let below = path[0];
+  for (let i = path.indexOf(scope) - 1; i > 0; i--) {
+    if (delegation.scopes!.has(path[i])) { below = path[i]; break; }
+  }
+  if (below === scope) return;
+  const run = (event: Event) => {
+    below.removeEventListener(e.type, run);
+    if (event === e) walk(e, scope);
+  };
+  below.addEventListener(e.type, run);
+}
+
+/**
+ * Runs the `$$type` handlers from the target, or where a scope below stopped, up to `bound`:
+ * by default the element the listener sits on, the document.
+ */
+function walk(e: Event, bound: EventTarget = e.currentTarget!): void {
   const key = `$$${e.type}`;
-  // The element this listener sits on: the document, or a scope. Read before currentTarget is
-  // redefined below.
-  const bound = e.currentTarget;
   // Walk up from the actual target (handles shadow DOM via composedPath), or from where a
   // scope below stopped.
   let node: any = (e as any)[WALKED] ?? ((e.composedPath && e.composedPath()[0]) || e.target);

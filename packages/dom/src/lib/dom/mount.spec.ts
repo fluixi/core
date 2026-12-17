@@ -112,4 +112,49 @@ describe('mount', () => {
     parent.querySelector('i')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     expect(log).toEqual(['fluixi', 'host']);
   });
+
+  it('runs before a listener the host put on the parent itself, which stopPropagation stops', () => {
+    // Vue listens on its own elements: the parent of the tree can carry one.
+    const { parent, log } = host();
+    parent.addEventListener('click', () => log.push('parent'));
+    let stop = false;
+    mount(() => button('x', (e) => { log.push('fluixi'); if (stop) e.stopPropagation(); }), { parent });
+    const el = parent.querySelector('button')!;
+    el.click();
+    expect(log).toEqual(['fluixi', 'parent', 'host']);
+    log.length = 0;
+    stop = true;
+    el.click();
+    expect(log).toEqual(['fluixi']);
+  });
+
+  it('runs nested trees in bubble order, each handler once', () => {
+    // Fluixi in host in Fluixi in host: the inner parent is a node of the outer tree's range.
+    const { parent, log } = host();
+    const inner = document.createElement('div');
+    inner.addEventListener('click', () => log.push('inner host'));
+    mount(() => {
+      const box = document.createElement('p');
+      addDelegatedEventListener(box, 'click', () => log.push('outer'));
+      box.append(inner);
+      return box;
+    }, { parent });
+    mount(() => button('x', () => log.push('inner')), { parent: inner });
+    inner.querySelector('button')!.click();
+    expect(log).toEqual(['inner', 'inner host', 'outer', 'host']);
+  });
+
+  it('drops a walk an earlier listener stopped before it reached the target', () => {
+    const { parent, log } = host();
+    mount(() => button('x', () => log.push('fluixi')), { parent });
+    const el = parent.querySelector('button')!;
+    const stop = (e: Event) => e.stopPropagation();
+    el.addEventListener('click', stop, true);
+    parent.addEventListener('click', stop, true);
+    el.click();
+    parent.removeEventListener('click', stop, true);
+    el.removeEventListener('click', stop, true);
+    el.click();
+    expect(log).toEqual(['fluixi', 'host']);
+  });
 });
