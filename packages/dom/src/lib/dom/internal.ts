@@ -54,6 +54,8 @@ export function located<T extends Element>(element: T, at?: { file: string; line
 export interface DelegationState {
   names: Set<string>;
   dispatch?: EventListener;
+  /** Elements that delegate too, for trees mounted inside another framework, with a count of mounts. */
+  scopes?: Map<EventTarget, number>;
 }
 export const DELEGATION_KEY = '__fluixi_delegated_events__';
 export const delegation: DelegationState = ((globalThis as any)[DELEGATION_KEY] ??= {

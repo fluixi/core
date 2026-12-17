@@ -15,6 +15,7 @@ import { reportReactiveDirective, readChildren, batch, createRenderEffect, onCle
 import { stampVersions, warnOnVersionSkew, VERSION_ATTRIBUTE } from './versions.js';
 import { located } from './internal.js';
 import { insert } from './insert.js';
+import { scopeEvents } from './events.js';
 declare const __FLUIXI_SERVER__: boolean | undefined;
 declare const __DEV__: boolean | undefined;
 
@@ -215,6 +216,51 @@ export function render<T>(
     rendererDispose?.();
     disposers.forEach((d) => d());
     container.textContent = '';
+  };
+}
+
+export interface MountOptions {
+  /** The element the tree goes into. Another framework may own it and its other children. */
+  parent: Node;
+  /** The tree goes before this child of `parent`; at the end when it is null or left out. */
+  before?: Node | null;
+}
+
+/**
+ * Render a tree into part of an element another framework owns, for adapters that host Fluixi
+ * in React, Vue and the like.
+ *
+ * `render` empties its container and marks it, which would erase the host's nodes. `mount`
+ * leaves the rest of `parent` alone: the tree sits between two comments placed before
+ * `before`, and events are delegated on `parent` as well (see `scopeEvents`). The returned
+ * dispose ends the tree and removes everything from the first comment to the second, so a host
+ * that moves the tree moves that whole span.
+ */
+export function mount(code: unknown, { parent, before = null }: MountOptions): () => void {
+  if ((typeof __FLUIXI_SERVER__ !== 'undefined' ? __FLUIXI_SERVER__ : isServer())) {
+    throw new Error('[fluixi] mount() is for the browser; render on the server with renderToString().');
+  }
+  const start = document.createComment('fx-mount');
+  const end = document.createComment('/fx-mount');
+  parent.insertBefore(start, before);
+  parent.insertBefore(end, before);
+  const releaseEvents = scopeEvents(parent);
+  let disposeRoot: (() => void) | undefined;
+  createRoot((dispose) => {
+    disposeRoot = dispose;
+    insert(parent, (typeof code === 'function' && !isSignal(code) ? untrack(code as () => unknown) : code) as any, end);
+  });
+  return () => {
+    if (!disposeRoot) return;
+    disposeRoot();
+    disposeRoot = undefined;
+    releaseEvents();
+    for (let node: Node | null = start; node; ) {
+      const next: Node | null = node.nextSibling;
+      node.parentNode?.removeChild(node);
+      if (node === end) break;
+      node = next;
+    }
   };
 }
 

@@ -1,0 +1,115 @@
+// @vitest-environment jsdom
+/**
+ * `mount` puts a tree inside an element another framework owns.
+ *
+ * `render` empties its container, so it cannot share one. And with delegation only at the
+ * document, a handler in the tree ran after the host framework's listener at its root:
+ * a parent's click handler fired first and `stopPropagation` in the tree could not stop it.
+ */
+import { afterEach, describe, expect, it } from 'vitest';
+import { signal } from '@fluixi/reactive';
+import { mount } from './runtime.js';
+import { addDelegatedEventListener, delegateEvents } from './events.js';
+import { insert } from './insert.js';
+
+function button(label: string, onClick: (e: Event) => void): HTMLButtonElement {
+  const el = document.createElement('button');
+  el.textContent = label;
+  addDelegatedEventListener(el, 'click', onClick);
+  return el;
+}
+
+/** A host framework: owns `parent`, listens for clicks at its own root like React does. */
+function host() {
+  const root = document.createElement('div');
+  const parent = document.createElement('ul');
+  const first = document.createElement('li');
+  const last = document.createElement('li');
+  parent.append(first, last);
+  root.append(parent);
+  document.body.append(root);
+  const log: string[] = [];
+  root.addEventListener('click', () => log.push('host'));
+  return { root, parent, first, last, log };
+}
+
+afterEach(() => { document.body.textContent = ''; });
+
+describe('mount', () => {
+  it('places the tree before `before` and leaves the host nodes alone', () => {
+    const { parent, first, last } = host();
+    mount(() => [document.createElement('span'), document.createElement('b')], { parent, before: last });
+    expect([...parent.childNodes].map((n) => n.nodeName)).toEqual(['LI', '#comment', 'SPAN', 'B', '#comment', 'LI']);
+    expect(parent.firstChild).toBe(first);
+  });
+
+  it('appends when `before` is left out', () => {
+    const { parent } = host();
+    mount(() => document.createElement('span'), { parent });
+    expect(parent.lastChild?.previousSibling?.nodeName).toBe('SPAN');
+  });
+
+  it('updates in place', () => {
+    const { parent, last } = host();
+    const label = signal('a');
+    mount(() => { const s = document.createElement('span'); insert(s, () => label()); return s; }, { parent, before: last });
+    label.set('b');
+    expect(parent.querySelector('span')?.textContent).toBe('b');
+  });
+
+  it('removes its span on dispose, once', () => {
+    const { parent, last } = host();
+    const dispose = mount(() => [document.createElement('span'), 'text'], { parent, before: last });
+    dispose();
+    dispose();
+    expect([...parent.childNodes].map((n) => n.nodeName)).toEqual(['LI', 'LI']);
+  });
+
+  it('runs a handler before the host listener, once', () => {
+    const { parent, log } = host();
+    mount(() => button('x', () => log.push('fluixi')), { parent });
+    parent.querySelector('button')!.click();
+    expect(log).toEqual(['fluixi', 'host']);
+  });
+
+  it('lets stopPropagation in the tree stop the host listener', () => {
+    const { parent, log } = host();
+    mount(() => button('x', (e) => { log.push('fluixi'); e.stopPropagation(); }), { parent });
+    parent.querySelector('button')!.click();
+    expect(log).toEqual(['fluixi']);
+  });
+
+  it('runs a Fluixi handler above the host after the host, once', () => {
+    // Fluixi > host > Fluixi: the outer handler sits on an ancestor of the host's root.
+    const { root, parent, log } = host();
+    const outer = document.createElement('section');
+    addDelegatedEventListener(outer, 'click', () => log.push('outer'));
+    root.replaceWith(outer);
+    outer.append(root);
+    mount(() => button('x', () => log.push('inner')), { parent });
+    parent.querySelector('button')!.click();
+    expect(log).toEqual(['inner', 'host', 'outer']);
+  });
+
+  it('keeps the parent listening until the last mount in it is gone', () => {
+    const { parent, log } = host();
+    const a = mount(() => button('a', () => log.push('a')), { parent });
+    mount(() => button('b', () => log.push('b')), { parent });
+    a();
+    parent.querySelector('button')!.click();
+    expect(log).toEqual(['b', 'host']);
+  });
+
+  it('delegates an event registered after the mount on the parent too', () => {
+    const { root, parent, log } = host();
+    root.addEventListener('dblclick', () => log.push('host'));
+    mount(() => {
+      const el = document.createElement('i');
+      addDelegatedEventListener(el, 'dblclick', () => log.push('fluixi'));
+      return el;
+    }, { parent });
+    delegateEvents(['dblclick']);
+    parent.querySelector('i')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(log).toEqual(['fluixi', 'host']);
+  });
+});
