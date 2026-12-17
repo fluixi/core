@@ -1,5 +1,7 @@
 # @fluixi/head
 
+## 1.0.0-alpha.120
+
 ## 1.0.0-alpha.119
 
 ## 1.0.0-alpha.118
