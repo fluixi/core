@@ -25,8 +25,9 @@ describe('devOptimizeDeps', () => {
   it('pre-bundles the imports the framework injects, only when Vite pre-bundles them anyway (installed, not linked)', () => {
     const all = devOptimizeDeps(cfg, () => true).include;
     // Found late on the first page of an installed app, each round of these reloaded it.
-    expect(all).toEqual(expect.arrayContaining(['@fluixi/dom', '@fluixi/dom/hot', '@fluixi/reactive/signal', '@fluixi/core/router', '@fluixi/web-components/hydrate']));
-    expect(all.some((id) => id.startsWith('@fluixi/start'))).toBe(false);
+    expect(all).toEqual(expect.arrayContaining(['@fluixi/dom', '@fluixi/dom/hot', '@fluixi/reactive/signal', '@fluixi/core/router', '@fluixi/start/server-fn', '@fluixi/web-components/hydrate']));
+    // From start, only the browser runtime a server function's stub calls: the rest is server code.
+    expect(all.filter((id) => id.startsWith('@fluixi/start'))).toEqual(['@fluixi/start/server-fn']);
     expect(devOptimizeDeps(cfg, (id) => id === '@fluixi/web-components/hydrate').include).toEqual(['@fluixi/web-components/hydrate']);
     expect(devOptimizeDeps(cfg, () => false).include).toEqual([]);
   });

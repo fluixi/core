@@ -325,7 +325,7 @@ export async function dev(config: FluixiConfig = {}): Promise<void> {
 /**
  * Imports the framework adds while transforming, which Vite's scanner, reading files before the
  * transforms, cannot see: the JSX runtime, the `$` intrinsics, hot reload, the route tree's
- * `lazy`, storage, and the element hydration this plugin puts in the client entry. Found late,
+ * `lazy`, storage, server function calls, and the element hydration this plugin puts in the client entry. Found late,
  * each made Vite reload the first page.
  */
 const CLIENT_INJECTED = [
@@ -338,6 +338,8 @@ const CLIENT_INJECTED = [
   '@fluixi/core',
   '@fluixi/core/router',
   '@fluixi/core/storage',
+  // What a `"use server"` function calls in the browser: the compiler imports it into the stub.
+  '@fluixi/start/server-fn',
   ELEMENT_HYDRATION,
 ] as const;
 
