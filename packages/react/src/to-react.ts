@@ -1,4 +1,5 @@
 import { createContext, createElement, Fragment, useContext, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import * as ReactApi from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import {
   BOUNDARY_TAG,
@@ -7,7 +8,7 @@ import {
   type HydrateTrigger,
   propsBridge,
   type PropsBridge,
-  renderForHost,
+  renderForHostAsync,
   SERVER_RENDERED_ATTRIBUTE,
   styleBoundaries,
   underOwner,
@@ -155,20 +156,25 @@ export function toReact<C extends FluixiComponent<any>>(component: C, options: T
     if (fromServer) {
       // The markup is React's to send and Fluixi's to adopt: React leaves an element's content
       // alone when it comes through dangerouslySetInnerHTML and stays the same.
+      const boundary = (html: string | undefined): ReactNode => {
+        const parts = hasChildren && html !== undefined ? splitAtSlot(html) : undefined;
+        const own = { ref: host, style: { display: 'contents' }, suppressHydrationWarning: true };
+        const sent = html === undefined ? {} : { [SERVER_RENDERED_ATTRIBUTE]: '' };
+        return parts
+          ? // React renders the children here, with its context; the splice puts the markup around them.
+            createElement(
+              BOUNDARY_TAG,
+              { ...own, ...sent },
+              createElement('template', { [OPEN_ATTRIBUTE]: parts.before }),
+              createElement(Scope.Provider, { value: scope }, children),
+              createElement('template', { [CLOSE_ATTRIBUTE]: parts.after }),
+            )
+          : createElement(BOUNDARY_TAG, { ...own, ...sent, dangerouslySetInnerHTML: { __html: html ?? '' } });
+      };
       const html = isServer() ? serverHtml(component, next as P, hasChildren ? scope : undefined, outer) : undefined;
-      const parts = hasChildren && html !== undefined ? splitAtSlot(html) : undefined;
-      const own = { ref: host, style: { display: 'contents' }, suppressHydrationWarning: true };
-      const sent = html === undefined ? {} : { [SERVER_RENDERED_ATTRIBUTE]: '' };
-      anchor = parts
-        ? // React renders the children here, with its context; the splice puts the markup around them.
-          createElement(
-            BOUNDARY_TAG,
-            { ...own, ...sent },
-            createElement('template', { [OPEN_ATTRIBUTE]: parts.before }),
-            createElement(Scope.Provider, { value: scope }, children),
-            createElement('template', { [CLOSE_ATTRIBUTE]: parts.after }),
-          )
-        : createElement(BOUNDARY_TAG, { ...own, ...sent, dangerouslySetInnerHTML: { __html: html ?? '' } });
+      // A guest inside renders asynchronously: React waits for it in a child, which is all it
+      // renders again when the markup is in.
+      anchor = typeof html === 'object' ? createElement(Await, { markup: html, render: boundary }) : boundary(html);
     } else {
       anchor = createElement(wrapped ? BOUNDARY_TAG : 'template', { ref: host });
     }
@@ -196,14 +202,14 @@ function serverHtml<P extends object>(
   props: P,
   scope: ChildrenScope | undefined,
   outer: ChildrenScope | null,
-): string | undefined {
+): string | Promise<string> | undefined {
   const own = propsBridge<P>(scope);
   let parent: Owner | null = null;
   outer?.watch((at) => (parent = at))();
   // Below the parent's kept owner, a child goes when its parent goes. A component with children
   // keeps its own state past the end of its string render, for those children to read.
   const owner = parent ? createChildOwner(parent) : scope ? keep() : null;
-  return renderForHost('React', () =>
+  return renderForHostAsync('React', () =>
     underOwner(owner, () => {
       // An empty element where the component places its children: React fills it.
       const slot = scope ? createNativeElement(BOUNDARY_TAG) : undefined;
@@ -231,4 +237,24 @@ function keep(): Owner {
   const timer = setTimeout(() => disposeScope(owner), KEEP_FOR_CHILDREN_MS);
   (timer as { unref?: () => void }).unref?.();
   return owner;
+}
+
+type Tracked = Promise<string> & { status?: 'pending' | 'fulfilled' | 'rejected'; value?: string };
+
+/** Reads the markup, suspending React's server render until it is in. */
+function Await({ markup, render }: { markup: Tracked; render: (html: string | undefined) => ReactNode }): ReactNode {
+  const use = (ReactApi as { use?: <T>(promise: Promise<T>) => T }).use;
+  if (use) return render(use(markup));
+  // React 18 has no `use`: a thrown promise suspends, and the status says when it is in.
+  if (markup.status === 'fulfilled') return render(markup.value);
+  // The component renders on the client instead.
+  if (markup.status === 'rejected') return render(undefined);
+  if (!markup.status) {
+    markup.status = 'pending';
+    markup.then(
+      (value) => Object.assign(markup, { status: 'fulfilled', value }),
+      () => (markup.status = 'rejected'),
+    );
+  }
+  throw markup;
 }

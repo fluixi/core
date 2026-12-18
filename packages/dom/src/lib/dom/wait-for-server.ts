@@ -7,5 +7,8 @@ import { getRequestContext } from './server/request-context.js';
  * another framework rendering its part of the page. Does nothing outside a server render.
  */
 export function waitForServer(promise: Promise<unknown>): void {
-  if (isServer()) getRequestContext()?.pending.add(promise);
+  if (!isServer()) return;
+  const ctx = getRequestContext();
+  ctx?.pending.add(promise);
+  ctx?.guests.add(promise);
 }

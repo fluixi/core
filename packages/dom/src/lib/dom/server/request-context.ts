@@ -62,6 +62,8 @@ export interface RequestContext {
   withResourceScope<T>(ns: string, fn: () => T): T;
   /** in-flight resource fetch promises collected during async SSR */
   pending: Set<Promise<unknown>>;
+  /** Server renders of guest frameworks still running (`waitForServer`), also in `pending`. */
+  guests: Set<Promise<unknown>>;
   /** resolved resource data to serialize for client hydration, keyed by resource id */
   data: Map<string, unknown>;
   /**
@@ -174,6 +176,7 @@ export function createRequestContext(event: RequestEvent = {}): RequestContext {
       }
     },
     pending: new Set(),
+    guests: new Set(),
     data: new Map(),
     modules: new Set(),
   };

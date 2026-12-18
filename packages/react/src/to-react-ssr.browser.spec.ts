@@ -7,6 +7,7 @@ import { createContext as createFluixiContext, useContext as useFluixiContext } 
 import { installServerRenderer } from '@fluixi/dom/server';
 import { memo, signal } from '@fluixi/reactive';
 import { captureWarnings, container, settle } from '../test/fixtures.js';
+import { boundary, type Renderer } from '@fluixi/core/interop';
 import { createServerHtmlSplicer, serverHtmlSpliceStream, spliceServerHtml } from './splice.js';
 import { toReact } from './to-react.js';
 
@@ -371,6 +372,45 @@ describe('toReact in a React server render', () => {
       await act(async () => root.unmount());
     });
   }
+
+  it('waits in a streamed render for a guest that renders on the server asynchronously', async () => {
+    // A guest framework whose server render is async, as Vue's is.
+    const slow: Renderer<string> = {
+      name: 'slow',
+      placement: 'element',
+      mount: (target, text) => {
+        const em = document.createElement('em');
+        em.textContent = text;
+        (target as Element).append(em);
+        return { update: () => {}, unmount: () => em.remove() };
+      },
+      renderToString: async (text) => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        return `<em>${text}</em>`;
+      },
+    };
+    const Guest = boundary(slow, 'from the guest');
+    function Panel(props: { children?: unknown }) {
+      const section = createNativeElement('section');
+      insert(section, () => createFluixiComponent(Guest, {}), null);
+      insert(section, () => props.children, null);
+      return section;
+    }
+    const FxPanel = toReact(Panel);
+    const app = h('main', null, h(FxPanel, null, h('b', null, 'react child')));
+    setServerMode(true);
+    let stream: ReadableStream<Uint8Array>;
+    try {
+      stream = await renderToReadableStream(app);
+    } finally {
+      setServerMode(false);
+    }
+    const html = await new Response(stream.pipeThrough(serverHtmlSpliceStream())).text();
+    const el = container();
+    el.innerHTML = html;
+    expect(el.querySelector('section em')?.textContent).toBe('from the guest');
+    expect(el.querySelector('section [data-fx-slot] b')?.textContent).toBe('react child');
+  });
 
   it('says so when the server HTML was not spliced', async () => {
     const FxBox = toReact(Box, { hydrate: 'load' });

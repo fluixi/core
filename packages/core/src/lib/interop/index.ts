@@ -1,4 +1,4 @@
-import { createNativeElement, FOREIGN_ATTRIBUTE, type ComponentChild, getServerRender, insert, isHydrating, isServer, runWithoutHydration, scopeEvents, spread, waitForServer } from '@fluixi/dom';
+import { createNativeElement, FOREIGN_ATTRIBUTE, type ComponentChild, getServerRender, getServerRenderForHost, insert, isHydrating, isServer, runWithoutHydration, scopeEvents, spread, waitForServer } from '@fluixi/dom';
 import { batch, effect, onCleanup, signal, untrack, type SignalHandle } from '@fluixi/reactive';
 import { createChildOwner, createContext as createReactiveContext, getOwner, readChildren, runWithOwner, type Owner } from '@fluixi/reactive/signal';
 import { onMount } from '../render/component.js';
@@ -262,6 +262,16 @@ export function renderForHost(host: string, code: () => unknown): string | undef
     );
   }
   return undefined;
+}
+
+/**
+ * `renderForHost` for a host that can wait (React streaming with Suspense): a promise instead of
+ * a string when a guest framework inside the component renders asynchronously, settled with the
+ * complete markup.
+ */
+export function renderForHostAsync(host: string, code: () => unknown): string | Promise<string> | undefined {
+  const render = getServerRenderForHost();
+  return render ? render(code) : renderForHost(host, code);
 }
 
 /**

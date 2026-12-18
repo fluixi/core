@@ -20,6 +20,7 @@ interface HostState {
   server: boolean;
   nodes: ServerNodeFactory | null;
   render?: (app: () => unknown) => string;
+  renderForHost?: (app: () => unknown) => string | Promise<string>;
 }
 
 const realm = globalThis as unknown as Record<PropertyKey, HostState | undefined>;
@@ -97,4 +98,17 @@ export function registerServerRender(render: (app: () => unknown) => string): vo
  */
 export function getServerRender(): ((app: () => unknown) => string) | undefined {
   return state.render;
+}
+
+/** Set by `@fluixi/dom/server`: the host render that waits for guests when it has to. */
+export function registerServerRenderForHost(render: (app: () => unknown) => string | Promise<string>): void {
+  state.renderForHost = render;
+}
+
+/**
+ * The string renderer for a host that can wait: a string when the markup is complete, a
+ * promise when a guest framework inside renders asynchronously. Undefined until installed.
+ */
+export function getServerRenderForHost(): ((app: () => unknown) => string | Promise<string>) | undefined {
+  return state.renderForHost;
 }

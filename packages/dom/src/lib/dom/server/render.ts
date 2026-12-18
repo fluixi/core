@@ -20,7 +20,7 @@ import {
   runWithOwner,
   flush,
 } from '@fluixi/reactive/signal';
-import { isServer, setServerMode, registerServerNodes, registerServerRender } from './host.js';
+import { isServer, setServerMode, registerServerNodes, registerServerRender, registerServerRenderForHost } from './host.js';
 import { ServerElement, ServerText,
   ServerRaw, ServerComment } from './nodes.js';
 import { serializeNode } from './serialize.js';
@@ -33,6 +33,7 @@ function ensureServerNodes(): void {
   if (_nodesRegistered) return;
   _nodesRegistered = true;
   registerServerRender(renderToString);
+  registerServerRenderForHost(renderToStringForHost);
   registerServerNodes({
     createElement: (tag, isSVG) => new ServerElement(tag, isSVG),
     createText: (value) => new ServerText(value),
@@ -77,6 +78,68 @@ export interface RenderOptions {
  * inside one request context and one owner, so a resource created during the render is
  * collected and its data serialized for the client to hydrate from.
  */
+/**
+ * A Fluixi component's markup for another framework's server render. A string when it is
+ * complete; a promise when a guest framework inside it renders asynchronously (a Vue component
+ * in a Fluixi component in React), settled once every guest has written its markup. Only guests
+ * are waited for: a resource still loading renders its pending state, as the client hydrates it.
+ */
+export function renderToStringForHost(app: () => unknown): string | Promise<string> {
+  const prev = isServer();
+  ensureServerNodes();
+  useHydrationKeys();
+  setServerMode(true);
+  const ctx = createRequestContext();
+  ctx.hydrationKeys = true;
+  let tree: unknown;
+  let owner: ReturnType<typeof getOwner> = null;
+  let dispose = () => {};
+  const serialize = () => runWithOwner(owner, () => serializeNode(tree as never));
+  let html: string;
+  try {
+    html = runWithRequestContext(ctx, () => {
+      createRoot((d) => {
+        dispose = d;
+        owner = getOwner();
+        tree = app();
+      });
+      // Serializing renders what is lazy, which may start a guest too.
+      return serialize();
+    });
+  } catch (error) {
+    dispose();
+    endRequestContext(ctx);
+    setServerMode(prev);
+    throw error;
+  }
+  if (!ctx.guests.size) {
+    dispose();
+    endRequestContext(ctx);
+    setServerMode(prev);
+    return html;
+  }
+  setServerMode(prev);
+  return (async () => {
+    try {
+      for (let rounds = 0; ctx.guests.size && rounds < MAX_ASYNC_ROUNDS; rounds++) {
+        const batch = [...ctx.guests];
+        ctx.guests.clear();
+        await Promise.allSettled(batch);
+      }
+      const again = isServer();
+      setServerMode(true);
+      try {
+        return runWithRequestContext(ctx, serialize);
+      } finally {
+        setServerMode(again);
+      }
+    } finally {
+      dispose();
+      endRequestContext(ctx);
+    }
+  })();
+}
+
 /**
  * Lets another framework render Fluixi components on the server: call it once in a server entry
  * that is not Fluixi's (a React or Vue server render). Fluixi's own renders install it themselves.
