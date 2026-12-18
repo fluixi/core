@@ -46,7 +46,7 @@ describe('toVue in a Vue server render', () => {
     fluixi.mounts = 0;
   });
 
-  it('sends the markup in a boundary and hydrates it in place', async () => {
+  it('sends the markup among the Vue siblings and hydrates it in place', async () => {
     const FxCounter = toVue(Counter, { hydrate: 'load' });
     const label = ref('a');
     let presses = 0;
@@ -54,7 +54,7 @@ describe('toVue in a Vue server render', () => {
       setup: () => () => h('section', [h('p', 'vue'), h(FxCounter, { label: label.value, onPress: () => presses++ })]),
     });
     const html = await serverRender(App);
-    expect(html).toMatch(/<fluixi-boundary style="display:contents;?" data-fx-ssr(="")?>.*a:0.*<\/fluixi-boundary>/);
+    expect(html).toMatch(/<p>vue<\/p><!--\[--><template data-fx data-fx-ssr><\/template><button[^>]*>a:0<\/button><!--fx\]--><!----><!--\]-->/);
     const el = container();
     el.innerHTML = html;
     const button = el.querySelector('button')!;
@@ -67,7 +67,8 @@ describe('toVue in a Vue server render', () => {
     expect(warnings.messages).toEqual([]);
     expect(fluixi.mounts).toBe(1);
     expect(el.querySelector('button')).toBe(button);
-    expect(el.querySelector('fluixi-boundary')!.hasAttribute('data-fx-ssr')).toBe(false);
+    expect(el.querySelector('fluixi-boundary')).toBeNull();
+    expect(el.querySelector('template')!.hasAttribute('data-fx-ssr')).toBe(false);
     button.click();
     expect(button.textContent).toBe('a:1');
     expect(presses).toBe(1);
@@ -118,7 +119,48 @@ describe('toVue in a Vue server render', () => {
     warnings.restore();
     expect(warnings.messages).toEqual([]);
     expect(fluixi.mounts).toBe(1);
-    expect(el.querySelector('fluixi-boundary > div > fluixi-boundary > b')!.textContent).toBe('child');
+    expect(el.querySelector(':scope > div > fluixi-boundary > b')!.textContent).toBe('child');
+    app.unmount();
+  });
+
+  it('hydrates two ranges in one parent apart, each against its own markup', async () => {
+    const FxCounter = toVue(Counter, { hydrate: 'load' });
+    const App = defineComponent({
+      setup: () => () => h('div', [h(FxCounter, { label: 'a' }), h('i', 'vue'), h(FxCounter, { label: 'b' })]),
+    });
+    const el = container();
+    el.innerHTML = await serverRender(App);
+    const buttons = [...el.querySelectorAll('button')];
+    const warnings = captureWarnings();
+    const app = createSSRApp(App);
+    app.mount(el);
+    await settle();
+    warnings.restore();
+    expect(warnings.messages).toEqual([]);
+    expect([...el.querySelectorAll('button')]).toEqual(buttons);
+    buttons[1].click();
+    expect(buttons.map((b) => b.textContent)).toEqual(['a:0', 'b:1']);
+    expect(el.querySelector('div')!.textContent).toBe('a:0vueb:1');
+    app.unmount();
+    expect(el.querySelector('button')).toBeNull();
+  });
+
+  it('keeps the markup in place when a dev re-render follows hydration', async () => {
+    const FxCounter = toVue(Counter, { hydrate: 'load' });
+    const label = ref('a');
+    const App = defineComponent({ setup: () => () => h('div', [h(FxCounter, { label: label.value })]) });
+    const el = container();
+    el.innerHTML = await serverRender(App);
+    const button = el.querySelector('button')!;
+    const app = createSSRApp(App);
+    app.mount(el);
+    await settle();
+    label.value = 'b';
+    await nextTick();
+    label.value = 'c';
+    await nextTick();
+    expect(el.querySelector('button')).toBe(button);
+    expect(button.textContent).toBe('c:0');
     app.unmount();
   });
 

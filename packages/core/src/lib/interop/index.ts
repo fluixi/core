@@ -150,9 +150,10 @@ export const SERVER_RENDERED_ATTRIBUTE = 'data-fx-ssr';
 
 /**
  * Calls `start` when `trigger` fires for `host`, and returns the cancel. `visible` watches the
- * host's element children: the host itself is `display: contents` and has no box to intersect.
+ * host's element children, or the elements of a range: a `display: contents` host has no box to
+ * intersect.
  */
-export function whenTriggered(trigger: HydrateTrigger, host: Element, start: () => void): () => void {
+export function whenTriggered(trigger: HydrateTrigger, host: Element | readonly Node[], start: () => void): () => void {
   if (trigger === 'idle') {
     if (typeof requestIdleCallback === 'function') {
       const id = requestIdleCallback(start);
@@ -161,7 +162,8 @@ export function whenTriggered(trigger: HydrateTrigger, host: Element, start: () 
     const id = setTimeout(start, 1);
     return () => clearTimeout(id);
   }
-  const boxes = trigger === 'visible' && typeof IntersectionObserver === 'function' ? [...host.children] : [];
+  const nodes = Array.isArray(host) ? (host as readonly Node[]) : [...(host as Element).children];
+  const boxes = trigger === 'visible' && typeof IntersectionObserver === 'function' ? nodes.filter((node): node is Element => node.nodeType === 1) : [];
   if (!boxes.length) {
     start();
     return () => {};

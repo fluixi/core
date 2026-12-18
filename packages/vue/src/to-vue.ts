@@ -20,8 +20,8 @@ import {
   styleBoundaries,
   whenTriggered,
 } from '@fluixi/core/interop';
-import { hydrate, isServer, mount } from '@fluixi/dom';
-import { rangeEnd, rangeVNode } from './range.js';
+import { hydrate, hydrateRange, isServer, mount } from '@fluixi/dom';
+import { hydratingRangeVNode, opensRange, rangeEnd, rangeVNode, serverRangeVNode } from './range.js';
 
 export interface ToVueOptions {
   /** `auto` places the component's nodes among its Vue siblings; `boundary` wraps them in `<fluixi-boundary>`. */
@@ -41,9 +41,10 @@ type FluixiComponent<P> = (props: P) => unknown;
  * the same function for the component's life and calls the latest one. The default slot
  * arrives as a node the component places through `props.children`.
  *
- * In a Vue server render the component renders in a `<fluixi-boundary>`. The server entry calls
- * `installServerRenderer()` from `@fluixi/dom/server` once. The client hydrates that markup when
- * `options.hydrate` fires. A component with a default slot renders on the client only, for now.
+ * In a Vue server render the component's markup goes out among its Vue siblings too, opened by a
+ * `<template data-fx>` and closed by a comment. The server entry calls `installServerRenderer()`
+ * from `@fluixi/dom/server` once. The client hydrates that markup when `options.hydrate` fires.
+ * A component with a default slot renders on the client only, for now.
  */
 export function toVue<P extends object>(component: FluixiComponent<P>, options: ToVueOptions = {}) {
   return defineComponent({
@@ -54,7 +55,10 @@ export function toVue<P extends object>(component: FluixiComponent<P>, options: 
       const id = useId();
       // On the server, or hydrating what it sent: Vue has set the vnode's node before setup.
       const fromServer = isServer() || instance.vnode.el != null;
-      const wrapped = fromServer || options.container === 'boundary';
+      const wrapped = options.container === 'boundary';
+      // The fragment's opening comment, then the range the server sent.
+      const open = !wrapped && !isServer() ? (instance.vnode.el as Node | null)?.nextSibling ?? null : null;
+      const hydrating = opensRange(open) ? hydratingRangeVNode(open) : null;
       const bridge = propsBridge<P>();
       const slot = isServer() ? null : document.createElement(BOUNDARY_TAG);
       // Vue's attrs are not reactive: read them again before each update the parent causes.
@@ -85,8 +89,17 @@ export function toVue<P extends object>(component: FluixiComponent<P>, options: 
         } else if (el) {
           dispose = mount(code, { parent: el });
         } else {
-          const end = rangeEnd((instance.subTree.children as VNode[])[0]);
-          dispose = mount(code, { parent: end.parentNode!, before: end });
+          const range = (instance.subTree.children as VNode[])[0];
+          const start = range.el as Node;
+          const end = rangeEnd(range);
+          if (opensRange(start) && start.hasAttribute(SERVER_RENDERED_ATTRIBUTE)) {
+            start.removeAttribute(SERVER_RENDERED_ATTRIBUTE);
+            const nodes: Node[] = [];
+            for (let node = start.nextSibling; node && node !== end; node = node.nextSibling) nodes.push(node);
+            cancel = whenTriggered(options.hydrate ?? 'idle', nodes, () => {
+              dispose = hydrateRange(code, { start, end, resourceNamespace: `fx-vue${id}` });
+            });
+          } else dispose = mount(code, { parent: end.parentNode!, before: end });
         }
       });
       onBeforeUnmount(() => {
@@ -96,12 +109,13 @@ export function toVue<P extends object>(component: FluixiComponent<P>, options: 
 
       return () => {
         let anchor: VNode;
-        if (!wrapped) anchor = rangeVNode();
+        const html = () => (slots.default ? undefined : renderForHost('Vue', () => component(bridge.props)));
+        if (!wrapped) anchor = isServer() ? serverRangeVNode(html()) : (hydrating ?? rangeVNode());
         else if (isServer()) {
-          const html = slots.default ? undefined : renderForHost('Vue', () => component(bridge.props));
+          const markup = html();
           anchor = h(BOUNDARY_TAG, {
             style: 'display:contents',
-            ...(html === undefined ? {} : { [SERVER_RENDERED_ATTRIBUTE]: '', innerHTML: html }),
+            ...(markup === undefined ? {} : { [SERVER_RENDERED_ATTRIBUTE]: '', innerHTML: markup }),
           });
         } else {
           // No children and no innerHTML: Vue then leaves the server's content to Fluixi.
