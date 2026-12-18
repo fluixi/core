@@ -15,6 +15,7 @@ import {
 } from 'vue';
 import {
   BOUNDARY_TAG,
+  createSlot,
   ChildrenScope,
   type Container,
   type HydrateTrigger,
@@ -84,7 +85,7 @@ export function toVue<C extends FluixiComponent<any>>(component: C, options: ToV
       const bridge = propsBridge<P>(scope);
       // Vue components the Fluixi one renders join this app here, under what it provides.
       const guests = new TeleportHost();
-      const slot = isServer() ? null : document.createElement(BOUNDARY_TAG);
+      const slot = isServer() ? null : createSlot();
       // Vue's attrs are not reactive: read them again before each update the parent causes.
       const read = () => {
         const next: Record<string, unknown> = { ...attrs };

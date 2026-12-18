@@ -1,4 +1,6 @@
-export const SLOT_ATTRIBUTE = 'data-fx-slot';
+import { SLOT_ATTRIBUTE } from '@fluixi/core/interop';
+
+export { SLOT_ATTRIBUTE };
 export const OPEN_ATTRIBUTE = 'data-fx-open';
 export const CLOSE_ATTRIBUTE = 'data-fx-close';
 

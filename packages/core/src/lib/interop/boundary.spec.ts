@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { ErrorBoundary, FOREIGN_ATTRIBUTE, insert } from '@fluixi/dom';
 import { createRoot, signal } from '@fluixi/reactive';
-import { BOUNDARY_TAG, boundary, type Placement, type Renderer, type Target } from './index.js';
+import { BOUNDARY_TAG, SLOT_ATTRIBUTE, boundary, type Placement, type Renderer, type Target } from './index.js';
 
 const tick = () => new Promise((resolve) => setTimeout(resolve));
 
@@ -104,7 +104,7 @@ describe('boundary', () => {
     await tick();
     text.set('two');
     await tick();
-    expect(container.querySelector(`${BOUNDARY_TAG} > ${BOUNDARY_TAG}`)?.textContent).toBe('two');
+    expect(container.querySelector(`${BOUNDARY_TAG} > ${BOUNDARY_TAG}[${SLOT_ATTRIBUTE}]`)?.textContent).toBe('two');
   });
 
   it('reports a guest error to an ErrorBoundary in another guest\'s children, once', async () => {

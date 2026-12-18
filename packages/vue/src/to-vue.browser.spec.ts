@@ -86,7 +86,7 @@ describe('toVue', () => {
   it('hands the default slot to the component as a node it places', async () => {
     const text = ref('one');
     const { el, unmount } = app(() => h(FxItem, { label: 'a' }, { default: () => h('b', text.value) }));
-    expect(el.querySelector('i > fluixi-boundary > b')!.textContent).toBe('one');
+    expect(el.querySelector('i > fluixi-boundary[data-fx-slot] > b')!.textContent).toBe('one');
     text.value = 'two';
     await nextTick();
     expect(el.querySelector('i b')!.textContent).toBe('two');

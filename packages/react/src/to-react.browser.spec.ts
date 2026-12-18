@@ -128,7 +128,7 @@ describe('toReact', () => {
     }
     root.render(h(App));
     await settle();
-    expect(el.querySelector('i > fluixi-boundary > b')!.textContent).toBe('one');
+    expect(el.querySelector('i > fluixi-boundary[data-fx-slot] > b')!.textContent).toBe('one');
     set('two');
     await settle();
     expect(el.querySelector('i b')!.textContent).toBe('two');

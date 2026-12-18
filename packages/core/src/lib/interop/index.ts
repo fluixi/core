@@ -216,6 +216,19 @@ function readProps(props: Record<string, unknown>): Record<string, unknown> {
 /** Set on a boundary the server rendered, so the client hydrates it instead of rendering again. */
 export const SERVER_RENDERED_ATTRIBUTE = 'data-fx-ssr';
 
+/** Marks the boundary a guest places its children in, on the server and in the browser. */
+export const SLOT_ATTRIBUTE = 'data-fx-slot';
+
+/**
+ * The element a component's children render into across a framework boundary. Marked, so a
+ * stylesheet can tell it from the boundary around one part.
+ */
+export function createSlot(): HTMLElement {
+  const slot = document.createElement(BOUNDARY_TAG);
+  slot.setAttribute(SLOT_ATTRIBUTE, '');
+  return slot;
+}
+
 /**
  * Calls `start` when `trigger` fires for `host`, and returns the cancel. `visible` watches the
  * host's element children, or the elements of a range: a `display: contents` host has no box to
@@ -342,7 +355,7 @@ export function boundary<C, P extends object = Record<string, unknown>>(
     const host = 'children' in all ? renderer.createHost?.() : undefined;
     const slots: Slots = {};
     if ('children' in all) {
-      const slot = document.createElement(BOUNDARY_TAG);
+      const slot = createSlot();
       // Read through `readChildren`: read inside the insert, they were built again each time
       // what they rendered changed, an ErrorBoundary showing its fallback too.
       const place = () => insert(slot, readChildren(() => all.children) as never);

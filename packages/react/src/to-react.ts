@@ -3,6 +3,7 @@ import * as ReactApi from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import {
   BOUNDARY_TAG,
+  createSlot,
   ChildrenScope,
   type Container,
   type HydrateTrigger,
@@ -75,7 +76,7 @@ export function toReact<C extends FluixiComponent<any>>(component: C, options: T
     // from the first render: the one React makes after hydration must not change the element.
     const early = useSyncExternalStore(noSubscription, onClient, onServer);
     const [fromServer] = useState(early);
-    const [slot] = useState(() => (isServer() ? null : document.createElement(BOUNDARY_TAG)));
+    const [slot] = useState(() => (isServer() ? null : createSlot()));
     // React components the Fluixi one renders join this tree here, under its providers.
     const [guests] = useState(() => new PortalHost());
     // Where the component reads its React children: Fluixi components among them mount there.
