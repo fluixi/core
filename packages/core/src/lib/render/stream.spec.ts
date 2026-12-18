@@ -3,7 +3,7 @@
  * then each boundary's content as it resolves, with its own data.
  */
 import { describe, expect, it } from 'vitest';
-import { createComponent } from '@fluixi/dom';
+import { createComponent, createNativeElement, waitForServer } from '@fluixi/dom';
 import { renderToStreamParts, type StreamPart } from '@fluixi/dom/server';
 import { createResource } from '@fluixi/reactive/signal';
 // Keeps the request across awaits, as a server does.
@@ -34,6 +34,22 @@ const render = async (app: () => unknown, timeout?: number) => {
 };
 
 describe('renderToStreamParts', () => {
+  it('sends a boundary once a guest rendered in it has written its markup', async () => {
+    // Like a Vue or React component in the boundary: its server render settles after the data.
+    const WithGuest = () => {
+      const [value] = createResource(() => later('data', 20));
+      return () => {
+        if (!value()) return undefined;
+        const host = createNativeElement('div') as unknown as { innerHTML: string };
+        waitForServer(later(null, 20).then(() => (host.innerHTML = 'guest markup')));
+        return host;
+      };
+    };
+    const { parts } = await render(() => createComponent(Suspense, { fallback: 'wait', children: createComponent(WithGuest, {}) }));
+    expect(parts.map((p) => p.kind)).toEqual(['shell', 'boundary']);
+    expect(parts[1]!.html).toBe('<div>guest markup</div>');
+  });
+
   it('sends the shell before a slow boundary, then the boundary with its data', async () => {
     const { parts, times } = await render(() => ['top ', createComponent(Suspense, { fallback: 'wait', children: createComponent(Slow('late', 60), {}) })]);
     expect(parts.map((p) => p.kind)).toEqual(['shell', 'boundary']);

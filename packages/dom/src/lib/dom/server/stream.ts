@@ -216,6 +216,18 @@ export async function streamRender(
       }
       await flush();
       probe();
+      // A Vue or React component in a boundary's content writes its markup when its own
+      // render settles, after the boundary's data: send the boundary once it has.
+      const guests = [...ctx.guests].filter((promise) => !settled.has(promise));
+      if (guests.length > 0) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([
+          Promise.allSettled(guests.map(track)),
+          new Promise<void>((resolve) => (timer = setTimeout(resolve, Math.max(0, deadline - Date.now())))),
+        ]);
+        clearTimeout(timer);
+        drop();
+      }
       let sent = false;
       for (const id of [...waiting]) {
         const entry = stream.byId.get(id)!;
