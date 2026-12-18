@@ -17,7 +17,8 @@ import { scopeEvents } from './events.js';
 import { setResourceIdSource, setServerDataGetter } from '@fluixi/reactive/signal';
 import { getServerData } from './server/fx-data.js';
 import { hydration, registerHydrationWalker, flushAfterHydrationPass, warnTextMismatch } from './hydration-state.js';
-import { clearHydrationKeys, indexHydrationKeys, keySalt, releaseKeyed, removeUnclaimedKeyed, resourceKey, useHydrationKeys } from './hydration-keys.js';
+import { clearHydrationKeys, indexHydrationKeys, keySalt, releaseKeyed, removeUnclaimedKeyed, resourceKey, swapHydrationKeys, useHydrationKeys } from './hydration-keys.js';
+import { createRoot, isSignal, untrack } from '@fluixi/reactive/signal';
 // `__DEV__` is folded by a build that defines it, so a bundler drops what it guards; without it
 // the check reads NODE_ENV. Written inline at each use: a bundler keeps a function whose only
 // caller sits behind an imported or local constant.
@@ -304,4 +305,65 @@ export function hydrateChildren(container: Element, build: () => unknown): void 
     // The outermost pass, when an element hydrates with no page pass around it.
     if (!previous.active) flushAfterHydrationPass();
   }
+}
+
+export interface HydrateRangeOptions {
+  /** The node before the range. The server's markup starts after it. */
+  start: Node;
+  /** The node after the range: what the tree builds later goes before it. */
+  end: Node;
+  /** Scopes resource ids, as in `hydrate`. */
+  resourceNamespace?: string;
+}
+
+/**
+ * Hydrate `code` over the server nodes between `start` and `end`, in a parent another framework
+ * owns, as `mount` renders there. Only the nodes in the range are adopted, against keys indexed
+ * from the range alone; events are delegated on the parent. The returned dispose ends the tree
+ * and removes the nodes between the two, which stay where they are.
+ */
+export function hydrateRange(code: unknown, { start, end, resourceNamespace }: HydrateRangeOptions): () => void {
+  const parent = end.parentNode;
+  if (!parent || start.parentNode !== parent) throw new Error('[fluixi] hydrateRange() needs start and end in one parent.');
+  ensureWalker();
+  useHydrationKeys();
+  const nodes: Node[] = [];
+  for (let node = start.nextSibling; node && node !== end; node = node.nextSibling) nodes.push(node);
+  const previous = { active: hydration.active, cursor: hydration.cursor, parents: hydration.parents, keys: swapHydrationKeys(nodes) };
+  hydration.active = true;
+  hydration.cursor = start.nextSibling;
+  hydration.parents = [];
+  if (resourceNamespace) {
+    let rid = 0;
+    setResourceIdSource(() => `${resourceNamespace}:r${rid++}`);
+    const data = getServerData();
+    setServerDataGetter(data ? (id) => (id in data ? { value: data[id] } : undefined) : null);
+  }
+  let disposeRoot: (() => void) | undefined;
+  try {
+    createRoot((dispose) => {
+      disposeRoot = dispose;
+      insert(parent, (typeof code === 'function' && !isSignal(code) ? untrack(code as () => unknown) : code) as never, end);
+    });
+    // The tree is built: server elements in the range that nothing claimed are stale.
+    removeUnclaimedKeyed();
+  } finally {
+    hydration.active = previous.active;
+    hydration.cursor = previous.cursor;
+    hydration.parents = previous.parents;
+    swapHydrationKeys(null, previous.keys);
+    if (!previous.active) flushAfterHydrationPass();
+  }
+  const releaseEvents = scopeEvents(parent);
+  return () => {
+    if (!disposeRoot) return;
+    disposeRoot();
+    disposeRoot = undefined;
+    releaseEvents();
+    for (let node: Node | null = start.nextSibling; node && node !== end; ) {
+      const next: Node | null = node.nextSibling;
+      parent.removeChild(node);
+      node = next;
+    }
+  };
 }

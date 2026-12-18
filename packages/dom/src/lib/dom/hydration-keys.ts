@@ -181,6 +181,23 @@ export function indexHydrationKeys(container: ParentNode): void {
   }
 }
 
+/**
+ * Index the keyed server elements in `nodes` and below them into an index of their own, and
+ * return the one it replaces. A range hydrates against its own keys: two Fluixi trees rendered
+ * apart, for two hosts in one parent, number their keys from the same root.
+ */
+export function swapHydrationKeys(nodes: Node[] | null, previous?: Map<string, Element> | null): Map<string, Element> | null {
+  const replaced = keyed_nodes;
+  keyed_nodes = nodes ? new Map() : (previous ?? null);
+  for (const node of nodes ?? []) {
+    if (node.nodeType !== 1) continue;
+    const key = (node as Element).getAttribute(HYDRATION_KEY);
+    if (key && !keyed_nodes!.has(key)) keyed_nodes!.set(key, node as Element);
+    indexHydrationKeys(node as Element);
+  }
+  return replaced;
+}
+
 /** Drop the index: hydration of the page is over. */
 export function clearHydrationKeys(): void {
   keyed_nodes = null;
