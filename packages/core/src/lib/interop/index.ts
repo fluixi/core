@@ -1,5 +1,6 @@
 import { createNativeElement, FOREIGN_ATTRIBUTE, type ComponentChild, getServerRender, insert, isHydrating, isServer, runWithoutHydration, scopeEvents, spread, waitForServer } from '@fluixi/dom';
 import { batch, effect, onCleanup, signal, untrack, type SignalHandle } from '@fluixi/reactive';
+import { readChildren } from '@fluixi/reactive/signal';
 import { onMount } from '../render/component.js';
 
 /** The element a boundary renders when the guest needs one, and the one that carries slots. */
@@ -263,9 +264,11 @@ export function boundary<C, P extends object = Record<string, unknown>>(
     const slots: Slots = {};
     if ('children' in all) {
       const slot = document.createElement(BOUNDARY_TAG);
+      // Read through `readChildren`: read inside the insert, they were built again each time
+      // what they rendered changed, an ErrorBoundary showing its fallback too.
       // The server never renders a boundary's children: built here while the page hydrates, they
       // would claim server nodes and hydration keys that belong to what follows the boundary.
-      runWithoutHydration(() => insert(slot, () => all.children as never));
+      runWithoutHydration(() => insert(slot, readChildren(() => all.children) as never));
       // The guest places the slot inside its own DOM, often in a portal, where its listeners
       // run first and some stop clicks from reaching the document (Headless UI's DialogPanel).
       onCleanup(scopeEvents(slot));

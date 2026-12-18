@@ -107,6 +107,32 @@ describe('boundary', () => {
     expect(container.querySelector(`${BOUNDARY_TAG} > ${BOUNDARY_TAG}`)?.textContent).toBe('two');
   });
 
+  it('reports a guest error to an ErrorBoundary in another guest\'s children, once', async () => {
+    const { renderer, log } = guest('element');
+    const reports: ((error: unknown) => void)[] = [];
+    const mount = renderer.mount;
+    renderer.mount = (target, component, props, options) => {
+      reports.push(options.onError);
+      return mount(target, component, props, options);
+    };
+    const Card = boundary<(p: object) => string, { children?: unknown }>(renderer, () => 'card');
+    const { container } = setup(() => Card({
+      get children() {
+        return ErrorBoundary({
+          fallback: (error: unknown) => `failed: ${(error as Error).message}`,
+          get children() { return Card({}); },
+        } as never);
+      },
+    }));
+    await tick();
+    expect(log.mounts).toBe(2);
+    // The inner guest mounts first.
+    reports[0](new Error('guest broke'));
+    await tick();
+    expect(container.textContent).toBe('cardfailed: guest broke');
+    expect(log.mounts).toBe(2);
+  });
+
   it('reports a guest error to the nearest ErrorBoundary', async () => {
     const { renderer, log } = guest('element');
     const Card = boundary<(p: object) => string>(renderer, () => 'card');
