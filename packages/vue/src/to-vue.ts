@@ -40,6 +40,12 @@ export interface ToVueOptions {
 
 type FluixiComponent<P> = (props: P) => unknown;
 
+/**
+ * A component's props, read from its type: inferring them from the argument fails for a generic
+ * component, whose type parameters then fall to their constraints here.
+ */
+type PropsOf<C> = C extends (props: infer P extends object) => unknown ? P : object;
+
 /** The scope of the Fluixi component whose Vue slot this is. */
 const SCOPE: InjectionKey<ChildrenScope> = Symbol('fluixi children scope');
 
@@ -57,7 +63,8 @@ const SCOPE: InjectionKey<ChildrenScope> = Symbol('fluixi children scope');
  * from `@fluixi/dom/server` once. The client hydrates that markup when `options.hydrate` fires.
  * A component with a default slot renders on the client only, for now.
  */
-export function toVue<P extends object>(component: FluixiComponent<P>, options: ToVueOptions = {}) {
+export function toVue<C extends FluixiComponent<any>>(component: C, options: ToVueOptions = {}) {
+  type P = PropsOf<C>;
   return defineComponent({
     name: `Fluixi${component.name || 'Component'}`,
     inheritAttrs: false,

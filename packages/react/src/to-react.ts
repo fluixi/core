@@ -28,6 +28,15 @@ export interface ToReactOptions {
 
 type FluixiComponent<P> = (props: P) => unknown;
 
+/**
+ * A component's props, read from its type: inferring them from the argument fails for a generic
+ * component, whose type parameters then fall to their constraints here.
+ */
+type PropsOf<C> = C extends (props: infer P extends object) => unknown ? P : object;
+
+/** The props a React element passes: the component's own, with React children. */
+type WithReactChildren<P> = P extends unknown ? Omit<P, 'children'> & { children?: ReactNode } : never;
+
 /** The scope of the Fluixi component whose React children these are. */
 const Scope = createContext<ChildrenScope | null>(null);
 
@@ -49,8 +58,9 @@ const onServer = () => true;
  * `@fluixi/dom/server` once. The client hydrates that markup when `options.hydrate` fires. A
  * component with React children renders on the client only, for now.
  */
-export function toReact<P extends object>(component: FluixiComponent<P>, options: ToReactOptions = {}) {
-  function FluixiComponent(props: P & { children?: ReactNode }) {
+export function toReact<C extends FluixiComponent<any>>(component: C, options: ToReactOptions = {}) {
+  type P = PropsOf<C>;
+  function FluixiComponent(props: WithReactChildren<P>) {
     const host = useRef<Element>(null);
     const bridge = useRef<PropsBridge<P>>(null);
     const id = useId();
