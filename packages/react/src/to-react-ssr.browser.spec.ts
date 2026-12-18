@@ -329,6 +329,27 @@ describe('toReact in a React server render', () => {
     await act(async () => root.unmount());
   });
 
+  it('lets a part read state its parent computes, on the server', () => {
+    const Picked = createFluixiContext<() => string>(() => 'none');
+    function Group(props: { value: string; children?: unknown }) {
+      const picked = memo(() => props.value.toUpperCase());
+      const ul = createNativeElement('ul');
+      insert(ul, () => createFluixiComponent(Picked.Provider, { value: picked, get children() { return props.children; } }));
+      return ul;
+    }
+    function Item(props: { value: string }) {
+      const picked = useFluixiContext(Picked);
+      const li = createNativeElement('li');
+      insert(li, () => `${props.value}:${picked() === props.value.toUpperCase() ? 'on' : 'off'}`);
+      return li;
+    }
+    const FxGroup = toReact(Group);
+    const FxItem = toReact(Item);
+    const html = spliceServerHtml(serverRender(h(FxGroup, { value: 'b' }, h(FxItem, { value: 'a' }), h(FxItem, { value: 'b' }))));
+    expect(html).toContain('a:off');
+    expect(html).toContain('b:on');
+  });
+
   it('says so when the server HTML was not spliced', async () => {
     const FxBox = toReact(Box, { hydrate: 'load' });
     const app = h(FxBox, null, h('b', null, 'child'));

@@ -15,7 +15,7 @@ import {
   withGuestHost,
 } from '@fluixi/core/interop';
 import { createNativeElement, hydrate, isServer, mount, spread } from '@fluixi/dom';
-import { createChildOwner, type Owner } from '@fluixi/reactive/signal';
+import { createChildOwner, disposeScope, type Owner } from '@fluixi/reactive/signal';
 import { keepAfter } from './keep-after.js';
 import { PortalHost, Portals } from './portal-host.js';
 import { reactRenderer } from './renderer.js';
@@ -178,6 +178,13 @@ export function toReact<C extends FluixiComponent<any>>(component: C, options: T
 }
 
 /**
+ * How long a component's server state outlives its markup, so React can render the children
+ * that read it. React gives no signal when a request's render is over; a child that suspends
+ * renders after the shell, within React Router's stream timeout and well within this.
+ */
+const KEEP_FOR_CHILDREN_MS = 60_000;
+
+/**
  * The component's markup on the server. `scope` records where it places its children, so a
  * component React renders among them reads the context there, as on the client; `outer` is the
  * scope of the component this one is a child of.
@@ -191,10 +198,11 @@ function serverHtml<P extends object>(
   const own = propsBridge<P>(scope);
   let parent: Owner | null = null;
   outer?.watch((at) => (parent = at))();
+  // Below the parent's kept owner, a child goes when its parent goes. A component with children
+  // keeps its own state past the end of its string render, for those children to read.
+  const owner = parent ? createChildOwner(parent) : scope ? keep() : null;
   return renderForHost('React', () =>
-    // The parent's render has ended and disposed its owner, under which nothing computes any
-    // more: a new owner below it keeps the context and runs.
-    underOwner(parent && createChildOwner(parent), () => {
+    underOwner(owner, () => {
       // An empty element where the component places its children: React fills it.
       const slot = scope ? createNativeElement(BOUNDARY_TAG) : undefined;
       if (slot) spread({ element: slot, props: { [SLOT_ATTRIBUTE]: '' } });
@@ -213,4 +221,12 @@ function serverSlot(anchor: Element): Element | undefined {
     if (element.parentElement?.closest(`[${SLOT_ATTRIBUTE}], ${BOUNDARY_TAG}[${SERVER_RENDERED_ATTRIBUTE}]`) === anchor) return element;
   }
   return undefined;
+}
+
+/** An owner no render disposes, disposed once React is done with it. */
+function keep(): Owner {
+  const owner = createChildOwner(null);
+  const timer = setTimeout(() => disposeScope(owner), KEEP_FOR_CHILDREN_MS);
+  (timer as { unref?: () => void }).unref?.();
+  return owner;
 }
