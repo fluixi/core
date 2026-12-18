@@ -150,7 +150,17 @@ export class Computed<T> extends Source {
 
   /** Settle, if CHECK, verify sources; if DIRTY (or never run), recompute. */
   override updateIfNecessary(): void {
-    if (this._disposed) return;
+    if (this._disposed) {
+      // Disposed before anything read it: work the value out once, then unlink again. A memo
+      // handed to code that reads it later (a guest's server render, after an await) read as
+      // `undefined` otherwise.
+      if (!this._initialized) {
+        this._disposed = false;
+        this.recompute();
+        this.dispose();
+      }
+      return;
+    }
     if (this.state === CHECK) {
       // Pull each source; if one recomputes to a new value it will have flipped
       // us to DIRTY (markDirty), so stop early.
