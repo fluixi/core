@@ -6,7 +6,8 @@
  * document, a handler in the tree ran after the host framework's listener at its root:
  * a parent's click handler fired first and `stopPropagation` in the tree could not stop it.
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createNativeElement, hydrate, renderToString } from '@fluixi/dom';
 import { signal } from '@fluixi/reactive';
 import { mount } from './runtime.js';
 import { addDelegatedEventListener, delegateEvents } from './events.js';
@@ -156,5 +157,36 @@ describe('mount', () => {
     el.removeEventListener('click', stop, true);
     el.click();
     expect(log).toEqual(['fluixi', 'host']);
+  });
+});
+
+describe('mount during a hydration', () => {
+  /** A page whose render mounts a tree into a guest element, as a parent reading its children does. */
+  function Page(guest: Element | null) {
+    const root = createNativeElement('div') as Element;
+    if (guest) mount(() => createNativeElement('b'), { parent: guest });
+    const p = createNativeElement('p') as Element;
+    insert(p, 'server', null);
+    insert(root, p, null);
+    return root;
+  }
+
+  it('builds its own nodes and leaves the server markup to the hydration', () => {
+    const container = document.createElement('main');
+    container.innerHTML = renderToString(() => Page(null));
+    document.body.append(container);
+    const p = container.querySelector('p')!;
+    const guest = document.createElement('section');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const dispose = hydrate(() => Page(guest), container);
+      expect(warn).not.toHaveBeenCalled();
+      expect(guest.querySelector('b')).not.toBeNull();
+      expect(container.querySelector('p')).toBe(p);
+      dispose();
+    } finally {
+      warn.mockRestore();
+      container.remove();
+    }
   });
 });

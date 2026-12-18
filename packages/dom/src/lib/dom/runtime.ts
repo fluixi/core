@@ -7,7 +7,7 @@
  * in `props.ts`, delegated events in `events.ts`, `mergeProps` and `splitProps` in
  * `merge-props.ts`. What they share is in `internal.ts`, which the package does not export.
  */
-import { hydrationKeys, HYDRATION_KEY, hydration, getHydrationWalker, HOLE_TAG } from './hydration-state.js';
+import { hydrationKeys, HYDRATION_KEY, hydration, getHydrationWalker, HOLE_TAG, runWithoutHydration } from './hydration-state.js';
 import { isServer, getServerNodes, isDomNode } from './server/host.js';
 import { SVG_NAMESPACE } from '@utilsbi/html';
 import { isDevelopment } from './dev-env.js';
@@ -246,10 +246,14 @@ export function mount(code: unknown, { parent, before = null }: MountOptions): (
   parent.insertBefore(end, before);
   const releaseEvents = scopeEvents(parent);
   let disposeRoot: (() => void) | undefined;
-  createRoot((dispose) => {
-    disposeRoot = dispose;
-    insert(parent, (typeof code === 'function' && !isSignal(code) ? untrack(code as () => unknown) : code) as any, end);
-  });
+  // A new tree, even when a hydration is running around the call (a parent reading the
+  // children a host placed): its nodes are built, never claimed from the server markup.
+  runWithoutHydration(() =>
+    createRoot((dispose) => {
+      disposeRoot = dispose;
+      insert(parent, (typeof code === 'function' && !isSignal(code) ? untrack(code as () => unknown) : code) as any, end);
+    }),
+  );
   return () => {
     if (!disposeRoot) return;
     disposeRoot();
