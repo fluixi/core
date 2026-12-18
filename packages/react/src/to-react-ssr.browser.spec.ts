@@ -2,7 +2,8 @@ import { createContext, createElement as h, Suspense, useContext, useState } fro
 import { hydrateRoot } from 'react-dom/client';
 import { renderToReadableStream, renderToString } from 'react-dom/server';
 import { act } from 'react';
-import { addDelegatedEventListener, createNativeElement, insert, setServerMode } from '@fluixi/dom';
+import { addDelegatedEventListener, createComponent as createFluixiComponent, createNativeElement, insert, setServerMode } from '@fluixi/dom';
+import { createContext as createFluixiContext, useContext as useFluixiContext } from '@fluixi/core';
 import { installServerRenderer } from '@fluixi/dom/server';
 import { signal } from '@fluixi/reactive';
 import { captureWarnings, container, settle } from '../test/fixtures.js';
@@ -289,6 +290,41 @@ describe('toReact in a React server render', () => {
     expect(el.querySelector('img')).toBeNull();
     expect(el.querySelector('strong')!.textContent).toBe(title);
     expect(el.querySelector('[data-fx-slot] b')!.textContent).toBe('child');
+  });
+
+  it('renders a part inside its parent with the context of its parent, on the server and after hydration', async () => {
+    const Tone = createFluixiContext('none');
+    function Panel(props: { tone: string; children?: unknown }) {
+      fluixi.mounts++;
+      const section = createNativeElement('section');
+      insert(section, () => createFluixiComponent(Tone.Provider, { get value() { return props.tone; }, get children() { return props.children; } }));
+      return section;
+    }
+    function Part() {
+      fluixi.mounts++;
+      const tone = useFluixiContext(Tone);
+      const em = createNativeElement('em');
+      insert(em, () => `tone:${tone}`);
+      return em;
+    }
+    const FxPanel = toReact(Panel, { hydrate: 'load' });
+    const FxPart = toReact(Part, { hydrate: 'load' });
+    const app = h(FxPanel, { tone: 'warm' }, h(FxPart));
+    const html = spliceServerHtml(serverRender(app));
+    expect(html).toContain('tone:warm');
+    const el = container();
+    el.innerHTML = html;
+    fluixi.mounts = 0;
+    const recoverable: unknown[] = [];
+    let root!: ReturnType<typeof hydrateRoot>;
+    await act(async () => {
+      root = hydrateRoot(el, app, { onRecoverableError: (error) => void recoverable.push(error) });
+    });
+    await settle();
+    expect(recoverable).toEqual([]);
+    expect(el.querySelectorAll('em')).toHaveLength(1);
+    expect(el.querySelector('em')!.textContent).toBe('tone:warm');
+    await act(async () => root.unmount());
   });
 
   it('says so when the server HTML was not spliced', async () => {

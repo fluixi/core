@@ -15,6 +15,7 @@ import {
   withGuestHost,
 } from '@fluixi/core/interop';
 import { createNativeElement, hydrate, isServer, mount, spread } from '@fluixi/dom';
+import type { Owner } from '@fluixi/reactive/signal';
 import { keepAfter } from './keep-after.js';
 import { PortalHost, Portals } from './portal-host.js';
 import { reactRenderer } from './renderer.js';
@@ -152,7 +153,7 @@ export function toReact<C extends FluixiComponent<any>>(component: C, options: T
     if (fromServer) {
       // The markup is React's to send and Fluixi's to adopt: React leaves an element's content
       // alone when it comes through dangerouslySetInnerHTML and stays the same.
-      const html = isServer() ? serverHtml(component, next as P, hasChildren) : undefined;
+      const html = isServer() ? serverHtml(component, next as P, hasChildren ? scope : undefined, outer) : undefined;
       const parts = hasChildren && html !== undefined ? splitAtSlot(html) : undefined;
       const own = { ref: host, style: { display: 'contents' }, suppressHydrationWarning: true };
       const sent = html === undefined ? {} : { [SERVER_RENDERED_ATTRIBUTE]: '' };
@@ -162,7 +163,7 @@ export function toReact<C extends FluixiComponent<any>>(component: C, options: T
             BOUNDARY_TAG,
             { ...own, ...sent },
             createElement('template', { [OPEN_ATTRIBUTE]: parts.before }),
-            children,
+            createElement(Scope.Provider, { value: scope }, children),
             createElement('template', { [CLOSE_ATTRIBUTE]: parts.after }),
           )
         : createElement(BOUNDARY_TAG, { ...own, ...sent, dangerouslySetInnerHTML: { __html: html ?? '' } });
@@ -176,15 +177,29 @@ export function toReact<C extends FluixiComponent<any>>(component: C, options: T
   return FluixiComponent;
 }
 
-function serverHtml<P extends object>(component: FluixiComponent<P>, props: P, withChildren: boolean): string | undefined {
-  const own = propsBridge<P>();
-  return renderForHost('React', () => {
-    // An empty element where the component places its children: React fills it.
-    const slot = withChildren ? createNativeElement(BOUNDARY_TAG) : undefined;
-    if (slot) spread({ element: slot, props: { [SLOT_ATTRIBUTE]: '' } });
-    own.write(slot ? { ...(props as Record<string, unknown>), children: slot } : (props as Record<string, unknown>));
-    return component(own.props);
-  });
+/**
+ * The component's markup on the server. `scope` records where it places its children, so a
+ * component React renders among them reads the context there, as on the client; `outer` is the
+ * scope of the component this one is a child of.
+ */
+function serverHtml<P extends object>(
+  component: FluixiComponent<P>,
+  props: P,
+  scope: ChildrenScope | undefined,
+  outer: ChildrenScope | null,
+): string | undefined {
+  const own = propsBridge<P>(scope);
+  let owner: Owner | null = null;
+  outer?.watch((at) => (owner = at))();
+  return renderForHost('React', () =>
+    underOwner(owner, () => {
+      // An empty element where the component places its children: React fills it.
+      const slot = scope ? createNativeElement(BOUNDARY_TAG) : undefined;
+      if (slot) spread({ element: slot, props: { [SLOT_ATTRIBUTE]: '' } });
+      own.write(slot ? { ...(props as Record<string, unknown>), children: slot } : (props as Record<string, unknown>));
+      return component(own.props);
+    }),
+  );
 }
 
 /** The slot the server rendered for this component's children, not one of a component inside it. */
