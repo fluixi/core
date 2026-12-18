@@ -1,11 +1,12 @@
-import { createElement as h, useState } from 'react';
+import { createContext, createElement as h, Suspense, useContext, useState } from 'react';
 import { hydrateRoot } from 'react-dom/client';
-import { renderToString } from 'react-dom/server';
+import { renderToReadableStream, renderToString } from 'react-dom/server';
 import { act } from 'react';
 import { addDelegatedEventListener, createNativeElement, insert, setServerMode } from '@fluixi/dom';
 import { installServerRenderer } from '@fluixi/dom/server';
 import { signal } from '@fluixi/reactive';
 import { captureWarnings, container, settle } from '../test/fixtures.js';
+import { createServerHtmlSplicer, serverHtmlSpliceStream, spliceServerHtml } from './splice.js';
 import { toReact } from './to-react.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -113,23 +114,200 @@ describe('toReact in a React server render', () => {
     expect(fluixi.mounts).toBe(0);
   });
 
-  it('renders a component with React children on the client', async () => {
+  it('sends React children inside the Fluixi markup, with React context, and hydrates both', async () => {
     const FxBox = toReact(Box, { hydrate: 'load' });
-    const app = h(FxBox, null, h('b', null, 'child'));
-    const html = serverRender(app);
-    expect(html).not.toContain('data-fx-ssr');
+    const FxCounter = toReact(Counter, { hydrate: 'load' });
+    const Theme = createContext('none');
+    function Child() {
+      const theme = useContext(Theme);
+      const [n, set] = useState(0);
+      return h('button', { className: 'react', onClick: () => set(n + 1) }, `${theme}:${n}`);
+    }
+    const app = h(Theme.Provider, { value: 'dark' }, h('main', null, h(FxBox, null, h(Child), h(FxCounter, { label: 'inner' }))));
+    const raw = serverRender(app);
+    expect(raw).toContain('<template data-fx-open=');
+    const html = spliceServerHtml(raw);
+    expect(html).not.toContain('data-fx-open');
+    expect(html).not.toContain('data-fx-close');
+    // Read with no script: the React child and the inner Fluixi component sit inside Box's div.
+    const page = document.createElement('div');
+    page.innerHTML = html;
+    expect(page.querySelector('fluixi-boundary > div > [data-fx-slot] > button.react')!.textContent).toBe('dark:0');
+    expect(page.querySelector('[data-fx-slot] fluixi-boundary > button')!.textContent).toBe('inner:0');
+
+    const el = container();
+    el.innerHTML = html;
+    const div = el.querySelector('fluixi-boundary > div')!;
+    fluixi.mounts = 0;
+    const warnings = captureWarnings();
+    const recoverable: unknown[] = [];
+    let root!: ReturnType<typeof hydrateRoot>;
+    await act(async () => {
+      root = hydrateRoot(el, app, { onRecoverableError: (error) => void recoverable.push(error) });
+    });
+    await settle();
+    warnings.restore();
+    expect(recoverable).toEqual([]);
+    expect(warnings.messages).toEqual([]);
+    expect(fluixi.mounts).toBe(2);
+    expect(el.querySelector('fluixi-boundary > div')).toBe(div);
+    expect(div.querySelectorAll('button.react')).toHaveLength(1);
+    const react = div.querySelector<HTMLButtonElement>('button.react')!;
+    await act(async () => react.click());
+    expect(react.textContent).toBe('dark:1');
+    const inner = [...div.querySelectorAll('button')].find((b) => !b.classList.contains('react'))!;
+    inner.click();
+    expect(inner.textContent).toBe('inner:1');
+    expect(div.querySelectorAll('button')).toHaveLength(2);
+    await act(async () => root.unmount());
+    expect(el.innerHTML).toBe('');
+  });
+
+  it('leaves the children as the server sent them until the component hydrates', async () => {
+    const FxBox = toReact(Box);
+    const app = h('main', null, h(FxBox, null, h('b', null, 'child')));
+    const el = container();
+    el.innerHTML = spliceServerHtml(serverRender(app));
+    const child = el.querySelector('b')!;
+    fluixi.mounts = 0;
+    let root!: ReturnType<typeof hydrateRoot>;
+    await act(async () => {
+      root = hydrateRoot(el, app);
+    });
+    expect(fluixi.mounts).toBe(0);
+    expect(el.querySelector('b')).toBe(child);
+    await new Promise((resolve) => requestIdleCallback(() => setTimeout(resolve, 20)));
+    expect(fluixi.mounts).toBe(1);
+    expect(el.querySelectorAll('b')).toHaveLength(1);
+    expect(el.querySelector('fluixi-boundary > div > fluixi-boundary > b')!.textContent).toBe('child');
+    await act(async () => root.unmount());
+  });
+
+  it('sends no children when the component does not place them, and renders them once it does', async () => {
+    const open = signal(false);
+    function Disclosure(props: { children?: unknown }) {
+      fluixi.mounts++;
+      const div = createNativeElement('div');
+      insert(div, () => (open() ? props.children : 'closed'));
+      return div;
+    }
+    const FxDisclosure = toReact(Disclosure, { hydrate: 'load' });
+    const app = h(FxDisclosure, null, h('b', null, 'child'));
+    const html = spliceServerHtml(serverRender(app));
+    expect(html).toContain('closed');
     expect(html).not.toContain('child');
     const el = container();
     el.innerHTML = html;
-    fluixi.mounts = 0;
     const recoverable: unknown[] = [];
     let root!: ReturnType<typeof hydrateRoot>;
     await act(async () => {
       root = hydrateRoot(el, app, { onRecoverableError: (error) => void recoverable.push(error) });
     });
     expect(recoverable).toEqual([]);
-    expect(fluixi.mounts).toBe(1);
-    expect(el.querySelector('fluixi-boundary > div > fluixi-boundary > b')!.textContent).toBe('child');
+    await act(async () => open.set(true));
+    expect(el.querySelector('div b')!.textContent).toBe('child');
+    await act(async () => root.unmount());
+  });
+
+  it('splices a render that arrives in chunks the same as a whole one', () => {
+    const FxBox = toReact(Box);
+    const raw = serverRender(h('main', null, h(FxBox, null, h('i', null, 'a "quoted" <child> & more')), h(FxBox, null, 'two')));
+    const whole = spliceServerHtml(raw);
+    for (const size of [1, 3, 7, 64]) {
+      const splicer = createServerHtmlSplicer();
+      let out = '';
+      for (let at = 0; at < raw.length; at += size) out += splicer.write(raw.slice(at, at + size));
+      out += splicer.end();
+      expect(out).toBe(whole);
+    }
+    expect(whole).toContain('a &quot;quoted&quot; &lt;child&gt; &amp; more');
+    expect(whole.match(/data-fx-slot/g)).toHaveLength(2);
+  });
+
+  it('gives nested components with children their own slots', async () => {
+    const Outer = toReact(Box, { hydrate: 'load' });
+    const Inner = toReact(Box, { hydrate: 'load' });
+    const app = h(Outer, null, h('i', null, 'one'), h(Inner, null, h('b', null, 'two')));
+    const el = container();
+    el.innerHTML = spliceServerHtml(serverRender(app));
+    expect(el.querySelectorAll('[data-fx-slot]')).toHaveLength(2);
+    fluixi.mounts = 0;
+    const recoverable: unknown[] = [];
+    let root!: ReturnType<typeof hydrateRoot>;
+    await act(async () => {
+      root = hydrateRoot(el, app, { onRecoverableError: (error) => void recoverable.push(error) });
+    });
+    await settle();
+    expect(recoverable).toEqual([]);
+    expect(fluixi.mounts).toBe(2);
+    expect(el.querySelectorAll('i')).toHaveLength(1);
+    expect(el.querySelectorAll('b')).toHaveLength(1);
+    expect(el.querySelector('div i + fluixi-boundary div b, div i ~ * b')!.textContent).toBe('two');
+    await act(async () => root.unmount());
+    expect(el.innerHTML).toBe('');
+  });
+
+  it('splices a streamed render whose children suspend', async () => {
+    let resolve!: () => void;
+    const ready = new Promise<void>((r) => (resolve = r));
+    let done = false;
+    function Late() {
+      if (!done) throw ready.then(() => void (done = true));
+      return h('b', null, 'late');
+    }
+    const FxBox = toReact(Box);
+    const app = h('main', null, h(FxBox, null, h(Suspense, { fallback: h('i', null, 'wait') }, h(Late))));
+    setServerMode(true);
+    let stream: ReadableStream<Uint8Array>;
+    try {
+      stream = await renderToReadableStream(app);
+    } finally {
+      setServerMode(false);
+    }
+    setTimeout(resolve, 10);
+    const html = await new Response(stream.pipeThrough(serverHtmlSpliceStream())).text();
+    expect(html).not.toContain('data-fx-open');
+    const el = container();
+    el.innerHTML = html;
+    expect(el.querySelector('fluixi-boundary > div > [data-fx-slot]')).not.toBeNull();
+    expect(html).toContain('late');
+  });
+
+  it('keeps hostile text in the Fluixi markup as text', () => {
+    function Panel(props: { title: string; children?: unknown }) {
+      const div = createNativeElement('div');
+      const strong = createNativeElement('strong');
+      insert(strong, () => props.title);
+      insert(div, strong, null);
+      insert(div, () => props.children, null);
+      return div;
+    }
+    const FxPanel = toReact(Panel);
+    const title = '"></template><img src=x onerror="window.__hit=1">&amp;';
+    const el = container();
+    el.innerHTML = spliceServerHtml(serverRender(h(FxPanel, { title }, h('b', null, 'child'))));
+    expect(el.querySelector('img')).toBeNull();
+    expect(el.querySelector('strong')!.textContent).toBe(title);
+    expect(el.querySelector('[data-fx-slot] b')!.textContent).toBe('child');
+  });
+
+  it('says so when the server HTML was not spliced', async () => {
+    const FxBox = toReact(Box, { hydrate: 'load' });
+    const app = h(FxBox, null, h('b', null, 'child'));
+    const el = container();
+    el.innerHTML = serverRender(app);
+    const errors: unknown[] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => void errors.push(args.join(' '));
+    let root!: ReturnType<typeof hydrateRoot>;
+    try {
+      await act(async () => {
+        root = hydrateRoot(el, app);
+      });
+    } finally {
+      console.error = original;
+    }
+    expect(errors.some((e) => String(e).includes('spliceServerHtml'))).toBe(true);
     await act(async () => root.unmount());
   });
 

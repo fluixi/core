@@ -1,5 +1,5 @@
 import { createContext, createElement, Fragment, useContext, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import {
   BOUNDARY_TAG,
   ChildrenScope,
@@ -14,10 +14,11 @@ import {
   whenTriggered,
   withGuestHost,
 } from '@fluixi/core/interop';
-import { hydrate, isServer, mount } from '@fluixi/dom';
+import { createNativeElement, hydrate, isServer, mount, spread } from '@fluixi/dom';
 import { keepAfter } from './keep-after.js';
 import { PortalHost, Portals } from './portal-host.js';
 import { reactRenderer } from './renderer.js';
+import { CLOSE_ATTRIBUTE, OPEN_ATTRIBUTE, SLOT_ATTRIBUTE, splitAtSlot } from './splice.js';
 
 export interface ToReactOptions {
   /** `auto` places the component's nodes among its React siblings; `boundary` wraps them in `<fluixi-boundary>`. */
@@ -55,8 +56,12 @@ const onServer = () => true;
  *
  * In a React server render the component renders in a `<fluixi-boundary>`: React has no way to
  * send markup without an element. The server entry calls `installServerRenderer()` from
- * `@fluixi/dom/server` once. The client hydrates that markup when `options.hydrate` fires. A
- * component with React children renders on the client only, for now.
+ * `@fluixi/dom/server` once. The client hydrates that markup when `options.hydrate` fires.
+ *
+ * React children render on the server too, with React's context, inside the Fluixi markup: the
+ * server passes its HTML through `spliceServerHtml` or `serverHtmlSpliceStream`, which put the
+ * Fluixi markup around them. Until the component hydrates, its children are the server's HTML;
+ * then React renders them where they stand.
  */
 export function toReact<C extends FluixiComponent<any>>(component: C, options: ToReactOptions = {}) {
   type P = PropsOf<C>;
@@ -81,6 +86,8 @@ export function toReact<C extends FluixiComponent<any>>(component: C, options: T
     const wrapped = fromServer || options.container === 'boundary';
     // The server sent no children: hydration must not meet the portal that carries them.
     const [portalReady, setPortalReady] = useState(!fromServer);
+    // The server sent the children in the Fluixi markup: they stay there until it hydrates.
+    const held = useRef(false);
 
     useLayoutEffect(() => {
       styleBoundaries();
@@ -100,11 +107,23 @@ export function toReact<C extends FluixiComponent<any>>(component: C, options: T
       };
       const place = () => {
         if (anchor.hasAttribute(SERVER_RENDERED_ATTRIBUTE)) {
+          const server = slot ? serverSlot(anchor) : undefined;
           anchor.removeAttribute(SERVER_RENDERED_ATTRIBUTE);
+          held.current = !!server;
+          let inEffect = true;
           cancel = whenTriggered(options.hydrate ?? 'idle', anchor, () => {
+            if (server && slot) {
+              // The client's slot takes the server's place; React renders the children into it
+              // before Fluixi adopts the markup around it, in one task, so nothing flashes.
+              server.replaceWith(slot);
+              held.current = false;
+              if (inEffect) setPortalReady(true);
+              else flushSync(() => setPortalReady(true));
+            }
             // Its own resource ids: the page's server data belongs to the page's root.
             dispose = hydrate(code, anchor, { resourceNamespace: `fx-react${id}`, scope: true });
           });
+          inEffect = false;
         } else if (wrapped) {
           dispose = mount(code, { parent: anchor });
         } else {
@@ -125,7 +144,7 @@ export function toReact<C extends FluixiComponent<any>>(component: C, options: T
 
     useLayoutEffect(() => {
       bridge.current?.write(next);
-      if (!portalReady) setPortalReady(true);
+      if (!portalReady && !held.current) setPortalReady(true);
     });
 
     const portal = hasChildren && slot && portalReady ? createPortal(createElement(Scope.Provider, { value: scope }, children), slot) : null;
@@ -133,14 +152,20 @@ export function toReact<C extends FluixiComponent<any>>(component: C, options: T
     if (fromServer) {
       // The markup is React's to send and Fluixi's to adopt: React leaves an element's content
       // alone when it comes through dangerouslySetInnerHTML and stays the same.
-      const html = isServer() && !hasChildren ? serverHtml(component, next as P) : undefined;
-      anchor = createElement(BOUNDARY_TAG, {
-        ref: host,
-        style: { display: 'contents' },
-        suppressHydrationWarning: true,
-        dangerouslySetInnerHTML: { __html: html ?? '' },
-        ...(html === undefined ? {} : { [SERVER_RENDERED_ATTRIBUTE]: '' }),
-      });
+      const html = isServer() ? serverHtml(component, next as P, hasChildren) : undefined;
+      const parts = hasChildren && html !== undefined ? splitAtSlot(html) : undefined;
+      const own = { ref: host, style: { display: 'contents' }, suppressHydrationWarning: true };
+      const sent = html === undefined ? {} : { [SERVER_RENDERED_ATTRIBUTE]: '' };
+      anchor = parts
+        ? // React renders the children here, with its context; the splice puts the markup around them.
+          createElement(
+            BOUNDARY_TAG,
+            { ...own, ...sent },
+            createElement('template', { [OPEN_ATTRIBUTE]: parts.before }),
+            children,
+            createElement('template', { [CLOSE_ATTRIBUTE]: parts.after }),
+          )
+        : createElement(BOUNDARY_TAG, { ...own, ...sent, dangerouslySetInnerHTML: { __html: html ?? '' } });
     } else {
       anchor = createElement(wrapped ? BOUNDARY_TAG : 'template', { ref: host });
     }
@@ -151,8 +176,24 @@ export function toReact<C extends FluixiComponent<any>>(component: C, options: T
   return FluixiComponent;
 }
 
-function serverHtml<P extends object>(component: FluixiComponent<P>, props: P): string | undefined {
+function serverHtml<P extends object>(component: FluixiComponent<P>, props: P, withChildren: boolean): string | undefined {
   const own = propsBridge<P>();
-  own.write(props as Record<string, unknown>);
-  return renderForHost('React', () => component(own.props));
+  return renderForHost('React', () => {
+    // An empty element where the component places its children: React fills it.
+    const slot = withChildren ? createNativeElement(BOUNDARY_TAG) : undefined;
+    if (slot) spread({ element: slot, props: { [SLOT_ATTRIBUTE]: '' } });
+    own.write(slot ? { ...(props as Record<string, unknown>), children: slot } : (props as Record<string, unknown>));
+    return component(own.props);
+  });
+}
+
+/** The slot the server rendered for this component's children, not one of a component inside it. */
+function serverSlot(anchor: Element): Element | undefined {
+  if (anchor.querySelector(`template[${OPEN_ATTRIBUTE}]`)) {
+    console.error('[fluixi] A toReact component with React children was server rendered, but the HTML was not spliced. Pass it through spliceServerHtml() or serverHtmlSpliceStream() from @fluixi/react.');
+  }
+  for (const element of anchor.querySelectorAll(`[${SLOT_ATTRIBUTE}]`)) {
+    if (element.parentElement?.closest(`[${SLOT_ATTRIBUTE}], ${BOUNDARY_TAG}[${SERVER_RENDERED_ATTRIBUTE}]`) === anchor) return element;
+  }
+  return undefined;
 }
