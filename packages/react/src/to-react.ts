@@ -1,4 +1,4 @@
-import { createElement, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createElement, Fragment, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
   BOUNDARY_TAG,
@@ -10,9 +10,12 @@ import {
   SERVER_RENDERED_ATTRIBUTE,
   styleBoundaries,
   whenTriggered,
+  withGuestHost,
 } from '@fluixi/core/interop';
 import { hydrate, isServer, mount } from '@fluixi/dom';
 import { keepAfter } from './keep-after.js';
+import { PortalHost, Portals } from './portal-host.js';
+import { reactRenderer } from './renderer.js';
 
 export interface ToReactOptions {
   /** `auto` places the component's nodes among its React siblings; `boundary` wraps them in `<fluixi-boundary>`. */
@@ -51,6 +54,8 @@ export function toReact<P extends object>(component: FluixiComponent<P>, options
     const early = useSyncExternalStore(noSubscription, onClient, onServer);
     const [fromServer] = useState(early);
     const [slot] = useState(() => (isServer() ? null : document.createElement(BOUNDARY_TAG)));
+    // React components the Fluixi one renders join this tree here, under its providers.
+    const [guests] = useState(() => new PortalHost());
     const { children, ...rest } = props;
     const next = rest as Record<string, unknown>;
     const hasChildren = children !== undefined;
@@ -65,7 +70,7 @@ export function toReact<P extends object>(component: FluixiComponent<P>, options
       const own = propsBridge<P>();
       own.write(next);
       bridge.current = own;
-      const code = () => component(own.props);
+      const code = withGuestHost(reactRenderer, guests, () => component(own.props));
       let dispose: (() => void) | undefined;
       let cancel: (() => void) | undefined;
       let stop: (() => void) | undefined;
@@ -112,7 +117,7 @@ export function toReact<P extends object>(component: FluixiComponent<P>, options
     } else {
       anchor = createElement(wrapped ? BOUNDARY_TAG : 'template', { ref: host });
     }
-    return portal ? [anchor, portal] : anchor;
+    return createElement(Fragment, null, anchor, portal, createElement(Portals, { host: guests }));
   }
 
   FluixiComponent.displayName = `Fluixi(${component.name || 'Component'})`;

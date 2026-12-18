@@ -19,8 +19,11 @@ import {
   SERVER_RENDERED_ATTRIBUTE,
   styleBoundaries,
   whenTriggered,
+  withGuestHost,
 } from '@fluixi/core/interop';
 import { hydrate, hydrateRange, isServer, mount } from '@fluixi/dom';
+import { TeleportHost } from './teleport-host.js';
+import { vueRenderer } from './renderer.js';
 import { hydratingRangeVNode, opensRange, rangeEnd, rangeVNode, serverRangeVNode } from './range.js';
 
 export interface ToVueOptions {
@@ -60,6 +63,8 @@ export function toVue<P extends object>(component: FluixiComponent<P>, options: 
       const open = !wrapped && !isServer() ? (instance.vnode.el as Node | null)?.nextSibling ?? null : null;
       const hydrating = opensRange(open) ? hydratingRangeVNode(open) : null;
       const bridge = propsBridge<P>();
+      // Vue components the Fluixi one renders join this app here, under what it provides.
+      const guests = new TeleportHost();
       const slot = isServer() ? null : document.createElement(BOUNDARY_TAG);
       // Vue's attrs are not reactive: read them again before each update the parent causes.
       const read = () => {
@@ -78,7 +83,7 @@ export function toVue<P extends object>(component: FluixiComponent<P>, options: 
       onMounted(() => {
         styleBoundaries();
         teleport.value = true;
-        const code = () => component(bridge.props);
+        const code = withGuestHost(vueRenderer, guests, () => component(bridge.props));
         const el = host.value;
         if (el?.hasAttribute(SERVER_RENDERED_ATTRIBUTE)) {
           el.removeAttribute(SERVER_RENDERED_ATTRIBUTE);
@@ -121,7 +126,7 @@ export function toVue<P extends object>(component: FluixiComponent<P>, options: 
           // No children and no innerHTML: Vue then leaves the server's content to Fluixi.
           anchor = h(BOUNDARY_TAG, { ref: host, style: 'display:contents' });
         }
-        return [anchor, slots.default && slot && teleport.value ? h(Teleport, { to: slot }, slots.default()) : null];
+        return [anchor, slots.default && slot && teleport.value ? h(Teleport, { to: slot }, slots.default()) : null, ...guests.render()];
       };
     },
   });

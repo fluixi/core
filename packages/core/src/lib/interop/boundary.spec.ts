@@ -156,3 +156,36 @@ describe('boundary', () => {
     expect(log.unmounts).toBe(1);
   });
 });
+
+describe('guest hosts', () => {
+  it('hands a guest inside another guest of its framework the outer one\'s host', async () => {
+    const parents: unknown[] = [];
+    const hosts: object[] = [];
+    const { renderer } = guest('element');
+    const mount = renderer.mount;
+    renderer.createHost = () => {
+      const host = { n: hosts.length };
+      hosts.push(host);
+      return host;
+    };
+    renderer.mount = (target, component, props, options) => {
+      parents.push(options.parent);
+      return mount(target, component, props, options);
+    };
+    const Card = boundary<(p: { label: string }) => string, { label: string; children?: unknown }>(renderer, (p) => p.label);
+    const { container } = setup(() =>
+      Card({
+        label: 'outer',
+        get children() {
+          const p = document.createElement('p');
+          insert(p, () => Card({ label: 'inner' }));
+          return p;
+        },
+      }),
+    );
+    await tick();
+    expect(container.querySelectorAll('output')).toHaveLength(2);
+    expect(hosts).toHaveLength(1);
+    expect(parents).toEqual([hosts[0], undefined]);
+  });
+});

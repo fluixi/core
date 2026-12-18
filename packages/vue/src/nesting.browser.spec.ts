@@ -1,5 +1,5 @@
-import { createApp, defineComponent, h, onMounted, onUnmounted, ref } from 'vue';
-import { insert } from '@fluixi/dom';
+import { createApp, defineComponent, h, inject, onMounted, onUnmounted, provide, ref, type InjectionKey, type Ref } from 'vue';
+import { ErrorBoundary, insert } from '@fluixi/dom';
 import { onCleanup, signal } from '@fluixi/reactive';
 import { captureWarnings, container, counts, fx, Item, renderFx, resetCounts, settle } from '../test/fixtures.js';
 import { fromVue } from './from-vue.js';
@@ -97,6 +97,109 @@ describe('nested boundaries', () => {
     expect(el.querySelector('i u')!.textContent).toBe('one');
     text.set('two');
     expect(el.querySelector('i u')!.textContent).toBe('two');
+    dispose();
+  });
+});
+
+describe('Vue provide/inject across Fluixi children', () => {
+  const Tone: InjectionKey<Ref<string>> = Symbol('tone');
+  const ToneProvider = defineComponent({
+    props: { tone: { type: String, required: true } },
+    setup(props, { slots }) {
+      const tone = ref(props.tone);
+      provide(Tone, tone);
+      return () => {
+        tone.value = props.tone;
+        return h('div', { class: 'theme' }, slots.default?.());
+      };
+    },
+  });
+  const ToneLabel = defineComponent({
+    setup() {
+      const tone = inject(Tone, null);
+      if (!tone) throw new Error('ToneLabel must be used within ToneProvider');
+      return () => h('em', tone.value);
+    },
+  });
+
+  it('Vue > Fluixi > Vue: the inner component injects what the outer provides', async () => {
+    const FxProvider = fromVue(ToneProvider);
+    const FxLabel = fromVue(ToneLabel);
+    const tone = signal('dark');
+    const on = signal(true);
+    const warnings = captureWarnings();
+    const { el, dispose } = renderFx(() =>
+      fx(FxProvider, {
+        get tone() { return tone(); },
+        get children() {
+          const p = document.createElement('p');
+          insert(p, () => (on() ? fx(FxLabel, {}) : null));
+          return p;
+        },
+      }),
+    );
+    await settle();
+    expect(el.querySelector('.theme p em')!.textContent).toBe('dark');
+    tone.set('light');
+    await settle();
+    expect(el.querySelector('.theme p em')!.textContent).toBe('light');
+    on.set(false);
+    await settle();
+    expect(el.querySelector('em')).toBeNull();
+    on.set(true);
+    await settle();
+    expect(el.querySelector('.theme p em')!.textContent).toBe('light');
+    dispose();
+    await settle();
+    warnings.restore();
+    expect(el.innerHTML).toBe('');
+    expect(warnings.messages).toEqual([]);
+  });
+
+  it('Vue app > Fluixi > Vue: the inner component injects what the app provides', async () => {
+    const FxLabel = fromVue(ToneLabel);
+    const Bridge = toVue(() => {
+      const b = document.createElement('b');
+      insert(b, () => fx(FxLabel, {}));
+      return b;
+    });
+    const el = container();
+    const warnings = captureWarnings();
+    const app = createApp({ setup: () => { provide(Tone, ref('app')); return () => h('main', [h(Bridge)]); } });
+    app.mount(el);
+    await settle();
+    expect(el.querySelector('main b em')!.textContent).toBe('app');
+    app.unmount();
+    await settle();
+    warnings.restore();
+    expect(warnings.messages).toEqual([]);
+  });
+
+  it('an error in the inner component reaches its own Fluixi boundary', async () => {
+    const FxProvider = fromVue(ToneProvider);
+    const Broken = defineComponent({ setup() { throw new Error('broken'); } });
+    const FxBroken = fromVue(Broken);
+    const warnings = captureWarnings();
+    const { el, dispose } = renderFx(() =>
+      fx(FxProvider, {
+        tone: 'dark',
+        get children() {
+          return fx(ErrorBoundary, {
+            fallback: () => {
+              const s = document.createElement('s');
+              s.textContent = 'caught';
+              return s;
+            },
+            get children() {
+              return fx(FxBroken, {});
+            },
+          });
+        },
+      }),
+    );
+    await settle();
+    warnings.restore();
+    expect(el.querySelector('.theme s')!.textContent).toBe('caught');
     dispose();
   });
 });

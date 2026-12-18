@@ -1,6 +1,6 @@
-import { createElement as h, useEffect, useState, type ReactNode } from 'react';
+import { createContext, createElement as h, useContext, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { insert } from '@fluixi/dom';
+import { ErrorBoundary, insert } from '@fluixi/dom';
 import { onCleanup, signal } from '@fluixi/reactive';
 import { captureWarnings, container, counts, fx, Item, renderFx, resetCounts, settle } from '../test/fixtures.js';
 import { fromReact } from './from-react.js';
@@ -102,6 +102,102 @@ describe('nested boundaries', () => {
     expect(el.querySelector('i u')!.textContent).toBe('one');
     text.set('two');
     expect(el.querySelector('i u')!.textContent).toBe('two');
+    dispose();
+  });
+});
+
+describe('React context across Fluixi children', () => {
+  const Tone = createContext<string | null>(null);
+  function ToneProvider(props: { tone: string; children?: ReactNode }) {
+    return h(Tone.Provider, { value: props.tone }, h('div', { className: 'theme' }, props.children));
+  }
+  function ToneLabel() {
+    const tone = useContext(Tone);
+    if (tone === null) throw new Error('ToneLabel must be used within ToneProvider');
+    return h('em', null, tone);
+  }
+
+  it('React > Fluixi > React: the inner component reads the outer provider', async () => {
+    const FxProvider = fromReact(ToneProvider);
+    const FxLabel = fromReact(ToneLabel);
+    const tone = signal('dark');
+    const on = signal(true);
+    const warnings = captureWarnings();
+    const { el, dispose } = renderFx(() =>
+      fx(FxProvider, {
+        get tone() { return tone(); },
+        get children() {
+          const p = document.createElement('p');
+          insert(p, () => (on() ? fx(FxLabel, {}) : null));
+          return p;
+        },
+      }),
+    );
+    await settle();
+    expect(el.querySelector('.theme p em')!.textContent).toBe('dark');
+    tone.set('light');
+    await settle();
+    expect(el.querySelector('.theme p em')!.textContent).toBe('light');
+    on.set(false);
+    await settle();
+    expect(el.querySelector('em')).toBeNull();
+    on.set(true);
+    await settle();
+    expect(el.querySelector('.theme p em')!.textContent).toBe('light');
+    dispose();
+    await settle();
+    warnings.restore();
+    expect(el.innerHTML).toBe('');
+    expect(warnings.messages).toEqual([]);
+  });
+
+  it('React app > Fluixi > React: the inner component reads the app provider', async () => {
+    const FxLabel = fromReact(ToneLabel);
+    const Bridge = toReact(() => {
+      const b = document.createElement('b');
+      insert(b, () => fx(FxLabel, {}));
+      return b;
+    });
+    const el = container();
+    const root = createRoot(el);
+    const warnings = captureWarnings();
+    root.render(h(Tone.Provider, { value: 'app' }, h('main', null, h(Bridge))));
+    await settle();
+    expect(el.querySelector('main b em')!.textContent).toBe('app');
+    root.unmount();
+    await settle();
+    warnings.restore();
+    expect(warnings.messages).toEqual([]);
+  });
+
+  it('an error in the inner component reaches its own Fluixi boundary', async () => {
+    const FxProvider = fromReact(ToneProvider);
+    function Broken(): ReactNode {
+      throw new Error('broken');
+    }
+    const FxBroken = fromReact(Broken);
+    const warnings = captureWarnings();
+    const { el, dispose } = renderFx(() =>
+      fx(FxProvider, {
+        tone: 'dark',
+        get children() {
+          return fx(ErrorBoundary, {
+            fallback: () => {
+              const s = document.createElement('s');
+              s.textContent = 'caught';
+              return s;
+            },
+            get children() {
+              return fx(FxBroken, {});
+            },
+          });
+        },
+      }),
+    );
+    await settle();
+    warnings.restore();
+    expect(el.querySelector('.theme s')!.textContent).toBe('caught');
+    expect(el.querySelector('.theme')).not.toBeNull();
     dispose();
   });
 });

@@ -1,7 +1,8 @@
 import { createNativeElement, FOREIGN_ATTRIBUTE, type ComponentChild, getServerRender, insert, isHydrating, isServer, runWithoutHydration, scopeEvents, spread, waitForServer } from '@fluixi/dom';
 import { batch, effect, onCleanup, signal, untrack, type SignalHandle } from '@fluixi/reactive';
-import { readChildren } from '@fluixi/reactive/signal';
+import { createChildOwner, createContext as createReactiveContext, getOwner, readChildren, runWithOwner, type Owner } from '@fluixi/reactive/signal';
 import { onMount } from '../render/component.js';
+import { useContext } from '../context/context.js';
 
 /** The element a boundary renders when the guest needs one, and the one that carries slots. */
 export const BOUNDARY_TAG = 'fluixi-boundary';
@@ -32,6 +33,13 @@ export interface MountOptions {
   slots: Slots;
   /** Errors the guest cannot handle itself; they reach the host's nearest ErrorBoundary. */
   onError(error: unknown): void;
+  /** From `createHost`: where guests of this framework inside this one's children render. */
+  host?: unknown;
+  /**
+   * The host of the nearest enclosing tree of the same framework, a boundary's or one that
+   * `withGuestHost` named. The guest renders into that tree, so it reads that tree's context.
+   */
+  parent?: unknown;
 }
 
 export interface Mounted {
@@ -48,6 +56,33 @@ export interface Renderer<C = unknown> {
   mount(target: Target, component: C, props: object, options: MountOptions): Mounted;
   /** Present when the framework can render on the server. */
   renderToString?(component: C, props: object, slots: Slots): string | Promise<string>;
+  /**
+   * A place in one guest's tree where guests nested in its children render, made before it
+   * mounts: the nested ones mount first. Without it each guest is a tree of its own.
+   */
+  createHost?(): unknown;
+}
+
+/** The hosts of the enclosing guest trees, by renderer. */
+const GUEST_HOSTS = createReactiveContext<ReadonlyMap<Renderer<any>, unknown> | undefined>(undefined, 'guest hosts');
+
+/**
+ * `code` with `host` as the tree its `renderer`'s guests below render into: an adapter that
+ * hosts Fluixi in a tree of that framework wraps the Fluixi code it mounts with this.
+ */
+export function withGuestHost<T>(renderer: Renderer<any>, host: unknown, code: () => T): () => T {
+  return () => runWithOwner(guestOwner(renderer, host), code);
+}
+
+function enclosingHosts(): ReadonlyMap<Renderer<any>, unknown> | undefined {
+  return useContext({ id: GUEST_HOSTS.id, defaultValue: undefined });
+}
+
+/** An owner below the current one that provides `host` for `renderer`. */
+function guestOwner(renderer: Renderer<any>, host: unknown): Owner {
+  const owner = createChildOwner(getOwner()) as Owner & { contexts: Map<symbol, unknown> | null };
+  (owner.contexts ??= new Map()).set(GUEST_HOSTS.id, new Map(enclosingHosts() ?? []).set(renderer, host));
+  return owner;
 }
 
 export interface BoundaryOptions {
@@ -261,14 +296,17 @@ export function boundary<C, P extends object = Record<string, unknown>>(
     styleBoundaries();
     if (adopt) (node as Element).removeAttribute('style');
 
+    const parent = enclosingHosts()?.get(renderer);
+    const host = 'children' in all ? renderer.createHost?.() : undefined;
     const slots: Slots = {};
     if ('children' in all) {
       const slot = document.createElement(BOUNDARY_TAG);
       // Read through `readChildren`: read inside the insert, they were built again each time
       // what they rendered changed, an ErrorBoundary showing its fallback too.
+      const place = () => insert(slot, readChildren(() => all.children) as never);
       // The server never renders a boundary's children: built here while the page hydrates, they
       // would claim server nodes and hydration keys that belong to what follows the boundary.
-      runWithoutHydration(() => insert(slot, readChildren(() => all.children) as never));
+      runWithoutHydration(host === undefined ? place : withGuestHost(renderer, host, place));
       // The guest places the slot inside its own DOM, often in a portal, where its listeners
       // run first and some stop clicks from reaching the document (Headless UI's DialogPanel).
       onCleanup(scopeEvents(slot));
@@ -293,6 +331,8 @@ export function boundary<C, P extends object = Record<string, unknown>>(
         hydrate: adopt,
         slots,
         onError: (error) => failure.set({ error }),
+        host,
+        parent,
       });
     };
     onMount(() => {
