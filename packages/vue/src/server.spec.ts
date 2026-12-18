@@ -34,13 +34,13 @@ describe('toVue in a Node server render', () => {
     installServerRenderer();
     const FxLabel = toVue(Label);
     const html = await renderToString(createSSRApp({ render: () => h(FxLabel, { text: '<i>&' }) }));
-    expect(html).toMatch(/<fluixi-boundary style="display:contents" data-fx-ssr><span[^>]*>&lt;i&gt;&amp;<\/span><\/fluixi-boundary>/);
+    expect(html).toMatch(/<template data-fx data-fx-ssr><\/template><span[^>]*>&lt;i&gt;&amp;<\/span><!--fx\]-->/);
   });
 
   it('renders Fluixi inside Vue inside a Fluixi page', async () => {
     const FxLabel = toVue(Label);
     const Inner = fromVue(defineComponent({ props: { text: String }, setup: (props) => () => h('p', [h(FxLabel, { text: props.text })]) }));
     const html = await renderToStringAsync(() => createComponent(Inner, { text: 'deep' }));
-    expect(html).toMatch(/<fluixi-boundary [^>]*data-fx-ssr[^>]*><p>.*<fluixi-boundary [^>]*data-fx-ssr><span[^>]*>deep<\/span><\/fluixi-boundary>.*<\/p><\/fluixi-boundary>/);
+    expect(html).toMatch(/<fluixi-boundary [^>]*data-fx-ssr[^>]*><p>.*<template data-fx data-fx-ssr><\/template><span[^>]*>deep<\/span><!--fx\]-->.*<\/p><\/fluixi-boundary>/);
   });
 });
