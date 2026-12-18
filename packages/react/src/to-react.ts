@@ -15,7 +15,7 @@ import {
   withGuestHost,
 } from '@fluixi/core/interop';
 import { createNativeElement, hydrate, isServer, mount, spread } from '@fluixi/dom';
-import type { Owner } from '@fluixi/reactive/signal';
+import { createChildOwner, type Owner } from '@fluixi/reactive/signal';
 import { keepAfter } from './keep-after.js';
 import { PortalHost, Portals } from './portal-host.js';
 import { reactRenderer } from './renderer.js';
@@ -189,10 +189,12 @@ function serverHtml<P extends object>(
   outer: ChildrenScope | null,
 ): string | undefined {
   const own = propsBridge<P>(scope);
-  let owner: Owner | null = null;
-  outer?.watch((at) => (owner = at))();
+  let parent: Owner | null = null;
+  outer?.watch((at) => (parent = at))();
   return renderForHost('React', () =>
-    underOwner(owner, () => {
+    // The parent's render has ended and disposed its owner, under which nothing computes any
+    // more: a new owner below it keeps the context and runs.
+    underOwner(parent && createChildOwner(parent), () => {
       // An empty element where the component places its children: React fills it.
       const slot = scope ? createNativeElement(BOUNDARY_TAG) : undefined;
       if (slot) spread({ element: slot, props: { [SLOT_ATTRIBUTE]: '' } });

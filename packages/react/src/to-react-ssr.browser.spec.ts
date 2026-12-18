@@ -5,7 +5,7 @@ import { act } from 'react';
 import { addDelegatedEventListener, createComponent as createFluixiComponent, createNativeElement, insert, setServerMode } from '@fluixi/dom';
 import { createContext as createFluixiContext, useContext as useFluixiContext } from '@fluixi/core';
 import { installServerRenderer } from '@fluixi/dom/server';
-import { signal } from '@fluixi/reactive';
+import { memo, signal } from '@fluixi/reactive';
 import { captureWarnings, container, settle } from '../test/fixtures.js';
 import { createServerHtmlSplicer, serverHtmlSpliceStream, spliceServerHtml } from './splice.js';
 import { toReact } from './to-react.js';
@@ -303,8 +303,10 @@ describe('toReact in a React server render', () => {
     function Part() {
       fluixi.mounts++;
       const tone = useFluixiContext(Tone);
+      // A memo, as fluixi-ui parts make: it must compute in the server render too.
+      const label = memo(() => `tone:${tone}`);
       const em = createNativeElement('em');
-      insert(em, () => `tone:${tone}`);
+      insert(em, label);
       return em;
     }
     const FxPanel = toReact(Panel, { hydrate: 'load' });
