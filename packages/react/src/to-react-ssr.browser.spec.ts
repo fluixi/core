@@ -1,4 +1,4 @@
-import { createContext, createElement as h, Suspense, useContext, useState } from 'react';
+import { createContext, createElement as h, StrictMode, Suspense, useContext, useState } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToReadableStream, renderToString } from 'react-dom/server';
 import { act } from 'react';
@@ -349,6 +349,28 @@ describe('toReact in a React server render', () => {
     expect(html).toContain('a:off');
     expect(html).toContain('b:on');
   });
+
+  for (const hydrate of ['load', 'idle'] as const) {
+    it(`leaves one copy of the server markup under StrictMode, which runs effects twice (${hydrate})`, async () => {
+      const FxCounter = toReact(Counter, { hydrate });
+      const FxBox = toReact(Box, { hydrate });
+      const app = h(StrictMode, null, h('main', null, h(FxCounter, { label: 'a' }), h(FxBox, null, h('b', null, 'child'))));
+      const el = container();
+      el.innerHTML = spliceServerHtml(serverRender(app));
+      let root!: ReturnType<typeof hydrateRoot>;
+      await act(async () => {
+        root = hydrateRoot(el, app);
+      });
+      await new Promise((resolve) => requestIdleCallback(() => setTimeout(resolve, 20)));
+      await settle();
+      expect(el.querySelectorAll('button')).toHaveLength(1);
+      expect(el.querySelectorAll('b')).toHaveLength(1);
+      const button = el.querySelector('button')!;
+      button.click();
+      expect(button.textContent).toBe('a:1');
+      await act(async () => root.unmount());
+    });
+  }
 
   it('says so when the server HTML was not spliced', async () => {
     const FxBox = toReact(Box, { hydrate: 'load' });

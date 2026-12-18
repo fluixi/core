@@ -109,10 +109,12 @@ export function toReact<C extends FluixiComponent<any>>(component: C, options: T
       const place = () => {
         if (anchor.hasAttribute(SERVER_RENDERED_ATTRIBUTE)) {
           const server = slot ? serverSlot(anchor) : undefined;
-          anchor.removeAttribute(SERVER_RENDERED_ATTRIBUTE);
           held.current = !!server;
           let inEffect = true;
           cancel = whenTriggered(options.hydrate ?? 'idle', anchor, () => {
+            // Only now: an effect cleaned up before the trigger (StrictMode runs effects twice)
+            // leaves the server markup for the next run to hydrate.
+            anchor.removeAttribute(SERVER_RENDERED_ATTRIBUTE);
             if (server && slot) {
               // The client's slot takes the server's place; React renders the children into it
               // before Fluixi adopts the markup around it, in one task, so nothing flashes.
