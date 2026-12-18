@@ -36,6 +36,33 @@ Deux conséquences en découlent, et elles sont à l'origine de la plupart des s
 Faites toujours `await`. Comme l'appel devient une requête réseau, le résultat est une
 promesse même là où le corps d'origine était synchrone.
 
+## Un fichier entier
+
+Placez `"use server"` en tête d'un fichier et chaque fonction qu'il exporte devient une
+fonction serveur. Le navigateur reçoit un module de stubs et rien d'autre du fichier : ses
+imports, ses fonctions utilitaires et son état restent sur le serveur. Les exports de types
+sont conservés.
+
+```ts
+"use server";
+import { db } from "./db.server";
+
+export async function getUser(id: string) {
+  return db.users.find(id);
+}
+
+export const saveUser = async (user: User) => db.users.put(user);
+```
+
+Le fichier n'exporte que des fonctions qu'il déclare. Une constante, un export par défaut ou
+une réexportation fait échouer le build en nommant l'export en cause. La directive ne compte
+que comme première instruction : des commentaires peuvent la précéder, mais un
+`"use server"` en commentaire n'est pas une directive, ni dans un fichier ni dans le corps
+d'une fonction.
+
+Un fichier `*.server.ts` qui commence par `"use server"` peut être importé depuis le code
+client.
+
 ## Contexte de requête
 
 Dans une fonction serveur, vous pouvez atteindre la requête courante, en-têtes, cookies,

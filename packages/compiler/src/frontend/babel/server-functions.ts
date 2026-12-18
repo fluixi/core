@@ -13,7 +13,9 @@
  * builds (same source, same order) so client stub and server registration agree.
  */
 import { transformSync } from '@babel/core';
+import { parse } from '@babel/parser';
 import { serverFnId } from '../../transform/server-fn-id.js';
+import { hasFileDirective, hasServerDirective, transformServerFns } from '../../transform/server-fns.js';
 
 const RUNTIME = '@fluixi/start/server-fn';
 
@@ -98,6 +100,10 @@ export function transformServerFunctions(
   opts: ServerFnTransformOptions,
 ): { code: string; map: any } | null {
   if (!code.includes('use server')) return null;
+  // A file-level directive is the same transform on both paths, so the ids cannot drift.
+  const program = parse(code, { sourceType: 'module', plugins: ['jsx', 'typescript'], errorRecovery: true }).program;
+  if (hasFileDirective(program)) return transformServerFns(code, opts);
+  if (!hasServerDirective(program)) return null;
   const result = transformSync(code, {
     filename: opts.filename,
     configFile: false,

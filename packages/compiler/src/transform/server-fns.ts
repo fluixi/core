@@ -70,6 +70,80 @@ function findServerFns(node: any, out: Array<{ fn: Node; directive: Node }>): vo
   }
 }
 
+const FUNCTION_VALUES = new Set(['ArrowFunctionExpression', 'FunctionExpression']);
+
+/** Whether the program holds a `"use server"` directive: a comment or a string elsewhere is not one. */
+export function hasServerDirective(program: any): boolean {
+  if (hasFileDirective(program)) return true;
+  const found: Array<{ fn: Node; directive: Node }> = [];
+  findServerFns(program, found);
+  return found.length > 0;
+}
+
+/** Whether the file's first statement is a `"use server"` directive. */
+export function hasFileDirective(program: any): boolean {
+  return (program.directives ?? []).some((d: Node) => d.value?.value === 'use server');
+}
+
+/**
+ * A file that starts with `"use server"`: each exported function is a server function. The
+ * client gets a module of stubs, nothing else from the file (imports, helpers, values), so
+ * server-only code it imports never reaches the browser. Type exports stay for the checker.
+ */
+function transformServerFile(
+  code: string,
+  program: any,
+  options: ServerFnOptions,
+): { code: string; map: ReturnType<MagicString['generateMap']> } {
+  const fail = (what: string) => {
+    throw new Error(`${options.filename}: a "use server" file exports only functions it declares; ${what}.`);
+  };
+  const functions: Array<{ name: string; value: Node; declaration: boolean }> = [];
+  const types: Node[] = [];
+  for (const statement of program.body as Node[]) {
+    if (statement.type === 'ExportDefaultDeclaration') fail('give the default export a name and export it by that name');
+    if (statement.type === 'ExportAllDeclaration') fail('a re-export runs no code of this file, so it cannot be called; declare the function here');
+    if (statement.type !== 'ExportNamedDeclaration') continue;
+    if (statement.exportKind === 'type') {
+      types.push(statement);
+      continue;
+    }
+    const declaration = statement.declaration as Node | null;
+    if (!declaration) fail(`export { ${statement.specifiers.map((x: Node) => x.exported.name).join(', ')} } is a re-export; export each function where it is declared`);
+    else if (declaration.type === 'TSInterfaceDeclaration' || declaration.type === 'TSTypeAliasDeclaration') types.push(statement);
+    else if (declaration.type === 'FunctionDeclaration') functions.push({ name: declaration.id.name, value: declaration, declaration: true });
+    else if (declaration.type === 'VariableDeclaration') {
+      for (const declarator of declaration.declarations as Node[]) {
+        if (declarator.id.type !== 'Identifier' || !declarator.init || !FUNCTION_VALUES.has(declarator.init.type)) {
+          fail(`${declarator.id.name ?? 'a destructured value'} is not a function`);
+        }
+        functions.push({ name: declarator.id.name, value: declarator.init, declaration: false });
+      }
+    } else fail(`${declaration.id?.name ?? declaration.type} is not a function`);
+  }
+
+  const runtime = JSON.stringify(options.runtimeModule ?? RUNTIME);
+  const out = new MagicString(code);
+  if (!options.ssr) {
+    const stubs = functions.map(
+      ({ name }, index) => `export const ${name} = $$createServerReference(${JSON.stringify(serverFnId(options.filename, options.root, index))});`,
+    );
+    const kept = types.map((statement) => code.slice(statement.start, statement.end));
+    out.overwrite(0, code.length, [`import { $$createServerReference } from ${runtime};`, ...kept, ...stubs].join('\n') + '\n');
+  } else {
+    for (const directive of program.directives as Node[]) {
+      if (directive.value?.value === 'use server') out.remove(directive.start, directive.end);
+    }
+    functions.forEach(({ name, value, declaration }, index) => {
+      const id = JSON.stringify(serverFnId(options.filename, options.root, index));
+      out.appendLeft(value.start, declaration ? `const ${name} = $$registerServerFn(${id}, ` : `$$registerServerFn(${id}, `);
+      out.appendRight(value.end, declaration ? ');' : ')');
+    });
+    out.prepend(`import { $$registerServerFn } from ${runtime};\n`);
+  }
+  return { code: out.toString(), map: out.generateMap({ source: options.filename, includeContent: true, hires: true }) };
+}
+
 /** Returns `{ code, map }`, or null when the source has no `"use server"`. */
 export function transformServerFns(
   code: string,
@@ -82,6 +156,8 @@ export function transformServerFns(
     plugins: ['jsx', 'typescript'],
     errorRecovery: true,
   });
+
+  if (hasFileDirective(ast.program)) return transformServerFile(code, ast.program, options);
 
   const found: Array<{ fn: Node; directive: Node }> = [];
   findServerFns(ast.program, found);

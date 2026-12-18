@@ -34,6 +34,30 @@ Two things follow from that, and they are the source of most surprises:
 Always `await` a server function. Since it becomes a network call, the result is a promise
 even where the original body was synchronous.
 
+## A whole file
+
+Put `"use server"` first in a file and every function it exports is a server function.
+The browser gets a module of stubs and nothing else from the file: its imports, helpers and
+module state stay on the server. Type exports are kept.
+
+```ts
+"use server";
+import { db } from "./db.server";
+
+export async function getUser(id: string) {
+  return db.users.find(id);
+}
+
+export const saveUser = async (user: User) => db.users.put(user);
+```
+
+The file may export only functions it declares. A constant, a default export or a
+re-export fails the build with the name at fault. The directive counts only as the first
+statement: comments may come before it, but a commented `"use server"` is not a directive,
+in a file or in a function body.
+
+A `*.server.ts` file that starts with `"use server"` can be imported from client code.
+
 ## Request context
 
 Inside a server function you can reach the current request, headers, cookies, the URL:
