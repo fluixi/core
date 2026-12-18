@@ -42,6 +42,32 @@ export type AttributeValue = string | number | boolean | null | undefined;
  * them as values: its props are accessors on the instance, and deleting one removed the accessor,
  * so the element kept its last value and never saw a later one.
  */
+const writableCache = new WeakMap<object, Map<string, boolean>>();
+
+/**
+ * Whether assigning `name` on `element` takes. `form` on a button and `list` on an input are
+ * getters only: the value lives in the attribute, and assigning the property throws.
+ */
+function writable(element: object, name: string): boolean {
+  const proto = Object.getPrototypeOf(element) as object | null;
+  if (!proto) return true;
+  let known = writableCache.get(proto);
+  if (!known) writableCache.set(proto, (known = new Map()));
+  let result = known.get(name);
+  if (result === undefined) {
+    result = true;
+    for (let at: object | null = element; at; at = Object.getPrototypeOf(at) as object | null) {
+      const found = Object.getOwnPropertyDescriptor(at, name);
+      if (!found) continue;
+      result = 'value' in found ? found.writable !== false : found.set !== undefined;
+      break;
+    }
+    // An own property can differ per element: only what the prototype decides is kept.
+    if (!Object.prototype.hasOwnProperty.call(element, name)) known.set(name, result);
+  }
+  return result;
+}
+
 export function setProperty(element: any, name: string, value: any): void {
   if (value == null && !element.localName?.includes('-')) delete element[name];
   else element[name] = value;
@@ -421,7 +447,7 @@ export function spread(options: SpreadOptions): () => void {
     const custom = isCustomElement ?? element.localName.includes('-');
     const asProperty =
       JSX_PROPERTIES.has(key) ||
-      (!elementIsSVG && key in element) ||
+      (!elementIsSVG && key in element && writable(element, key)) ||
       (custom && !elementIsSVG && !isAttributeOnlyName(key));
     const functionValue =
       custom && !elementIsSVG && !isAttributeOnlyName(key) && accessors !== undefined && typeof value === 'function' && !accessors.includes(key);
