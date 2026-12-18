@@ -1,5 +1,6 @@
 import { createApp, defineComponent, h, inject, onMounted, onUnmounted, provide, ref, type InjectionKey, type Ref } from 'vue';
 import { ErrorBoundary, insert } from '@fluixi/dom';
+import { createContext as createFxContext, useContext as useFxContext } from '@fluixi/core';
 import { onCleanup, signal } from '@fluixi/reactive';
 import { captureWarnings, container, counts, fx, Item, renderFx, resetCounts, settle } from '../test/fixtures.js';
 import { fromVue } from './from-vue.js';
@@ -201,5 +202,50 @@ describe('Vue provide/inject across Fluixi children', () => {
     warnings.restore();
     expect(el.querySelector('.theme s')!.textContent).toBe('caught');
     dispose();
+  });
+});
+
+describe('Fluixi context across a Vue slot', () => {
+  it('a Fluixi component in the slot of another reads its context, and follows it when shown again', async () => {
+    const Group = createFxContext<string | undefined>(undefined, 'group');
+    let mounts = 0;
+    let cleanups = 0;
+    function FxPanelView(props: { open?: boolean; children?: unknown }) {
+      const div = document.createElement('div');
+      div.className = 'panel';
+      insert(div, () => (props.open ? Group.Provider({ value: 'shown', get children() { return props.children; } }) : null));
+      return div;
+    }
+    function FxMemberView() {
+      mounts++;
+      onCleanup(() => cleanups++);
+      const b = document.createElement('b');
+      b.textContent = useFxContext(Group) ?? 'none';
+      return b;
+    }
+    const FxPanel = toVue(FxPanelView);
+    const FxMember = toVue(FxMemberView);
+    const open = ref(true);
+    const el = container();
+    const warnings = captureWarnings();
+    const app = createApp({ setup: () => () => h(FxPanel, { open: open.value }, { default: () => h('p', [h(FxMember)]) }) });
+    app.mount(el);
+    await settle();
+    expect(el.querySelector('.panel p b')!.textContent).toBe('shown');
+    expect(mounts).toBe(1);
+    open.value = false;
+    await settle();
+    expect(el.querySelector('.panel p')).toBeNull();
+    open.value = true;
+    await settle();
+    expect(el.querySelector('.panel p b')!.textContent).toBe('shown');
+    expect(el.querySelectorAll('b')).toHaveLength(1);
+    expect(mounts).toBe(2);
+    expect(cleanups).toBe(1);
+    app.unmount();
+    await settle();
+    warnings.restore();
+    expect(cleanups).toBe(2);
+    expect(warnings.messages).toEqual([]);
   });
 });

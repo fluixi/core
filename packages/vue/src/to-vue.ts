@@ -1,23 +1,28 @@
 import {
   defineComponent,
   getCurrentInstance,
+  inject,
   h,
   onBeforeUnmount,
   onBeforeUpdate,
   onMounted,
+  provide,
   shallowRef,
   Teleport,
   useId,
+  type InjectionKey,
   type VNode,
 } from 'vue';
 import {
   BOUNDARY_TAG,
+  ChildrenScope,
   type Container,
   type HydrateTrigger,
   propsBridge,
   renderForHost,
   SERVER_RENDERED_ATTRIBUTE,
   styleBoundaries,
+  underOwner,
   whenTriggered,
   withGuestHost,
 } from '@fluixi/core/interop';
@@ -34,6 +39,9 @@ export interface ToVueOptions {
 }
 
 type FluixiComponent<P> = (props: P) => unknown;
+
+/** The scope of the Fluixi component whose Vue slot this is. */
+const SCOPE: InjectionKey<ChildrenScope> = Symbol('fluixi children scope');
 
 /**
  * A Fluixi component as a Vue component.
@@ -62,7 +70,11 @@ export function toVue<P extends object>(component: FluixiComponent<P>, options: 
       // The fragment's opening comment, then the range the server sent.
       const open = !wrapped && !isServer() ? (instance.vnode.el as Node | null)?.nextSibling ?? null : null;
       const hydrating = opensRange(open) ? hydratingRangeVNode(open) : null;
-      const bridge = propsBridge<P>();
+      // Where the component reads its Vue slot: Fluixi components in it mount there.
+      const scope = new ChildrenScope();
+      const outer = inject(SCOPE, null);
+      provide(SCOPE, scope);
+      const bridge = propsBridge<P>(scope);
       // Vue components the Fluixi one renders join this app here, under what it provides.
       const guests = new TeleportHost();
       const slot = isServer() ? null : document.createElement(BOUNDARY_TAG);
@@ -80,36 +92,46 @@ export function toVue<P extends object>(component: FluixiComponent<P>, options: 
       const teleport = shallowRef(!fromServer);
       let dispose: (() => void) | undefined;
       let cancel: (() => void) | undefined;
+      let unwatch: (() => void) | undefined;
+      const stop = () => {
+        cancel?.();
+        dispose?.();
+        cancel = dispose = undefined;
+      };
       onMounted(() => {
         styleBoundaries();
         teleport.value = true;
         const code = withGuestHost(vueRenderer, guests, () => component(bridge.props));
-        const el = host.value;
-        if (el?.hasAttribute(SERVER_RENDERED_ATTRIBUTE)) {
-          el.removeAttribute(SERVER_RENDERED_ATTRIBUTE);
-          cancel = whenTriggered(options.hydrate ?? 'idle', el, () => {
-            // Its own resource ids: the page's server data belongs to the page's root.
-            dispose = hydrate(code, el, { resourceNamespace: `fx-vue${id}`, scope: true });
-          });
-        } else if (el) {
-          dispose = mount(code, { parent: el });
-        } else {
-          const range = (instance.subTree.children as VNode[])[0];
-          const start = range.el as Node;
-          const end = rangeEnd(range);
-          if (opensRange(start) && start.hasAttribute(SERVER_RENDERED_ATTRIBUTE)) {
-            start.removeAttribute(SERVER_RENDERED_ATTRIBUTE);
-            const nodes: Node[] = [];
-            for (let node = start.nextSibling; node && node !== end; node = node.nextSibling) nodes.push(node);
-            cancel = whenTriggered(options.hydrate ?? 'idle', nodes, () => {
-              dispose = hydrateRange(code, { start, end, resourceNamespace: `fx-vue${id}` });
+        const place = () => {
+          const el = host.value;
+          if (el?.hasAttribute(SERVER_RENDERED_ATTRIBUTE)) {
+            el.removeAttribute(SERVER_RENDERED_ATTRIBUTE);
+            cancel = whenTriggered(options.hydrate ?? 'idle', el, () => {
+              // Its own resource ids: the page's server data belongs to the page's root.
+              dispose = hydrate(code, el, { resourceNamespace: `fx-vue${id}`, scope: true });
             });
-          } else dispose = mount(code, { parent: end.parentNode!, before: end });
-        }
+          } else if (el) {
+            dispose = mount(code, { parent: el });
+          } else {
+            const range = (instance.subTree.children as VNode[])[0];
+            const start = range.el as Node;
+            const end = rangeEnd(range);
+            if (opensRange(start) && start.hasAttribute(SERVER_RENDERED_ATTRIBUTE)) {
+              start.removeAttribute(SERVER_RENDERED_ATTRIBUTE);
+              const nodes: Node[] = [];
+              for (let node = start.nextSibling; node && node !== end; node = node.nextSibling) nodes.push(node);
+              cancel = whenTriggered(options.hydrate ?? 'idle', nodes, () => {
+                dispose = hydrateRange(code, { start, end, resourceNamespace: `fx-vue${id}` });
+              });
+            } else dispose = mount(code, { parent: end.parentNode!, before: end });
+          }
+        };
+        // Inside another Fluixi component's Vue slot: mount once it reads it, under it.
+        unwatch = outer ? outer.watch((owner) => (stop(), underOwner(owner, place))) : (place(), undefined);
       });
       onBeforeUnmount(() => {
-        cancel?.();
-        dispose?.();
+        unwatch?.();
+        stop();
       });
 
       return () => {

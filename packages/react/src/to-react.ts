@@ -1,7 +1,8 @@
-import { createElement, Fragment, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, createElement, Fragment, useContext, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
   BOUNDARY_TAG,
+  ChildrenScope,
   type Container,
   type HydrateTrigger,
   propsBridge,
@@ -9,6 +10,7 @@ import {
   renderForHost,
   SERVER_RENDERED_ATTRIBUTE,
   styleBoundaries,
+  underOwner,
   whenTriggered,
   withGuestHost,
 } from '@fluixi/core/interop';
@@ -25,6 +27,9 @@ export interface ToReactOptions {
 }
 
 type FluixiComponent<P> = (props: P) => unknown;
+
+/** The scope of the Fluixi component whose React children these are. */
+const Scope = createContext<ChildrenScope | null>(null);
 
 const noSubscription = () => () => {};
 const onClient = () => false;
@@ -56,6 +61,9 @@ export function toReact<P extends object>(component: FluixiComponent<P>, options
     const [slot] = useState(() => (isServer() ? null : document.createElement(BOUNDARY_TAG)));
     // React components the Fluixi one renders join this tree here, under its providers.
     const [guests] = useState(() => new PortalHost());
+    // Where the component reads its React children: Fluixi components among them mount there.
+    const [scope] = useState(() => new ChildrenScope());
+    const outer = useContext(Scope);
     const { children, ...rest } = props;
     const next = rest as Record<string, unknown>;
     const hasChildren = children !== undefined;
@@ -67,31 +75,40 @@ export function toReact<P extends object>(component: FluixiComponent<P>, options
     useLayoutEffect(() => {
       styleBoundaries();
       const anchor = host.current!;
-      const own = propsBridge<P>();
+      const own = propsBridge<P>(scope);
       own.write(next);
       bridge.current = own;
       const code = withGuestHost(reactRenderer, guests, () => component(own.props));
       let dispose: (() => void) | undefined;
       let cancel: (() => void) | undefined;
       let stop: (() => void) | undefined;
-      if (anchor.hasAttribute(SERVER_RENDERED_ATTRIBUTE)) {
-        anchor.removeAttribute(SERVER_RENDERED_ATTRIBUTE);
-        cancel = whenTriggered(options.hydrate ?? 'idle', anchor, () => {
-          // Its own resource ids: the page's server data belongs to the page's root.
-          dispose = hydrate(code, anchor, { resourceNamespace: `fx-react${id}`, scope: true });
-        });
-      } else if (wrapped) {
-        dispose = mount(code, { parent: anchor });
-      } else {
-        const parent = anchor.parentNode!;
-        const before = anchor.nextSibling;
-        dispose = mount(code, { parent, before });
-        stop = keepAfter(anchor, anchor.nextSibling!, before ? before.previousSibling! : parent.lastChild!);
-      }
-      return () => {
+      const end = () => {
         cancel?.();
         stop?.();
         dispose?.();
+        cancel = stop = dispose = undefined;
+      };
+      const place = () => {
+        if (anchor.hasAttribute(SERVER_RENDERED_ATTRIBUTE)) {
+          anchor.removeAttribute(SERVER_RENDERED_ATTRIBUTE);
+          cancel = whenTriggered(options.hydrate ?? 'idle', anchor, () => {
+            // Its own resource ids: the page's server data belongs to the page's root.
+            dispose = hydrate(code, anchor, { resourceNamespace: `fx-react${id}`, scope: true });
+          });
+        } else if (wrapped) {
+          dispose = mount(code, { parent: anchor });
+        } else {
+          const parent = anchor.parentNode!;
+          const before = anchor.nextSibling;
+          dispose = mount(code, { parent, before });
+          stop = keepAfter(anchor, anchor.nextSibling!, before ? before.previousSibling! : parent.lastChild!);
+        }
+      };
+      // Inside another Fluixi component's React children: mount once it reads them, under it.
+      const unwatch = outer ? outer.watch((owner) => (end(), underOwner(owner, place))) : (place(), undefined);
+      return () => {
+        unwatch?.();
+        end();
         bridge.current = null;
       };
     }, []);
@@ -101,7 +118,7 @@ export function toReact<P extends object>(component: FluixiComponent<P>, options
       if (!portalReady) setPortalReady(true);
     });
 
-    const portal = hasChildren && slot && portalReady ? createPortal(children, slot) : null;
+    const portal = hasChildren && slot && portalReady ? createPortal(createElement(Scope.Provider, { value: scope }, children), slot) : null;
     let anchor;
     if (fromServer) {
       // The markup is React's to send and Fluixi's to adopt: React leaves an element's content

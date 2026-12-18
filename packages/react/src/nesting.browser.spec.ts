@@ -1,6 +1,7 @@
 import { createContext, createElement as h, useContext, useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ErrorBoundary, insert } from '@fluixi/dom';
+import { createContext as createFxContext, useContext as useFxContext } from '@fluixi/core';
 import { onCleanup, signal } from '@fluixi/reactive';
 import { captureWarnings, container, counts, fx, Item, renderFx, resetCounts, settle } from '../test/fixtures.js';
 import { fromReact } from './from-react.js';
@@ -199,5 +200,78 @@ describe('React context across Fluixi children', () => {
     expect(el.querySelector('.theme s')!.textContent).toBe('caught');
     expect(el.querySelector('.theme')).not.toBeNull();
     dispose();
+  });
+});
+
+describe('Fluixi context across React children', () => {
+  it('a Fluixi component in the React children of another reads its context', async () => {
+    const Group = createFxContext<string | undefined>(undefined, 'group');
+    function FxGroupView(props: { name?: string; children?: unknown }) {
+      const div = document.createElement('div');
+      div.className = 'group';
+      insert(div, () => Group.Provider({ value: props.name, get children() { return props.children; } }));
+      return div;
+    }
+    function FxMemberView() {
+      const name = useFxContext(Group);
+      const b = document.createElement('b');
+      b.textContent = name ?? 'none';
+      return b;
+    }
+    const FxGroup = toReact(FxGroupView);
+    const FxMember = toReact(FxMemberView);
+    const el = container();
+    const root = createRoot(el);
+    const warnings = captureWarnings();
+    root.render(h(FxGroup, { name: 'g' }, h('p', null, h(FxMember))));
+    await settle();
+    expect(el.querySelector('.group p b')!.textContent).toBe('g');
+    root.unmount();
+    await settle();
+    warnings.restore();
+    expect(warnings.messages).toEqual([]);
+  });
+
+  it('follows the children when the component shows them again under a new owner', async () => {
+    const Group = createFxContext<string | undefined>(undefined, 'group');
+    let mounts = 0;
+    let cleanups = 0;
+    function FxPanelView(props: { open?: boolean; children?: unknown }) {
+      const div = document.createElement('div');
+      div.className = 'panel';
+      insert(div, () => (props.open ? Group.Provider({ value: 'shown', get children() { return props.children; } }) : null));
+      return div;
+    }
+    function FxMemberView() {
+      mounts++;
+      onCleanup(() => cleanups++);
+      const b = document.createElement('b');
+      b.textContent = useFxContext(Group) ?? 'none';
+      return b;
+    }
+    const FxPanel = toReact(FxPanelView);
+    const FxMember = toReact(FxMemberView);
+    const el = container();
+    const root = createRoot(el);
+    const render = (open: boolean) => root.render(h(FxPanel, { open }, h('p', null, h(FxMember))));
+    render(false);
+    await settle();
+    expect(mounts).toBe(0);
+    render(true);
+    await settle();
+    expect(el.querySelector('.panel p b')!.textContent).toBe('shown');
+    expect(mounts).toBe(1);
+    render(false);
+    await settle();
+    expect(el.querySelector('.panel p')).toBeNull();
+    render(true);
+    await settle();
+    expect(el.querySelector('.panel p b')!.textContent).toBe('shown');
+    expect(el.querySelectorAll('b')).toHaveLength(1);
+    expect(mounts).toBe(2);
+    expect(cleanups).toBe(1);
+    root.unmount();
+    await settle();
+    expect(cleanups).toBe(2);
   });
 });

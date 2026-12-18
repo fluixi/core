@@ -105,7 +105,7 @@ export interface PropsBridge<P extends object = Record<string, unknown>> {
  * one stable forwarder that calls the host's latest function, because compiled Fluixi binds
  * handlers once.
  */
-export function propsBridge<P extends object = Record<string, unknown>>(): PropsBridge<P> {
+export function propsBridge<P extends object = Record<string, unknown>>(scope?: ChildrenScope): PropsBridge<P> {
   const values = new Map<string, SignalHandle<unknown>>();
   const latest = new Map<string, (...args: unknown[]) => unknown>();
   const forwarders = new Map<string, (...args: unknown[]) => unknown>();
@@ -135,7 +135,8 @@ export function propsBridge<P extends object = Record<string, unknown>>(): Props
         else {
           const handle = signal<unknown>(value);
           values.set(key, handle);
-          Object.defineProperty(props, key, { enumerable: true, configurable: true, get: handle });
+          const get = key === 'children' && scope ? () => (scope.read(), handle()) : handle;
+          Object.defineProperty(props, key, { enumerable: true, configurable: true, get });
         }
       }
       for (const [key, handle] of values) if (!(key in next)) handle.set(undefined);
@@ -143,6 +144,37 @@ export function propsBridge<P extends object = Record<string, unknown>>(): Props
   }
 
   return { props, write };
+}
+
+/**
+ * Where a Fluixi component hosted by another framework reads the children that framework passes
+ * it: the Fluixi owner of that read, under whatever context the component provides there. A
+ * Fluixi component the host renders among those children mounts under it, so `Tab` finds its
+ * `Tabs`. Read again under another owner (content shown again), the nested ones move there.
+ */
+export class ChildrenScope {
+  private owner: Owner | null | undefined;
+  private readonly listeners = new Set<(owner: Owner | null) => void>();
+
+  /** The children were read, under the current owner. */
+  read(): void {
+    const owner = getOwner();
+    if (owner === this.owner) return;
+    this.owner = owner;
+    for (const listener of [...this.listeners]) listener(owner);
+  }
+
+  /** Calls `start` with the owner once the children are read, and again for each new owner. */
+  watch(start: (owner: Owner | null) => void): () => void {
+    this.listeners.add(start);
+    if (this.owner !== undefined) start(this.owner);
+    return () => void this.listeners.delete(start);
+  }
+}
+
+/** Runs `code` under `owner`, so it reads the context there. */
+export function underOwner<T>(owner: Owner | null, code: () => T): T {
+  return owner ? runWithOwner(owner, code) : code();
 }
 
 let styled = false;
