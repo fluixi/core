@@ -144,16 +144,19 @@ type ReactTagProps<P> = Omit<P, 'children' | 'ref' | 'key'> & { children?: A.FxE
  * its own props with Fluixi children. A Vue component (a constructor whose instances carry `$props`) takes what
  * `fromVue` gives it: its declared props, emits as `on` props, Fluixi children as the default
  * slot, and what Vue passes through to its root element. A type declaring none of its own, the
- * `.vue` shim plain `tsc` reads, takes any props.
+ * `.vue` shim plain `tsc` reads, takes any props. A component typed as returning `any`, as a
+ * context's `Provider` is, says nothing about React and keeps its own props.
  */
 type ManagedAttributes<C, P> = [C] extends [abstract new (...args: any) => { $props: infer V }]
   ? ([keyof Omit<V, VueOwnKeys | 'class' | 'style'>] extends [never] ? Record<string, unknown> : Omit<V, VueOwnKeys | 'children'> & Omit<VueFallthrough, keyof V>) & {
       children?: A.FxElement;
     }
   : [C] extends [(props: infer R) => infer Out]
-    ? [Extract<Out, ReactElementLike>] extends [never]
+    ? 0 extends 1 & Out
       ? P
-      : ReactTagProps<R>
+      : [Extract<Out, ReactElementLike>] extends [never]
+        ? P
+        : ReactTagProps<R>
     : P;
 
 /**
