@@ -15,7 +15,7 @@ export const NAV: { group: Record<Lang, string>; slugs: string[] }[] = [
   },
   {
     group: { en: 'Routing and data', fr: 'Routage et données' },
-    slugs: ['routing', 'caching', 'storage', 'app-storage', 'realtime'],
+    slugs: ['routing', 'streaming', 'caching', 'storage', 'app-storage', 'realtime'],
   },
   {
     group: { en: 'Server', fr: 'Serveur' },

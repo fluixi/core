@@ -32,7 +32,7 @@ parts directly, so there is no tree to compare and no component to run again.
 
 - [Signals](/v1/en/signals), [derived values](/v1/en/derived-values) and
   [stores](/v1/en/stores) on the TC39 Signals model.
-- Streaming server rendering and hydration.
+- [Streaming](/v1/en/streaming) server rendering and hydration.
 - [Load strategies](/v1/en/load-strategies): a component's code arrives when it becomes visible,
   when the browser is idle, on interaction, or only in the browser.
 

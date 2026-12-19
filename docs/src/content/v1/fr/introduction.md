@@ -33,7 +33,7 @@ réexécuter.
 
 - [Signaux](/v1/fr/signals), [valeurs dérivées](/v1/fr/derived-values) et
   [stores](/v1/fr/stores) sur le modèle TC39 Signals.
-- Rendu serveur en streaming et hydratation.
+- Rendu serveur en [streaming](/v1/fr/streaming) et hydratation.
 - [Stratégies de chargement](/v1/fr/load-strategies) : le code d'un composant arrive quand il
   devient visible, quand le navigateur est inactif, à la première interaction, ou seulement dans
   le navigateur.

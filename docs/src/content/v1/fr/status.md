@@ -24,7 +24,7 @@ et les options autour peuvent encore changer avant la 1.0.
 - `<Show>` n'a pas de forme `keyed` : un nouvel objet dans `when` ne remonte pas la branche.
 - Rien ne permet de laisser une partie statique d'une page sans hydratation ; `<ClientOnly>` et
   [`load:client`](/v1/fr/load-strategies#loadclient) couvrent le cas inverse.
-- Le streaming est désactivé tant que `stream: true` n'est pas dans `fluixi.config.ts` ; sans lui,
+- Le [streaming](/v1/fr/streaming) est désactivé tant que `stream: true` n'est pas dans `fluixi.config.ts` ; sans lui,
   une page part une fois ses données chargées.
 - Les composants React et Vue ont [leurs propres limites](/v1/fr/react-and-vue#limites),
   surtout pour du balisage Fluixi passé en enfants.

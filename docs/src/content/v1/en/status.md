@@ -22,7 +22,7 @@ routing and one `fluixi.config.ts`. Names and options around it can still change
 - `<Show>` has no `keyed` form: a new object in `when` does not remount the branch.
 - There is no way to leave a static part of a page unhydrated; `<ClientOnly>` and
   [`load:client`](/v1/en/load-strategies#loadclient) cover the opposite case.
-- Streaming is off unless `stream: true` is set in `fluixi.config.ts`; without it, a page is sent
+- [Streaming](/v1/en/streaming) is off unless `stream: true` is set in `fluixi.config.ts`; without it, a page is sent
   once its data has loaded.
 - React and Vue components have [their own limits](/v1/en/react-and-vue#limits), mostly about
   Fluixi markup passed to them as children.
