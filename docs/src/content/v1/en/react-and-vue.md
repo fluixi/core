@@ -12,8 +12,12 @@ components in a React or Vue app. Both directions render on the server and hydra
 ## Setup in a Fluixi app
 
 ```sh
+# React
 pnpm add @fluixi/react react react-dom
 pnpm add -D @vitejs/plugin-react @types/react @types/react-dom
+# Vue
+pnpm add @fluixi/vue vue
+pnpm add -D @vitejs/plugin-vue
 ```
 
 ```ts
@@ -122,6 +126,24 @@ share an id. Without start, call `setupReactRoots(Setup)` from `@fluixi/react` o
 
 ## React or Vue components in Fluixi pages
 
+A Vue component is an ordinary single-file component:
+
+```vue
+<!-- src/vue/Panel.vue -->
+<script setup lang="ts">
+defineProps<{ label: string }>();
+const emit = defineEmits<{ save: [value: string] }>();
+</script>
+
+<template>
+  <form @submit.prevent="emit('save', 'done')">
+    <h2>{{ label }}</h2>
+    <slot />
+    <button>Save</button>
+  </form>
+</template>
+```
+
 Wrap each component once, at module scope:
 
 ```ts
@@ -156,6 +178,11 @@ export default function Home() {
 - The component sits in a `<fluixi-boundary>` styled `display: contents`.
 - The wrapper takes the component's own props: `fromReact` reads them from the React type,
   `fromVue` from the Vue one, emits included as `on` props.
+- `v-model` is a prop and its event. Vue names the event `update:modelValue`, so the listener
+  keeps the colon: `modelValue={text()} onUpdate:modelValue={(v) => text.set(v)}`. The same goes
+  for a named model (`v-model:title` is `title` and `onUpdate:title`).
+- Only the default slot is filled. For a component with named slots (`#header`), write a Vue
+  component that fills them and use that one from Fluixi.
 
 Plain `tsc` reads a `.vue` file through a shim that declares no props, so `FxPanel` then
 accepts any props. Check the app with `vue-tsc`, which reads the real ones, or give the
@@ -173,6 +200,32 @@ The server sends the component's markup, and the browser takes it over with the 
 `load:` on the tag, as `FxCard` above, its code is fetched when the strategy fires and it then
 hydrates that markup. Until then the markup is there to read, and the component has not run in
 the browser.
+
+### Sharing state
+
+A React or Vue component reads a Fluixi signal with `useSignal`, and writes it with `set`. Keep the
+signal in its own module, so both sides import the same one:
+
+```ts
+// src/state/likes.ts
+import { signal } from '@fluixi/core';
+export const likes = signal(0);
+```
+
+```tsx
+// src/react/likes-button.tsx
+import { useSignal } from '@fluixi/react';
+import { likes } from '../state/likes';
+
+export function LikesButton() {
+  const n = useSignal(likes);
+  return <button onClick={() => likes.set(n + 1)}>Liked {n} times</button>;
+}
+```
+
+A Fluixi page that reads `likes()` updates when the React button is clicked, and the button
+updates when the page changes the signal. In Vue, `useSignal` from `@fluixi/vue` returns a
+read-only ref.
 
 ### Without a wrapper
 
@@ -222,6 +275,36 @@ from your React or Vue files. Two rules keep them working:
   own root and they no longer see each other. Write the dialog or the form in a React or Vue file
   and use that one component from Fluixi.
 
+```tsx
+// src/react/profile-dialog.tsx: the parts compose in React
+import { Button } from '~/react/ui/button';
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '~/react/ui/dialog';
+
+export function ProfileDialog(props: { name: string; onSave: (name: string) => void }) {
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button variant="outline">Edit profile</Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogTitle>{props.name}</DialogTitle>
+        <Button onClick={() => props.onSave(props.name)}>Save</Button>
+      </DialogContent>
+    </Dialog>
+  );
+}
+```
+
+```tsx
+// src/routes/profile.tsx: one tag in the Fluixi page
+import { ProfileDialog } from '../react/profile-dialog';
+
+export default function Profile() {
+  const name = $signal('Ada');
+  return <ProfileDialog name={name()} onSave={(value) => name.set(value)} />;
+}
+```
+
 ### shadcn/ui
 
 The shadcn CLI does not recognise a Fluixi app. `fluixi add shadcn` writes what `shadcn init`
@@ -255,6 +338,43 @@ Vuetify needs its instance on every Vue app: `createVuetify` in `src/vue.setup.t
 ```ts
 frameworks: { vue: { packages: ['vuetify'] } },
 ```
+
+### Any other library
+
+The same steps apply to a library not listed here:
+
+1. Install it and list its package under `frameworks.react.packages` or `frameworks.vue.packages`.
+   The server build then bundles it with its CSS.
+2. Put what it needs around the components in the setup module: a provider, a plugin, a query
+   client. The setup module is loaded once per server process, so per-user state created at module
+   level is shared by every request: create it inside the setup component instead. Each top-level
+   root gets its own copy of the setup component.
+3. Use its leaf components as tags, and compose the rest in a React or Vue file.
+4. Check the page with JavaScript off. Some components send empty markup from the server and fill
+   in when the browser takes over, as MUI's DataGrid does: that is the library's choice, and the
+   page still works once it hydrates.
+
+A library that reads `window` or `document` when it is imported fails during the server render,
+and the whole page answers 500: `load:` delays the browser side only, and the server still imports
+the module. Import it in the browser only, with `ClientOnly` around a lazy import:
+
+```tsx
+import { ClientOnly, lazy } from '@fluixi/core';
+import { fromReact } from '@fluixi/react';
+
+const PlacesMap = lazy(() => import('../react/places-map').then((m) => ({ default: fromReact(m.PlacesMap) })));
+
+export default function Places() {
+  return (
+    <ClientOnly fallback={<p>Loading the map</p>}>
+      <PlacesMap />
+    </ClientOnly>
+  );
+}
+```
+
+The server sends the fallback, and the browser loads the module and renders the component. Use
+`fromVue` for a Vue component.
 
 ## Fluixi components in a React or Vue app
 

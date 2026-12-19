@@ -13,8 +13,12 @@ le serveur et s'hydratent.
 ## Mise en place dans une application Fluixi
 
 ```sh
+# React
 pnpm add @fluixi/react react react-dom
 pnpm add -D @vitejs/plugin-react @types/react @types/react-dom
+# Vue
+pnpm add @fluixi/vue vue
+pnpm add -D @vitejs/plugin-vue
 ```
 
 ```ts
@@ -128,6 +132,24 @@ avant tout rendu.
 
 ## Des composants React ou Vue dans les pages Fluixi
 
+Un composant Vue est un composant monofichier ordinaire :
+
+```vue
+<!-- src/vue/Panel.vue -->
+<script setup lang="ts">
+defineProps<{ label: string }>();
+const emit = defineEmits<{ save: [value: string] }>();
+</script>
+
+<template>
+  <form @submit.prevent="emit('save', 'fait')">
+    <h2>{{ label }}</h2>
+    <slot />
+    <button>Enregistrer</button>
+  </form>
+</template>
+```
+
 Enveloppez chaque composant une fois, au niveau du module :
 
 ```ts
@@ -163,6 +185,11 @@ export default function Home() {
 - Le composant se place dans un `<fluixi-boundary>` en `display: contents`.
 - L'enveloppe prend les props du composant : `fromReact` les lit dans le type React, `fromVue`
   dans le type Vue, émissions comprises en props `on`.
+- `v-model` est une prop et son événement. Vue nomme l'événement `update:modelValue` : l'écouteur
+  garde donc les deux-points, `modelValue={text()} onUpdate:modelValue={(v) => text.set(v)}`. De
+  même pour un modèle nommé (`v-model:title` donne `title` et `onUpdate:title`).
+- Seul le slot par défaut est rempli. Pour un composant à slots nommés (`#header`), écrivez un
+  composant Vue qui les remplit et utilisez celui-là depuis Fluixi.
 
 `tsc` seul lit un fichier `.vue` à travers un shim qui ne déclare aucune prop : `FxPanel`
 accepte alors n'importe quelles props. Vérifiez l'app avec `vue-tsc`, qui lit les vraies, ou
@@ -180,6 +207,32 @@ Le serveur envoie le balisage du composant, et le navigateur le reprend avec la 
 `load:` sur la balise, comme `FxCard` ci-dessus, son code est chargé quand la stratégie se
 déclenche, puis il hydrate ce balisage. D'ici là, le balisage est lisible et le composant n'a pas
 tourné dans le navigateur.
+
+### Partager un état
+
+Un composant React ou Vue lit un signal Fluixi avec `useSignal`, et l'écrit avec `set`. Gardez le
+signal dans son propre module, pour que les deux côtés importent le même :
+
+```ts
+// src/state/likes.ts
+import { signal } from '@fluixi/core';
+export const likes = signal(0);
+```
+
+```tsx
+// src/react/likes-button.tsx
+import { useSignal } from '@fluixi/react';
+import { likes } from '../state/likes';
+
+export function LikesButton() {
+  const n = useSignal(likes);
+  return <button onClick={() => likes.set(n + 1)}>Aimé {n} fois</button>;
+}
+```
+
+Une page Fluixi qui lit `likes()` se met à jour quand on clique le bouton React, et le bouton se
+met à jour quand la page change le signal. En Vue, `useSignal` de `@fluixi/vue` renvoie une ref
+en lecture seule.
 
 ### Sans enveloppe
 
@@ -233,6 +286,36 @@ est listé, ou quand ils viennent de vos fichiers React ou Vue. Deux règles les
   page Fluixi, chacune devient sa propre racine et elles ne se voient plus. Écrivez la boîte de
   dialogue ou le formulaire dans un fichier React ou Vue, et utilisez ce composant depuis Fluixi.
 
+```tsx
+// src/react/profile-dialog.tsx : les pièces se composent en React
+import { Button } from '~/react/ui/button';
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '~/react/ui/dialog';
+
+export function ProfileDialog(props: { name: string; onSave: (name: string) => void }) {
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button variant="outline">Modifier le profil</Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogTitle>{props.name}</DialogTitle>
+        <Button onClick={() => props.onSave(props.name)}>Enregistrer</Button>
+      </DialogContent>
+    </Dialog>
+  );
+}
+```
+
+```tsx
+// src/routes/profile.tsx : une seule balise dans la page Fluixi
+import { ProfileDialog } from '../react/profile-dialog';
+
+export default function Profile() {
+  const name = $signal('Ada');
+  return <ProfileDialog name={name()} onSave={(value) => name.set(value)} />;
+}
+```
+
 ### shadcn/ui
 
 La CLI de shadcn ne reconnaît pas une application Fluixi. `fluixi add shadcn` écrit ce
@@ -269,6 +352,45 @@ avec son CSS :
 ```ts
 frameworks: { vue: { packages: ['vuetify'] } },
 ```
+
+### Toute autre bibliothèque
+
+Les mêmes étapes valent pour une bibliothèque absente de cette page :
+
+1. Installez-la et listez son paquet dans `frameworks.react.packages` ou
+   `frameworks.vue.packages`. Le build serveur l'inclut alors avec son CSS.
+2. Placez ce qu'elle demande autour des composants dans le module de configuration : un provider,
+   un plugin, un client de requêtes. Ce module est chargé une fois par processus serveur : un état
+   propre à un utilisateur créé au niveau du module est partagé par toutes les requêtes. Créez-le
+   plutôt dans le composant de configuration. Chaque racine de premier niveau a sa propre copie de
+   ce composant.
+3. Utilisez ses composants feuilles comme balises, et composez le reste dans un fichier React ou
+   Vue.
+4. Vérifiez la page sans JavaScript. Certains composants envoient un balisage vide depuis le
+   serveur et se remplissent quand le navigateur prend la main, comme la DataGrid de MUI : c'est le
+   choix de la bibliothèque, et la page fonctionne une fois hydratée.
+
+Une bibliothèque qui lit `window` ou `document` à l'import échoue pendant le rendu serveur, et
+toute la page répond 500 : `load:` ne retarde que le côté navigateur, le serveur importe quand même
+le module. Importez-la seulement dans le navigateur, avec `ClientOnly` autour d'un import paresseux :
+
+```tsx
+import { ClientOnly, lazy } from '@fluixi/core';
+import { fromReact } from '@fluixi/react';
+
+const PlacesMap = lazy(() => import('../react/places-map').then((m) => ({ default: fromReact(m.PlacesMap) })));
+
+export default function Places() {
+  return (
+    <ClientOnly fallback={<p>Chargement de la carte</p>}>
+      <PlacesMap />
+    </ClientOnly>
+  );
+}
+```
+
+Le serveur envoie le fallback, puis le navigateur charge le module et rend le composant. Utilisez
+`fromVue` pour un composant Vue.
 
 ## Des composants Fluixi dans une application React ou Vue
 
