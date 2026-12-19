@@ -25,7 +25,8 @@ export type LoadStrategy =
   | { kind: 'visible'; rootMargin?: string }
   | { kind: 'interaction'; events: string[] }
   | { kind: 'media'; query: string }
-  | { kind: 'never' };
+  | { kind: 'never' }
+  | { kind: 'client' };
 
 export interface DeferredOptions {
   strategy: LoadStrategy;
@@ -49,11 +50,18 @@ type AnyComponent = (props: any) => any;
  * pull the module forward regardless of the strategy.
  */
 export function deferred(
-  // `null` only for `load:never` in a browser build: there is no code to fetch there.
+  // `null` for `load:never` in a browser build and `load:client` in a server build: there is no
+  // code to fetch there.
   loader: (() => Promise<Record<string, unknown>>) | null,
   options: DeferredOptions,
 ): AnyComponent & { preload: () => Promise<void> } {
   const exportName = options.export ?? 'default';
+  if (!loader && options.strategy.kind === 'client') {
+    // The server renders nothing in its place, and has no code to render it with.
+    const BrowserOnly = (): unknown => null;
+    BrowserOnly.preload = (): Promise<void> => Promise.resolve();
+    return BrowserOnly;
+  }
   if (!loader) {
     const ServerOnly = (): unknown =>
       // What the server rendered stays while the page hydrates; a page reached in the browser
@@ -91,6 +99,19 @@ export function deferred(
     if (options.strategy.kind === 'never') {
       if (isServer()) return Lazy(props);
       return isHydrating() ? keepServerContent() : null;
+    }
+    // `client` never renders on the server, even with its code at hand: the module would run there
+    // on import, and reading the browser on load is why the component is marked. In the browser it
+    // renders once hydration is over, since the server sent nothing to adopt, and never suspends.
+    if (options.strategy.kind === 'client') {
+      if (isServer()) return null;
+      const [loaded, setLoaded] = createSignal(false);
+      const start = (): void => {
+        void Lazy.preload().then(() => setLoaded(true));
+      };
+      if (isHydrating()) queueMicrotask(start);
+      else start();
+      return createMemo(() => (loaded() ? Lazy(props) : null), undefined, { name: 'deferred' });
     }
     if (isServer() || options.strategy.kind === 'eager') return Lazy(props);
 
