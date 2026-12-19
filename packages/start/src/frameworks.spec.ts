@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { frameworkBuild } from './frameworks.js';
+import { resolveConfig } from './config.js';
 
 /** An app root with `packages` installed as stubs; a plugin stub returns its options. */
 function app(packages: string[]): string {
@@ -73,6 +74,17 @@ describe('frameworks', () => {
     await frameworkBuild(app(['@vitejs/plugin-react']), { react: 'src/react/**' });
     expect(String(warn.mock.calls[0]?.[0])).toContain('@fluixi/react is not installed: fromReact / toReact');
     warn.mockRestore();
+  });
+});
+
+describe('frameworks: listed packages', () => {
+  it('bundles them on the server, with what the app lists itself, once each', () => {
+    const cfg = resolveConfig({
+      ssrNoExternal: ['vuetify', /^@acme\//],
+      frameworks: { react: { packages: ['@mui/material', '@mui/x-data-grid'] }, vue: { packages: 'vuetify' } },
+    });
+    expect(cfg.ssrNoExternal).toEqual(['vuetify', /^@acme\//, '@mui/material', '@mui/x-data-grid']);
+    expect(resolveConfig({ frameworks: { react: true, vue: true } }).ssrNoExternal).toEqual([]);
   });
 });
 

@@ -26,7 +26,8 @@ export interface FrameworkSetup {
   /**
    * Packages whose components are the framework's, by name (`'@headlessui/react'`), subpaths
    * included. Used as a tag in a Fluixi file, their components render through the adapter, as
-   * the framework's own files do.
+   * the framework's own files do. The server bundles them: a component library often imports its
+   * own CSS, which Node cannot load.
    */
   packages?: string | string[];
   /**
@@ -48,6 +49,17 @@ export interface FrameworkSetup {
 export interface FrameworksConfig {
   react?: true | string | string[] | FrameworkSetup;
   vue?: true | string | string[] | FrameworkSetup;
+}
+
+/** The packages every framework lists, which the server bundles. */
+export function frameworkPackages(config: FrameworksConfig): string[] {
+  const out = new Set<string>();
+  for (const entry of Object.values(config)) {
+    if (entry && typeof entry === 'object' && !Array.isArray(entry) && entry.packages !== undefined) {
+      for (const name of ([] as string[]).concat(entry.packages)) out.add(name);
+    }
+  }
+  return [...out];
 }
 
 /** Where React's files are when the app does not say. */

@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { writeFile, unlink } from 'node:fs/promises';
 import { resolve, isAbsolute } from 'node:path';
 import type { Adapter } from './adapter.js';
-import type { FrameworksConfig } from './frameworks.js';
+import { frameworkPackages, type FrameworksConfig } from './frameworks.js';
 import type { ComponentResolverRule } from '@fluixi/compiler';
 
 /**
@@ -308,7 +308,7 @@ export function resolveConfig(config: FluixiConfig = {}): ResolvedConfig {
       dev: config.worker?.dev ?? true,
       stopTimeoutSeconds: config.worker?.stopTimeoutSeconds ?? 30,
     },
-    ssrNoExternal: config.ssrNoExternal ?? [],
+    ssrNoExternal: [...new Set([...(config.ssrNoExternal ?? []), ...frameworkPackages(config.frameworks ?? {})])],
     dedupe: config.dedupe ?? [],
     env: { public: config.env?.public ?? [] },
     resolve: config.resolve ?? [],
