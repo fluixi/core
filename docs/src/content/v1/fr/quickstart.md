@@ -85,6 +85,13 @@ npx fluixi generate component Button    # → src/components/Button.tsx (ou .ts 
 npx fluixi generate route about         # → src/routes/about.tsx
 ```
 
+## Alias d'import
+
+`~/` pointe vers `src/` sans configuration : `import { paths } from '~/lib/paths'`. Les modèles
+déclarent `"~/*": ["./src/*"]` dans le tsconfig pour que le vérificateur de types soit d'accord.
+Les autres `paths` du tsconfig fonctionnent aussi, en dev et dans chaque build, et une entrée
+`~/*` à vous l'emporte sur celle par défaut.
+
 ## Ajouter l'authentification
 
 ```bash

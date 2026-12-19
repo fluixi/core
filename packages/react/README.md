@@ -147,9 +147,10 @@ In a Vite app:
 plugins: [fluixi({ include: ['src/fluixi/**'] }), react({ exclude: ['src/fluixi/**'] })];
 ```
 
-For the type checker, start each file of the side the project's `jsxImportSource` does not
-cover with its pragma: `/** @jsxImportSource react */` in a Fluixi app,
-`/** @jsxImportSource @fluixi/jsx */` in a React app.
+For the type checker, each file of the side the project's `jsxImportSource` does not cover starts
+with its pragma. In a `@fluixi/start` app, `fluixi dev` adds `/** @jsxImportSource react */` to
+React's files, and `fluixi check --fix` does it when the dev server is not running. In a React
+app, start each Fluixi file with `/** @jsxImportSource @fluixi/jsx */`.
 
 ## License
 

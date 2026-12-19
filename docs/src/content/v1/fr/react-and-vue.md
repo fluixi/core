@@ -20,17 +20,20 @@ pnpm add -D @vitejs/plugin-react @types/react @types/react-dom
 ```ts
 // fluixi.config.ts
 export default defineConfig({
-  frameworks: { react: 'src/react/**', vue: true },
+  frameworks: { react: true, vue: true },
 });
 ```
 
-Start charge les plugins Vite de React et de Vue, celui de React pour les fichiers indiqués. Le
-compilateur de Fluixi laisse ces fichiers et les fichiers `.vue` de côté, et React ou Vue n'est
-résolu qu'une fois pour toute l'application. `create-fluixi --react --vue` écrit tout cela, avec
-un exemple de chaque.
+Start charge les plugins Vite de React et de Vue. Les fichiers React sont ceux de `src/react/` ;
+donnez un glob (`react: 'app/react/**'`) ou une liste pour les placer ailleurs. Le compilateur de
+Fluixi laisse ces fichiers et les fichiers `.vue` de côté, et React ou Vue n'est résolu qu'une fois
+pour toute l'application. `create-fluixi --react --vue` écrit tout cela, avec un exemple de chaque.
 
-Les fichiers React ont la même extension `.tsx` que ceux de Fluixi : chacun commence donc par une
-directive pour le vérificateur de types :
+### La ligne JSX des fichiers React
+
+Les fichiers React ont la même extension `.tsx` que ceux de Fluixi. Vite les compile en React,
+mais TypeScript ne lit qu'un réglage JSX par projet, celui de Fluixi ici : chaque fichier React
+commence donc par une ligne pour le vérificateur de types :
 
 ```tsx
 /** @jsxImportSource react */
@@ -46,12 +49,31 @@ export function Card(props: { title: string; onLike?: (n: number) => void }) {
 }
 ```
 
+Vous ne l'écrivez pas. `fluixi dev` l'ajoute à chaque fichier React qui ne fixe pas sa source JSX,
+au démarrage puis à chaque fichier ajouté ou modifié : les composants issus de `shadcn add`, d'un
+générateur ou d'un copier-coller sont typés en React tout de suite. Un fichier qui fixe la sienne
+(`@jsxImportSource @emotion/react`, `@jsx`) reste tel quel. Pour les fichiers écrits pendant que le
+serveur de dev ne tournait pas :
+
+- l'éditeur signale le fichier (`@fluixi/ts-plugin`, FX9202) et propose une correction rapide qui
+  ajoute la ligne ;
+- `fluixi check` le signale, et `fluixi check --fix` ajoute la ligne.
+
+Le build n'écrit jamais dans vos fichiers. Coupez la partie du serveur de dev avec
+`frameworks: { react: { jsxHeader: false } }`. Avec le compilateur natif de TypeScript 7,
+l'éditeur ne charge aucun plugin : là, ce sont `fluixi dev` et `fluixi check --fix` qui ajoutent
+la ligne.
+
+### Un autre plugin
+
 Pour un autre plugin, `@vitejs/plugin-react-swc` ou la configuration du React Compiler,
 passez-le dans `plugin` avec les mêmes fichiers en `include` :
 
 ```ts
 frameworks: { react: { files: 'src/react/**', plugin: reactSwc({ include: ['src/react/**'] }) } },
 ```
+
+### Paquets
 
 Les composants d'un paquet sont aussi ceux du framework quand vous listez le paquet :
 
@@ -62,7 +84,47 @@ frameworks: {
 },
 ```
 
-Avec seulement `packages`, le plugin de React n'est pas chargé : les paquets sont déjà construits.
+Avec seulement `packages` et sans dossier `src/react/`, le plugin de React n'est pas chargé : les
+paquets sont déjà construits. Les paquets listés sont inclus dans le build serveur : une
+bibliothèque qui importe son propre CSS, comme Vuetify, n'a pas besoin d'entrée `ssrNoExternal`.
+
+### Configuration de l'application
+
+Une bibliothèque d'interface veut souvent un provider autour des composants (un thème, un client
+de requêtes) ou un plugin sur l'application Vue. Placez-le dans un module de configuration, que
+start charge avant que le moindre composant React ou Vue ne se rende, sur le serveur et dans le
+navigateur :
+
+```tsx
+// src/react.setup.tsx : placé autour de chaque racine React
+import { ThemeProvider } from '@mui/material/styles';
+import type { ReactNode } from 'react';
+import { theme } from './react/theme';
+
+export default function Setup(props: { children?: ReactNode }) {
+  return <ThemeProvider theme={theme}>{props.children}</ThemeProvider>;
+}
+```
+
+```ts
+// src/vue.setup.ts : exécuté pour chaque application Vue
+import type { App } from 'vue';
+import { createVuetify } from 'vuetify';
+
+const vuetify = createVuetify({ ssr: import.meta.env.SSR });
+
+export default function setup(app: App) {
+  app.use(vuetify);
+}
+```
+
+Start trouve `src/react.setup.tsx` et `src/vue.setup.ts` (ou `.ts`, `.js`, `.jsx`) par leur nom.
+Nommez un autre fichier avec `setup: 'src/theme.tsx'`, ou coupez-le avec `setup: false`. Un
+composant imbriqué dans l'arbre React d'un autre fait partie de la même racine et n'est pas
+enveloppé une seconde fois. Chaque racine a son propre préfixe `useId`, le même sur le serveur et
+dans le navigateur : deux composants d'une même page ne partagent jamais un id. Sans start,
+appelez `setupReactRoots(Setup)` de `@fluixi/react` ou `setupVueApps(setup)` de `@fluixi/vue`
+avant tout rendu.
 
 ## Des composants React ou Vue dans les pages Fluixi
 
@@ -94,7 +156,9 @@ export default function Home() {
 
 - Les props mettent le composant à jour sur place. Une prop fonction reste la même fonction et
   appelle la dernière passée. Pour Vue, `onSave` écoute `emit('save')`.
-- Les enfants Fluixi arrivent comme enfants React ou comme slot par défaut de Vue.
+- Les enfants Fluixi arrivent comme enfants React ou comme slot par défaut de Vue. Des enfants
+  qui ne sont que du texte (`<Button>Enregistrer {count()}</Button>`) arrivent comme une chaîne,
+  se rendent sur le serveur et restent à jour.
 - Une erreur que le composant ne traite pas atteint l'`ErrorBoundary` le plus proche.
 - Le composant se place dans un `<fluixi-boundary>` en `display: contents`.
 - L'enveloppe prend les props du composant : `fromReact` les lit dans le type React, `fromVue`
@@ -141,14 +205,70 @@ export default function Settings() {
   balisage envoyé par le serveur.
 - Seules les balises sont enveloppées. `Panel` utilisé comme valeur reste le composant Vue.
   Passé à `Dynamic` ou par une prop, il s'affiche quand même, à travers `@fluixi/vue`.
-- Les props sont typées d'après le composant, sous `vue-tsc`, comme avec `fromVue`.
-- Un composant React est enveloppé quand son import nomme un des fichiers de `frameworks.react`
-  (par un chemin relatif, depuis la racine ou à travers un paquet du workspace) ou un paquet
-  listé. Un import à travers un alias (`resolve.alias`, `paths` du tsconfig) n'est pas reconnu :
-  utilisez un chemin relatif ou le nom du paquet.
+- Les props sont typées d'après le composant, sous `vue-tsc`, comme avec `fromVue`. Une balise Vue
+  accepte aussi ce que Vue transmet à l'élément racine : les écouteurs DOM (`onClick`, typé par
+  événement), `id`, `title`, `role`, `tabindex`, `hidden`, `lang`, `dir`, `aria-*` et `data-*`.
+  Une prop déclarée par le composant l'emporte ; les autres noms sont des erreurs.
+- Un composant React est enveloppé quand son import se résout vers un des fichiers de
+  `frameworks.react` ou dans un paquet listé. Les imports sont résolus par Vite : chemins
+  relatifs, alias (`~/`, `paths` du tsconfig, `resolve.alias`) et paquets du workspace
+  fonctionnent tous.
+- Seul le plugin Vite du compilateur enveloppe les balises. Avec
+  [le plugin Babel](/v1/fr/compiler#utiliser-babel-malgré-tout), enveloppez-les avec `fromReact`
+  ou `fromVue`.
 - Un composant React importé d'ailleurs échoue dans le navigateur avec une erreur qui nomme la
   correction. `@fluixi/ts-plugin` le signale dans l'éditeur et propose de l'envelopper avec
   `fromReact`.
+
+## Bibliothèques d'interface
+
+Les composants d'une bibliothèque s'utilisent comme balises dans une page Fluixi quand son paquet
+est listé, ou quand ils viennent de vos fichiers React ou Vue. Deux règles les font fonctionner :
+
+- Les composants feuilles s'utilisent directement. Un bouton, un champ, une puce, un sélecteur de
+  date : listez le paquet et utilisez la balise, avec des enfants texte ou sans enfants.
+- Composez les pièces d'une bibliothèque dans un fichier React ou Vue. Les pièces qui travaillent
+  ensemble (`Dialog` avec `DialogTrigger` et `DialogContent`, `Select` avec `MenuItem`) se lisent
+  par les enfants React, `cloneElement` ou un contexte. Écrites comme balises séparées dans une
+  page Fluixi, chacune devient sa propre racine et elles ne se voient plus. Écrivez la boîte de
+  dialogue ou le formulaire dans un fichier React ou Vue, et utilisez ce composant depuis Fluixi.
+
+### shadcn/ui
+
+La CLI de shadcn ne reconnaît pas une application Fluixi. `fluixi add shadcn` écrit ce
+qu'écrirait `shadcn init` : `components.json` avec ses alias sur `~/react`, le thème de shadcn
+dans votre feuille de style (valeurs sombres sur `[data-theme='dark']`) et `tw-animate-css`. Il
+faut React activé, Tailwind CSS v4 et un chemin `"~/*"` dans le tsconfig, ce que donne
+`create-fluixi --react --tailwind` :
+
+```bash
+npx fluixi add shadcn                  # ou --css src/app.css, --no-install
+npx shadcn@latest add button dialog    # arrive dans src/react/ui
+```
+
+Les composants sont des fichiers React, et `fluixi dev` leur donne leur ligne JSX. Un `<Button>`
+s'utilise tel quel dans une page Fluixi ; une boîte de dialogue avec son déclencheur et son contenu
+va dans un fichier React.
+
+### MUI
+
+Listez les paquets et placez `ThemeProvider` (et tout autre provider) dans `src/react.setup.tsx`,
+comme plus haut. Les styles d'Emotion partent avec le balisage du serveur et passent dans le head à
+l'hydratation ; ils ne demandent rien de plus.
+
+```ts
+frameworks: { react: { packages: ['@mui/material'] } },
+```
+
+### Vuetify
+
+Vuetify veut son instance sur chaque application Vue : `createVuetify` dans `src/vue.setup.ts`,
+comme plus haut, avec `ssr: import.meta.env.SSR`. Listez `vuetify` pour que le serveur l'inclue
+avec son CSS :
+
+```ts
+frameworks: { vue: { packages: ['vuetify'] } },
+```
 
 ## Des composants Fluixi dans une application React ou Vue
 
@@ -217,8 +337,9 @@ Votre propre CSS ne l'est pas : là où une règle doit traverser, utilisez un s
 
 ## Limites
 
-- Un composant React ou Vue qui reçoit des enfants Fluixi se rend dans le navigateur seulement,
-  pour l'instant. Les enfants React et le slot par défaut Vue d'un composant Fluixi se rendent
+- Un composant React ou Vue qui reçoit des enfants Fluixi contenant du balisage
+  (`<Card><p>Salut</p></Card>`) se rend dans le navigateur seulement, pour l'instant. Les enfants
+  texte se rendent sur le serveur. Les enfants React et le slot par défaut Vue d'un composant Fluixi se rendent
   sur le serveur, dans son balisage ; à l'hydratation, React ou Vue les rend à nouveau sur place.
 - Avec le `renderToString` synchrone, un composant React ou Vue se rend dans le navigateur :
   `renderToStringAsync`, qu'utilise `@fluixi/start`, l'attend.

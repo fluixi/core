@@ -23,7 +23,9 @@ fluixi dev                    # SSR dev server (Vite middleware + HMR)
 fluixi build                  # client + server bundles → dist/client, dist/server
 fluixi start                  # production SSR server (after build)
 fluixi generate <kind> <name> # scaffold into the current app (alias: g)
-fluixi check [--strict]       # env and auth rules over the project; exit 1 on an error
+fluixi add auth | shadcn      # set up authentication, or shadcn/ui in a React-enabled app
+fluixi check [--strict]       # env and auth rules, React files without their JSX line; exit 1 on an error
+fluixi check --fix            # add the missing JSX line to those React files
 fluixi env                    # env.public set or not, .env.example drift, secrets that would ship
 fluixi doctor                 # duplicate @fluixi/* copies, ts-plugin missing from tsconfig
 fluixi info                   # versions, adapter, modules, pages, API routes
