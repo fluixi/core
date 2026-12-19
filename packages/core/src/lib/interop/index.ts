@@ -16,7 +16,10 @@ export type Placement = (typeof PLACEMENTS)[number];
 export const CONTAINERS = ['auto', 'boundary'] as const;
 export type Container = (typeof CONTAINERS)[number];
 
-/** When a server-rendered boundary hydrates. */
+/**
+ * When `toReact` / `toVue` hydrate a Fluixi component the server rendered. A guest in a Fluixi
+ * page takes `load:` on its tag instead.
+ */
 export const HYDRATE_TRIGGERS = ['load', 'idle', 'visible'] as const;
 export type HydrateTrigger = (typeof HYDRATE_TRIGGERS)[number];
 
@@ -87,7 +90,6 @@ function guestOwner(renderer: Renderer<any>, host: unknown): Owner {
 }
 
 export interface BoundaryOptions {
-  hydrate?: HydrateTrigger;
   container?: Container;
 }
 
@@ -269,7 +271,7 @@ export function serverOwner(outer: ChildrenScope | null, hasChildren: boolean): 
   return owner;
 }
 
-/** Calls `start` when `trigger` fires for `host` (a boundary or a range's nodes), and returns the cancel. */
+/** Calls `start` when `trigger` fires for `host` (an element or a range's nodes), and returns the cancel. */
 export function whenTriggered(trigger: HydrateTrigger, host: Element | readonly Node[], start: () => void): () => void {
   if (trigger === 'idle') return whenIdle(start);
   if (trigger === 'visible') return whenVisible(Array.isArray(host) ? (host as readonly Node[]) : [host as Element], start);
@@ -345,8 +347,8 @@ export type HostProps<P> = P extends unknown ? Omit<P, 'children'> & { children?
  * reports through `onError` reaches the nearest `ErrorBoundary` around the boundary.
  *
  * When the renderer can render on the server, the server sends the guest's markup and the client
- * hydrates it when `options.hydrate` fires: `load` (the default), `idle` or `visible`. Its props
- * must then render the same markup on both sides. A boundary with children renders on the client
+ * hydrates it with the page, or when its code arrives under `load:`. Its props must then render
+ * the same markup on both sides. A boundary with children renders on the client
  * only, for now.
  */
 export function boundary<C, P extends object = Record<string, unknown>>(
@@ -395,7 +397,6 @@ export function boundary<C, P extends object = Record<string, unknown>>(
 
     let mounted: Mounted | undefined;
     let disposed = false;
-    let cancel = () => {};
     let first = true;
     const start = () => {
       if (disposed) return;
@@ -409,10 +410,7 @@ export function boundary<C, P extends object = Record<string, unknown>>(
         parent,
       });
     };
-    onMount(() => {
-      if (adopt) cancel = whenTriggered(options.hydrate ?? 'load', node as Element, start);
-      else start();
-    });
+    onMount(start);
     effect(() => {
       const next = readProps(all);
       if (first) { first = false; return; }
@@ -420,7 +418,6 @@ export function boundary<C, P extends object = Record<string, unknown>>(
     });
     onCleanup(() => {
       disposed = true;
-      cancel();
       const done = mounted;
       mounted = undefined;
       done?.unmount();

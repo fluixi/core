@@ -28,7 +28,7 @@ describe('fromReact on the server', () => {
   });
 
   it('sends the markup and hydrates it in place, keeping the server nodes', async () => {
-    const FxCard = fromReact(Card, { hydrate: 'load' });
+    const FxCard = fromReact(Card);
     const { el, html } = await page(() => fx(FxCard, { title: 'a' }));
     expect(html).toContain('data-fx-ssr');
     expect(html).toContain('<h2');
@@ -49,7 +49,7 @@ describe('fromReact on the server', () => {
   });
 
   it('hydrates in place when a deferred component brings it after the page hydrated', async () => {
-    const FxCard = fromReact(Card, { hydrate: 'load' });
+    const FxCard = fromReact(Card);
     const Late = deferred(() => Promise.resolve({ default: (props: { title: string }) => fx(FxCard, props) }), {
       strategy: { kind: 'interaction', events: ['pointerdown'] },
     });
@@ -81,11 +81,20 @@ describe('fromReact on the server', () => {
     dispose();
   });
 
-  it('waits until the boundary is visible with hydrate: visible', async () => {
-    const FxCard = fromReact(Card, { hydrate: 'visible' });
-    const { el } = await page(() => fx(FxCard, { title: 'a' }));
+  it('waits until a deferred boundary is visible, as load:visible compiles to', async () => {
+    const FxCard = fromReact(Card);
+    const Late = deferred(() => Promise.resolve({ default: (props: { title: string }) => fx(FxCard, props) }), {
+      strategy: { kind: 'visible' },
+    });
+    await Late.preload();
+    const app = () => {
+      const main = createNativeElement('main');
+      insert(main, fx(Late, { title: 'a' }), undefined, isServer() ? null : [...main.childNodes]);
+      return main;
+    };
+    const { el } = await page(app);
     el.style.marginTop = '3000px';
-    const dispose = hydrate(() => fx(FxCard, { title: 'a' }), el);
+    const dispose = hydrate(app, el);
     await settle();
     expect(react.mounts).toBe(0);
     el.querySelector('article')!.scrollIntoView();
@@ -95,17 +104,19 @@ describe('fromReact on the server', () => {
     dispose();
   });
 
-  it('hydrates when idle by default', async () => {
+  it('hydrates with the page', async () => {
     const FxCard = fromReact(Card);
     const { el } = await page(() => fx(FxCard, { title: 'a' }));
+    const article = el.querySelector('article');
     const dispose = hydrate(() => fx(FxCard, { title: 'a' }), el);
-    await new Promise((resolve) => requestIdleCallback(() => setTimeout(resolve, 20)));
+    await settle();
     expect(react.mounts).toBe(1);
+    expect(el.querySelector('article')).toBe(article);
     dispose();
   });
 
   it('renders a boundary with children on the client only', async () => {
-    const FxCard = fromReact(Card, { hydrate: 'load' });
+    const FxCard = fromReact(Card);
     const app = () =>
       fx(FxCard, {
         title: 'a',
@@ -123,7 +134,7 @@ describe('fromReact on the server', () => {
   });
 
   it('renders on the client when the page was rendered without waiting', async () => {
-    const FxCard = fromReact(Card, { hydrate: 'load' });
+    const FxCard = fromReact(Card);
     const html = renderToString(() => fx(FxCard, { title: 'a' }));
     expect(html).not.toContain('data-fx-ssr');
     const el = container();
@@ -141,7 +152,7 @@ describe('fromReact on the server', () => {
       if (server) throw new Error('no window');
       return h(Card, props);
     }
-    const FxFragile = fromReact(Fragile, { hydrate: 'load' });
+    const FxFragile = fromReact(Fragile);
     const warnings = captureWarnings();
     const { el, html } = await page(() => fx(FxFragile, { title: 'a' }));
     warnings.restore();
@@ -154,7 +165,7 @@ describe('fromReact on the server', () => {
     dispose();
   });
   it('builds children outside hydration, so the server nodes after the boundary are still adopted', async () => {
-    const FxCard = fromReact(Card, { hydrate: 'load' });
+    const FxCard = fromReact(Card);
     // What the compiler emits for <p>{text}</p> as children, and a <footer> after the boundary.
     const app = () => [
       fx(FxCard, {

@@ -27,12 +27,12 @@ Peers: `@fluixi/core`, `@fluixi/dom`, `@fluixi/reactive`, React 18 or 19.
 import { fromReact } from '@fluixi/react';
 import { Chart } from '../react/chart.js';
 
-export const FxChart = fromReact(Chart, { hydrate: 'visible' });
+export const FxChart = fromReact(Chart);
 ```
 
 ```tsx
 // a Fluixi page
-<FxChart points={points()} onSelect={(id) => selected.set(id)} />
+<FxChart load:visible points={points()} onSelect={(id) => selected.set(id)} />
 ```
 
 The component mounts once and gets later prop changes as React updates. A function prop stays
@@ -94,13 +94,8 @@ remounts it.
 ## Server rendering and hydration
 
 `fromReact` in a Fluixi page: the server sends the component's markup and the client hydrates
-it when the `hydrate` option fires.
-
-| `hydrate` | When |
-| --- | --- |
-| `'load'` (default) | as soon as the page runs |
-| `'idle'` | the browser is idle |
-| `'visible'` | the component scrolls into view |
+it with the page. With `load:` on the tag, its code is fetched when the strategy fires and it
+then hydrates that markup.
 
 `toReact` in a React server render: call `installServerRenderer()` once in that server entry.
 
@@ -113,7 +108,13 @@ installServerRenderer();
 Without it the server sends an empty boundary, warns once, and the component renders in the
 browser. A Fluixi server render (`@fluixi/start`, `@fluixi/server`) installs it itself. The
 server-rendered component sits in a `<fluixi-boundary>`, since React sends markup only inside an
-element, and takes the same `hydrate` option.
+element. Its `hydrate` option says when the browser takes the markup over:
+
+| `hydrate` | When |
+| --- | --- |
+| `'load'` (default) | as soon as the page runs |
+| `'idle'` | the browser is idle |
+| `'visible'` | the component scrolls into view |
 
 The props must give the same markup on the server and in the browser. These render in the
 browser only, for now:

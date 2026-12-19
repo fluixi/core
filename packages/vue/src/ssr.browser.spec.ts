@@ -36,7 +36,7 @@ describe('fromVue on the server', () => {
   });
 
   it('sends the markup and hydrates it in place, keeping the server nodes', async () => {
-    const FxCard = fromVue(Card, { hydrate: 'load' });
+    const FxCard = fromVue(Card);
     const { el, html } = await page(() => fx(FxCard, { title: 'a' }));
     expect(html).toContain('data-fx-ssr');
     expect(html).toContain('<h2');
@@ -56,7 +56,7 @@ describe('fromVue on the server', () => {
   });
 
   it('hydrates in place when a deferred component brings it after the page hydrated', async () => {
-    const FxCard = fromVue(Card, { hydrate: 'load' });
+    const FxCard = fromVue(Card);
     const Late = deferred(() => Promise.resolve({ default: (props: { title: string }) => fx(FxCard, props) }), {
       strategy: { kind: 'interaction', events: ['pointerdown'] },
     });
@@ -89,7 +89,7 @@ describe('fromVue on the server', () => {
   });
 
   it('reports a mismatch between the server and the client props', async () => {
-    const FxCard = fromVue(Card, { hydrate: 'load' });
+    const FxCard = fromVue(Card);
     const { el } = await page(() => fx(FxCard, { title: 'a' }));
     const warnings = captureWarnings();
     const dispose = hydrate(() => fx(FxCard, { title: 'b' }), el);
@@ -100,11 +100,20 @@ describe('fromVue on the server', () => {
     dispose();
   });
 
-  it('waits until the boundary is visible with hydrate: visible', async () => {
-    const FxCard = fromVue(Card, { hydrate: 'visible' });
-    const { el } = await page(() => fx(FxCard, { title: 'a' }));
+  it('waits until a deferred boundary is visible, as load:visible compiles to', async () => {
+    const FxCard = fromVue(Card);
+    const Late = deferred(() => Promise.resolve({ default: (props: { title: string }) => fx(FxCard, props) }), {
+      strategy: { kind: 'visible' },
+    });
+    await Late.preload();
+    const app = () => {
+      const main = createNativeElement('main');
+      insert(main, fx(Late, { title: 'a' }), undefined, isServer() ? null : [...main.childNodes]);
+      return main;
+    };
+    const { el } = await page(app);
     el.style.marginTop = '3000px';
-    const dispose = hydrate(() => fx(FxCard, { title: 'a' }), el);
+    const dispose = hydrate(app, el);
     await settle();
     expect(vue.mounts).toBe(0);
     el.querySelector('article')!.scrollIntoView();
@@ -114,16 +123,25 @@ describe('fromVue on the server', () => {
     dispose();
   });
 
-  it('never hydrates a boundary disposed before its trigger', async () => {
-    const FxCard = fromVue(Card, { hydrate: 'idle' });
-    const { el } = await page(() => fx(FxCard, { title: 'a' }));
-    const dispose = hydrate(() => fx(FxCard, { title: 'a' }), el);
+  it('never hydrates a deferred boundary disposed before its trigger', async () => {
+    const FxCard = fromVue(Card);
+    const Late = deferred(() => Promise.resolve({ default: (props: { title: string }) => fx(FxCard, props) }), {
+      strategy: { kind: 'idle' },
+    });
+    await Late.preload();
+    const app = () => {
+      const main = createNativeElement('main');
+      insert(main, fx(Late, { title: 'a' }), undefined, isServer() ? null : [...main.childNodes]);
+      return main;
+    };
+    const { el } = await page(app);
+    const dispose = hydrate(app, el);
     dispose();
     await new Promise((resolve) => requestIdleCallback(() => setTimeout(resolve, 20)));
     expect(vue.mounts).toBe(0);
   });
   it('builds children outside hydration, so the server nodes after the boundary are still adopted', async () => {
-    const FxCard = fromVue(Card, { hydrate: 'load' });
+    const FxCard = fromVue(Card);
     // What the compiler emits for <p>{text}</p> as children, and a <footer> after the boundary.
     const app = () => [
       fx(FxCard, {

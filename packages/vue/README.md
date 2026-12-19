@@ -27,12 +27,12 @@ Peers: `@fluixi/core`, `@fluixi/dom`, `@fluixi/reactive`, Vue 3.5 or later.
 import { fromVue } from '@fluixi/vue';
 import Panel from '../vue/Panel.vue';
 
-export const FxPanel = fromVue(Panel, { hydrate: 'visible' });
+export const FxPanel = fromVue(Panel);
 ```
 
 ```tsx
 // a Fluixi page
-<FxPanel label={label()} onSave={(value) => saved.set(value)} />
+<FxPanel load:visible label={label()} onSave={(value) => saved.set(value)} />
 ```
 
 Props go to the Vue component as props, and `onX` functions as listeners for the events it
@@ -94,13 +94,8 @@ instead of hot-updated.
 ## Server rendering and hydration
 
 `fromVue` in a Fluixi page: the server sends the component's markup and the client hydrates it
-when the `hydrate` option fires.
-
-| `hydrate` | When |
-| --- | --- |
-| `'load'` (default) | as soon as the page runs |
-| `'idle'` | the browser is idle |
-| `'visible'` | the component scrolls into view |
+with the page. With `load:` on the tag, its code is fetched when the strategy fires and it then
+hydrates that markup.
 
 `toVue` in a Vue server render: call `installServerRenderer()` once in that server entry.
 
@@ -113,8 +108,14 @@ installServerRenderer();
 Without it the server sends no markup, warns once, and the component renders in the browser.
 A Fluixi server render (`@fluixi/start`, `@fluixi/server`) installs it itself. A
 server-rendered Fluixi component sits between an empty `<template>` and a comment, with no
-element around it, and takes the same `hydrate` option; `{ container: 'boundary' }` sends it in
-a `<fluixi-boundary>`.
+element around it; `{ container: 'boundary' }` sends it in a `<fluixi-boundary>`. Its `hydrate`
+option says when the browser takes the markup over:
+
+| `hydrate` | When |
+| --- | --- |
+| `'load'` (default) | as soon as the page runs |
+| `'idle'` | the browser is idle |
+| `'visible'` | the component scrolls into view |
 
 The props must give the same markup on the server and in the browser. These render in the
 browser only, for now:
