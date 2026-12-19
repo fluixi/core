@@ -105,6 +105,25 @@ type VueOwnKeys =
   | 'onVnodeBeforeMount' | 'onVnodeMounted' | 'onVnodeBeforeUpdate' | 'onVnodeUpdated'
   | 'onVnodeBeforeUnmount' | 'onVnodeUnmounted';
 
+/** DOM listeners by event name, as `onClick`. */
+type VueListeners = { [K in keyof HTMLElementEventMap as `on${Capitalize<K>}`]?: (event: HTMLElementEventMap[K]) => void };
+
+/**
+ * What Vue passes through to a component's root element when the component does not declare it
+ * (`inheritAttrs`): listeners and the global attributes.
+ */
+type VueFallthrough = VueListeners & {
+  id?: string;
+  title?: string;
+  role?: string;
+  tabindex?: number | string;
+  hidden?: boolean;
+  lang?: string;
+  dir?: string;
+  [key: `aria-${string}`]: string | number | boolean | undefined;
+  [key: `data-${string}`]: string | number | boolean | undefined;
+};
+
 /** A React element, by shape: Fluixi's own children never have all three. */
 type ReactElementLike = { readonly type: unknown; readonly props: unknown; readonly key: unknown };
 
@@ -124,10 +143,11 @@ type ReactTagProps<P> = Omit<P, 'children' | 'ref' | 'key'> & { children?: A.FxE
  * The props of a tag. A React function component, one that can return a React element, takes
  * its own props with Fluixi children. A Vue component (a constructor whose instances carry `$props`) takes what
  * `fromVue` gives it: its declared props, emits as `on` props, Fluixi children as the default
- * slot. A type declaring none of its own, the `.vue` shim plain `tsc` reads, takes any props.
+ * slot, and what Vue passes through to its root element. A type declaring none of its own, the
+ * `.vue` shim plain `tsc` reads, takes any props.
  */
 type ManagedAttributes<C, P> = [C] extends [abstract new (...args: any) => { $props: infer V }]
-  ? ([keyof Omit<V, VueOwnKeys | 'class' | 'style'>] extends [never] ? Record<string, unknown> : Omit<V, VueOwnKeys | 'children'>) & {
+  ? ([keyof Omit<V, VueOwnKeys | 'class' | 'style'>] extends [never] ? Record<string, unknown> : Omit<V, VueOwnKeys | 'children'> & Omit<VueFallthrough, keyof V>) & {
       children?: A.FxElement;
     }
   : [C] extends [(props: infer R) => infer Out]
