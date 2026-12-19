@@ -6,7 +6,7 @@
 import type { RNode, NodeKind } from './instrument.js';
 import { shortenPath } from './path.js';
 import { pluginBadge } from './plugin.js';
-import { kindColor, kindRules } from './palette.js';
+import { kindRules } from './palette.js';
 import { inPageOrder } from './tree.js';
 
 const SVGNS = 'http://www.w3.org/2000/svg';

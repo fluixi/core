@@ -30,7 +30,6 @@ import {
   type CollectContext,
   type ContextReport,
   type DirectiveReport,
-  type PluginNode,
 } from './plugin.js';
 import { TREE_KINDS } from './tree.js';
 
