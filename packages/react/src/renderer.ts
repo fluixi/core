@@ -5,6 +5,24 @@ import type { Renderer, Target } from '@fluixi/core/interop';
 import { Slot } from './slot.js';
 import { PortalHost } from './portal-host.js';
 
+/** What `setupReactRoots` placed around every top-level root. */
+let rootWrapper: ComponentType<{ children?: ReactNode }> | undefined;
+
+/**
+ * A component placed around every React guest that is a tree of its own, on the server and in the
+ * browser: the app's providers (theme, styles cache, query client). Guests nested in another's
+ * Fluixi children belong to that tree and are inside it already. Call it once, before any guest
+ * renders; `@fluixi/start` calls it with `frameworks.react.setup`.
+ */
+export function setupReactRoots(wrapper: ComponentType<{ children?: ReactNode }> | undefined): void {
+  rootWrapper = wrapper;
+}
+
+/** A top-level root's element, inside the app's wrapper when it set one. */
+function wrapped(element: ReactElement): ReactElement {
+  return rootWrapper ? createElement(rootWrapper, null, element) : element;
+}
+
 /** React 19 reports errors no boundary caught through the root; React 18 needs one of its own. */
 const rootReportsErrors = Number.parseInt(version, 10) >= 19;
 
@@ -72,13 +90,13 @@ export const reactRenderer: Renderer<ComponentType<any>> = {
     }
     const options = { identifierPrefix: id, ...(rootReportsErrors ? { onUncaughtError: onError } : {}) };
     let root: Root;
-    if (hydrate) root = hydrateRoot(target, tree(component, props, slot, onError, own), options);
+    if (hydrate) root = hydrateRoot(target, wrapped(tree(component, props, slot, onError, own)), options);
     else {
       root = createRoot(target, options);
-      root.render(tree(component, props, slot, onError, own));
+      root.render(wrapped(tree(component, props, slot, onError, own)));
     }
     return {
-      update: (next) => root.render(tree(component, next, slot, onError, own)),
+      update: (next) => root.render(wrapped(tree(component, next, slot, onError, own))),
       // React refuses a synchronous unmount while it renders, which is when a React host disposes Fluixi.
       unmount: () => queueMicrotask(() => root.unmount()),
     };
@@ -86,6 +104,6 @@ export const reactRenderer: Renderer<ComponentType<any>> = {
   // Loaded when first used, so a client bundle does not carry React's server renderer.
   async renderToString(component, props, _slots, id) {
     const { renderToString } = await import('react-dom/server');
-    return renderToString(tree(component, props, undefined, () => {}), { identifierPrefix: id });
+    return renderToString(wrapped(tree(component, props, undefined, () => {})), { identifierPrefix: id });
   },
 };

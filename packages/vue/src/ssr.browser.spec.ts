@@ -1,9 +1,10 @@
-import { defineComponent, h, onMounted, ref, useId } from 'vue';
+import { defineComponent, h, inject, onMounted, ref, useId } from 'vue';
 import { createNativeElement, hydrate, insert, isServer, render } from '@fluixi/dom';
 import { renderToStringAsync } from '@fluixi/dom/server';
 import { captureWarnings, container, fx, settle } from '../test/fixtures.js';
 import { deferred } from '@fluixi/core';
 import { fromVue } from './from-vue.js';
+import { setupVueApps } from './renderer.js';
 
 const vue = { mounts: 0 };
 
@@ -61,6 +62,28 @@ describe('fromVue on the server', () => {
     expect(ids).toHaveLength(2);
     expect(ids[0]).not.toBe(ids[1]);
     dispose();
+  });
+
+  it('runs the app setup on every top-level app, on the server and at hydration', async () => {
+    const Badge = defineComponent({ setup: () => () => h('em', inject('theme', 'none')) });
+    setupVueApps((app) => app.provide('theme', 'dark'));
+    try {
+      const FxBadge = fromVue(Badge);
+      const app = () => [fx(FxBadge, {}), fx(FxBadge, {})];
+      const { el, html } = await page(app);
+      expect(html.match(/<em>dark<\/em>/g)).toHaveLength(2);
+      const badge = el.querySelector('em');
+      const warnings = captureWarnings();
+      const dispose = hydrate(app, el);
+      await settle();
+      warnings.restore();
+      expect(el.querySelector('em')).toBe(badge);
+      expect([...el.querySelectorAll('em')].map((em) => em.textContent)).toEqual(['dark', 'dark']);
+      expect(warnings.messages).toEqual([]);
+      dispose();
+    } finally {
+      setupVueApps(undefined);
+    }
   });
 
   it('sends the markup and hydrates it in place, keeping the server nodes', async () => {

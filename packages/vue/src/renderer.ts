@@ -1,9 +1,22 @@
-import { createApp, createSSRApp, h, shallowReactive, type Component } from 'vue';
+import { createApp, createSSRApp, h, shallowReactive, type App, type Component } from 'vue';
 import type { Renderer, Target } from '@fluixi/core/interop';
 import { Slot } from './slot.js';
 import { Catch, TeleportHost } from './teleport-host.js';
 
 let guests = 0;
+
+/** What `setupVueApps` runs on every app a guest creates. */
+let appSetup: ((app: App) => void) | undefined;
+
+/**
+ * Runs for every Vue app a guest creates, on the server and in the browser, before it mounts or
+ * renders: `app.use(vuetify)`, global components, `app.provide`. Guests nested in another's
+ * Fluixi children belong to that app and are not apps of their own. Call it once, before any
+ * guest renders; `@fluixi/start` calls it with `frameworks.vue.setup`.
+ */
+export function setupVueApps(setup: ((app: App) => void) | undefined): void {
+  appSetup = setup;
+}
 
 /**
  * Renders Vue components inside a Fluixi tree, each as its own app in a `<fluixi-boundary>`. One
@@ -36,6 +49,7 @@ export const vueRenderer: Renderer<Component> = {
     // Reached only by errors the guest's own onErrorCaptured hooks let through.
     app.config.errorHandler = (error) => onError(error);
     app.config.idPrefix = id;
+    appSetup?.(app);
     app.mount(target);
     return { update, unmount: () => app.unmount() };
   },
@@ -44,6 +58,7 @@ export const vueRenderer: Renderer<Component> = {
     const { renderToString } = await import('vue/server-renderer');
     const app = createSSRApp({ render: () => h(component, props) });
     app.config.idPrefix = id;
+    appSetup?.(app);
     return renderToString(app);
   },
 };

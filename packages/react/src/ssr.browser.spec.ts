@@ -1,9 +1,10 @@
-import { createElement as h, useEffect, useId, useState, type ReactNode } from 'react';
+import { createContext, createElement as h, useContext, useEffect, useId, useState, type ReactNode } from 'react';
 import { createNativeElement, hydrate, insert, isServer, render } from '@fluixi/dom';
 import { renderToString, renderToStringAsync } from '@fluixi/dom/server';
 import { captureWarnings, container, fx, settle } from '../test/fixtures.js';
 import { deferred } from '@fluixi/core';
 import { fromReact } from './from-react.js';
+import { setupReactRoots } from './renderer.js';
 
 const react = { mounts: 0 };
 
@@ -53,6 +54,29 @@ describe('fromReact on the server', () => {
     expect(ids).toHaveLength(2);
     expect(ids[0]).not.toBe(ids[1]);
     dispose();
+  });
+
+  it('places the app wrapper around every top-level root, on the server and at hydration', async () => {
+    const Theme = createContext('none');
+    const Badge = () => h('em', null, useContext(Theme));
+    setupReactRoots((props: { children?: ReactNode }) => h(Theme.Provider, { value: 'dark' }, props.children));
+    try {
+      const FxBadge = fromReact(Badge);
+      const app = () => [fx(FxBadge, {}), fx(FxBadge, {})];
+      const { el, html } = await page(app);
+      expect(html.match(/<em>dark<\/em>/g)).toHaveLength(2);
+      const badge = el.querySelector('em');
+      const warnings = captureWarnings();
+      const dispose = hydrate(app, el);
+      await settle();
+      warnings.restore();
+      expect(el.querySelector('em')).toBe(badge);
+      expect([...el.querySelectorAll('em')].map((em) => em.textContent)).toEqual(['dark', 'dark']);
+      expect(warnings.messages).toEqual([]);
+      dispose();
+    } finally {
+      setupReactRoots(undefined);
+    }
   });
 
   it('sends the markup and hydrates it in place, keeping the server nodes', async () => {
