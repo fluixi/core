@@ -13,6 +13,7 @@ import {
 import { currentResourceCache, type ResourceCache } from '@fluixi/reactive/signal';
 import { keepFor, noteRead, onWrite } from '@fluixi/reactive/query';
 
+import { getRequestContext, getServerData } from '@fluixi/dom';
 import { useContext, createContext } from '../context/context.js';
 
 // TYPES
@@ -22,8 +23,12 @@ export type CacheFn<T, Args extends any[]> = (
 ) => Promise<T> | T | undefined;
 
 export interface Action<T, Args extends any[]> {
-  // (formData: FormData | Args[0]): Promise<T>;
   (...args: Args): Promise<T>;
+  /**
+   * Where a form posts this action when JavaScript has not run: the page itself, with
+   * `?_action=<name>`, plus the arguments bound with `with`. The server runs the action and
+   * renders the page with its submission.
+   */
   url?: string;
   with?: (args: any)=> Action<T, Args>;
 }
@@ -215,6 +220,67 @@ export function createAsync<T, S extends any = true>(
 
 // ACTIONS
 
+/** The query parameters a form posted without JavaScript names its action and bound arguments in. */
+const ACTION_PARAM = '_action';
+const ACTION_ARGS_PARAM = '_args';
+
+/**
+ * What the server ran for a form posted without JavaScript: on the request's locals while the
+ * page renders, then in the page data, so the browser starts from the same submission.
+ */
+const POSTED_SUBMISSION = '__fx_action';
+
+/** A submission the server ran, as it travels to the page. */
+interface PostedSubmission {
+  name: string;
+  input: unknown;
+  result?: unknown;
+  error?: { message: string; status?: number; code?: string };
+}
+
+/**
+ * Every named action, by name, for the server to run a posted form. On `globalThis`: a server
+ * bundle and the `@fluixi/start` that answers the request each load their own copy of this module.
+ */
+const ACTIONS = Symbol.for('fluixi.actions');
+type RegisteredAction = { fn: (...args: any[]) => unknown; submit: (...args: any[]) => Promise<unknown> };
+function actionRegistry(): Map<string, RegisteredAction> {
+  return ((globalThis as Record<symbol, unknown>)[ACTIONS] ??= new Map()) as Map<string, RegisteredAction>;
+}
+
+const NAME = Symbol('action name');
+
+function actionHref(name: string, bound?: { args: unknown }): string {
+  const query = `?${ACTION_PARAM}=${encodeURIComponent(name)}`;
+  return bound ? `${query}&${ACTION_ARGS_PARAM}=${encodeURIComponent(JSON.stringify(bound.args))}` : query;
+}
+
+/** The submission a posted form left for `name`, as the page shows it. */
+function postedSubmission<T, Args extends any[]>(
+  posted: PostedSubmission | undefined,
+  name: string,
+  set: Setter<Submission<T, Args> | undefined>,
+): Submission<T, Args> | undefined {
+  if (!posted || posted.name !== name) return undefined;
+  const input = posted.input as Args;
+  const submission: Submission<T, Args> = {
+    input,
+    pending: false,
+    clear: () => set(undefined),
+    retry: () => {
+      const action = actionRegistry().get(name);
+      if (action) void action.submit(input).catch(() => {});
+    },
+  };
+  if (posted.error) submission.error = Object.assign(new Error(posted.error.message), posted.error);
+  else submission.result = posted.result as T;
+  return submission;
+}
+
+// Per request on the server: a module-level signal there would carry one visitor's submission
+// into the next visitor's page.
+const requestSubmissions = new WeakMap<object, Map<string, [Accessor<any>, Setter<any>]>>();
+
 const submissionState = new Map<
   string,
   [
@@ -224,11 +290,30 @@ const submissionState = new Map<
 >();
 
 function getSubmissionSignal<T, Args extends any[]>(url: string) {
+  const ctx = getRequestContext();
+  if (ctx) {
+    let signals = requestSubmissions.get(ctx);
+    if (!signals) requestSubmissions.set(ctx, (signals = new Map()));
+    if (!signals.has(url)) {
+      const posted = (ctx.event?.locals as Record<string, unknown> | undefined)?.[POSTED_SUBMISSION] as PostedSubmission | undefined;
+      const [read, write] = createSignal<Submission<T, Args> | undefined>(undefined);
+      const seed = postedSubmission<T, Args>(posted, url, write);
+      if (seed) {
+        write(() => seed);
+        ctx.data.set(POSTED_SUBMISSION, posted);
+      }
+      signals.set(url, [read, write]);
+    }
+    return signals.get(url)! as [
+      Accessor<Submission<T, Args> | undefined>,
+      Setter<Submission<T, Args> | undefined>
+    ];
+  }
   if (!submissionState.has(url)) {
-    submissionState.set(
-      url,
-      createSignal<Submission<T, Args> | undefined>(undefined)
-    );
+    const [read, write] = createSignal<Submission<T, Args> | undefined>(undefined);
+    const seed = postedSubmission<T, Args>(getServerData()?.[POSTED_SUBMISSION] as PostedSubmission | undefined, url, write);
+    if (seed) write(() => seed);
+    submissionState.set(url, [read, write]);
   }
   return submissionState.get(url)! as [
     Accessor<Submission<T, Args> | undefined>,
@@ -264,7 +349,15 @@ export function action<T, Args extends any[]>(
   name?: string,
   options: ActionOptions<T> = {}
 ): Action<T, Args> {
-  const actionUrl = name || fn.name || 'action';
+  return createAction(fn, name || fn.name || 'action', options);
+}
+
+function createAction<T, Args extends any[]>(
+  fn: (...args: Args) => Promise<T> | T,
+  actionUrl: string,
+  options: ActionOptions<T>,
+  bound?: { args: unknown },
+): Action<T, Args> {
 
   const submit = async (...args: Args): Promise<T> => {
     // What the submission shows as its input: the argument, or all of them when there are
@@ -331,11 +424,18 @@ export function action<T, Args extends any[]>(
     }
   };
 
-  (submit as any).url = actionUrl;
+  (submit as any)[NAME] = actionUrl;
+  (submit as any).url = actionHref(actionUrl, bound);
   (submit as any).with = (args: any) =>
-    action((...a: any[]) => (fn as any)(args, ...a), name, options);
+    createAction((...a: any[]) => (fn as any)(args, ...a), actionUrl, options, { args });
+  // A bound copy is not registered: the server binds the posted `_args` to the action itself.
+  if (!bound) actionRegistry().set(actionUrl, { fn, submit });
 
   return submit as any as Action<T, Args>;
+}
+
+function nameOf(actionFn: Action<any, any>): string {
+  return (actionFn as any)[NAME] ?? actionFn.url!;
 }
 
 /**
@@ -344,7 +444,7 @@ export function action<T, Args extends any[]>(
 export function useSubmission<T, Args extends any[]>(
   actionFn: Action<T, Args>
 ): Accessor<Submission<T, Args> | undefined> {
-  const [submission] = getSubmissionSignal<T, Args>(actionFn.url!);
+  const [submission] = getSubmissionSignal<T, Args>(nameOf(actionFn));
   return submission;
 }
 
@@ -367,7 +467,7 @@ export function useSubmission<T, Args extends any[]>(
  * ```
  */
 export function useSubmissions<T, Args extends any[]>(actionFn: Action<T, Args>): Accessor<Submission<T, Args>[]> {
-  const [submissions] = getSubmissionsSignal<T, Args>(actionFn.url!);
+  const [submissions] = getSubmissionsSignal<T, Args>(nameOf(actionFn));
   return submissions;
 }
 

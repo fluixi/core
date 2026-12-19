@@ -1336,8 +1336,9 @@ export interface ActionFormProps {
 /**
  * A `<form>` wired to a router action: on submit it builds `FormData` from the form and calls
  * `action(formData)` (which tracks submission state via `useSubmission`), without a full
- * page navigation. The markup carries `method="post"` + `action={action.url}` so it's
- * progressive-enhancement-ready.
+ * page navigation. The markup carries `method="post"` + `action={action.url}`, the page itself
+ * with the action's name, so before JavaScript has run the browser posts the form there and
+ * the server runs the action and renders the page with its submission.
  *
  *   <ActionForm action={save}>
  *     <input name="title" />

@@ -11,6 +11,7 @@
  * start`: the dispatch order (server functions, then API routes, then render,
  * all under middleware) is a property of the framework, not of the host.
  */
+import { answerFormAction, isFormAction } from './form-action.js';
 import type { ResolvedConfig } from './config.js';
 import type { DocumentAssets, DocumentRender } from './document-shell.js';
 import { injectAppAndHead, injectPreload, splitTemplate, guardHandler } from './document.js';
@@ -131,6 +132,12 @@ export function createHandlerFrom({ template, mod, cfg, middleware, preload, err
         },
       onError,
     );
+  }
+
+  // A form posted before JavaScript ran: the action runs, then the page renders with it.
+  if (cfg.ssr && !cfg.apiOnly) {
+    const pages = core;
+    core = (request) => (isFormAction(request) ? answerFormAction(request, pages, { production: true }) : pages(request));
   }
 
   // Server-function RPC dispatch. The entry-server module re-exports the dispatcher, so

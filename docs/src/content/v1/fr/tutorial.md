@@ -58,7 +58,9 @@ export async function findRoom(id: string) {
 export async function bookRoom(fields: { id: string; guest: string; nights: string }) {
   const room = rooms.find((r) => r.id === fields.id);
   const nights = Number(fields.nights);
-  if (!room || !fields.guest || !(nights >= 1)) throw new Error('Check the name and the nights.');
+  if (!room || !fields.guest || !(nights >= 1)) {
+    throw Object.assign(new Error('Invalid booking'), { status: 422, code: 'invalid_booking' });
+  }
   room.booked += nights;
   return { guest: fields.guest, nights, total: nights * room.price };
 }
@@ -175,7 +177,7 @@ export default function RoomPage() {
           {(done) => <p>Booked for {done.guest}: {done.nights} nights, {done.total} €.</p>}
         </Show>
         <Show when={submission()?.error}>
-          <p>{String(submission()?.error?.message ?? submission()?.error)}</p>
+          <p>Check your name and the number of nights.</p>
         </Show>
       </section>
     </Show>
@@ -191,6 +193,14 @@ jour le seul nœud de texte qui affiche le total, et rien d'autre.
 le signale en cours, puis donne son résultat, ou son erreur quand le serveur refuse la
 réservation. Le nombre de nuits réservées se met à jour tout seul, parce que l'action a invalidé la
 chambre.
+
+La réservation refuse une saisie invalide avec un 422 et un `code` : un refus arrive à la page
+comme erreur de la soumission, là où un plantage ne dirait que « Internal Server Error » en
+production.
+
+Le formulaire fonctionne aussi avant le chargement de JavaScript. Il est envoyé à la page
+elle-même, le serveur exécute `book` et renvoie la page avec la soumission, et le navigateur
+reprend de là.
 
 `Show` affiche ses enfants quand `when` est vrai. Avec une fonction en enfant, la fonction reçoit
 la valeur, déjà vérifiée.

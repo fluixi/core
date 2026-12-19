@@ -319,9 +319,26 @@ function Profile() {
 
 Utilisez `<ActionForm>`, pas un `<form action={save}>` simple : l'action est une fonction, et
 un attribut `action` doit être une URL. `<ActionForm>` rassemble les champs dans un objet,
-appelle l'action sans navigation, et émet quand même `method="post"` avec la vraie URL de
+appelle l'action sans navigation, et émet quand même `method="post"` avec l'adresse de
 l'action dans le balisage, si bien qu'une soumission fonctionne avant le chargement du
 JavaScript.
+
+### Avant le chargement de JavaScript
+
+L'adresse est la page elle-même avec le nom de l'action, `?_action=save-profile`, plus les
+arguments liés avec `with`. Le serveur exécute l'action avec les champs, puis rend la page avec
+sa soumission : `useSubmission` donne son `result`, ou son `error` avec le `status` et le
+`code`, et la page s'hydrate à partir de là.
+
+- Seul un envoi depuis votre propre site s'exécute : un envoi avec un autre `Origin`, ou sans
+  indication de sa provenance, reçoit un 403.
+- Un refus (une erreur avec un `status` 4xx) garde son statut, son `code` et son message. Toute
+  autre erreur s'affiche « Internal Server Error » en production, comme via une fonction serveur.
+- `throw redirect('/rooms')` dans l'action y envoie le navigateur, pour une adresse de votre site.
+- L'action est retrouvée par son nom une fois son module chargé. Définissez-la dans un module que
+  la page importe, comme pour le navigateur.
+- Les champs reviennent dans les données de la page comme `input` de la soumission ; les fichiers
+  envoyés atteignent l'action mais n'y figurent pas.
 
 `<ActionForm>` envoie les champs tels quels. Quand il faut les vérifier d'abord (obligatoire,
 une adresse e-mail, une longueur), utilisez `Form` de `@fluixi-ui/form` avec un formulaire

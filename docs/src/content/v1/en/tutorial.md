@@ -56,7 +56,9 @@ export async function findRoom(id: string) {
 export async function bookRoom(fields: { id: string; guest: string; nights: string }) {
   const room = rooms.find((r) => r.id === fields.id);
   const nights = Number(fields.nights);
-  if (!room || !fields.guest || !(nights >= 1)) throw new Error('Check the name and the nights.');
+  if (!room || !fields.guest || !(nights >= 1)) {
+    throw Object.assign(new Error('Invalid booking'), { status: 422, code: 'invalid_booking' });
+  }
   room.booked += nights;
   return { guest: fields.guest, nights, total: nights * room.price };
 }
@@ -172,7 +174,7 @@ export default function RoomPage() {
           {(done) => <p>Booked for {done.guest}: {done.nights} nights, {done.total} €.</p>}
         </Show>
         <Show when={submission()?.error}>
-          <p>{String(submission()?.error?.message ?? submission()?.error)}</p>
+          <p>Check your name and the number of nights.</p>
         </Show>
       </section>
     </Show>
@@ -187,6 +189,12 @@ the one text node that shows the total, and nothing else.
 `ActionForm` sends the fields to `book` as an object. While it runs, `useSubmission(book)` reports
 it as pending, then gives its result, or its error when the server refuses the booking. The count
 of booked nights updates by itself, because the action invalidated the room.
+
+The booking refuses bad input with a 422 and a `code`: a refusal reaches the page as the
+submission's error, where a crash would only say "Internal Server Error" in production.
+
+The form works before JavaScript has loaded too. It posts to the page itself, the server runs
+`book` and sends the page back with the submission, and the browser carries on from there.
 
 `Show` renders its children when `when` is truthy. With a function child, the function receives
 the value, already checked.

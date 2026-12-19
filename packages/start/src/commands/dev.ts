@@ -16,6 +16,7 @@ import { isApiPath, API_VIRTUAL_MODULE } from '../api.js';
 import { devReady } from '../ui.js';
 import { APP_VMOD, ELEMENT_HYDRATION, findAppConfig, hasAppConfig } from '../app-plugin.js';
 import { answerRequest, withPlatformRequest } from '../platform-request.js';
+import { answerFormAction, isFormAction } from '../form-action.js';
 import { notFoundJson } from '../handler-core.js';
 import { devWorker } from '../dev-worker.js';
 import { devServerHooks } from '../dev-server-hooks.js';
@@ -261,6 +262,13 @@ export async function dev(config: FluixiConfig = {}): Promise<void> {
   // The app config loads first on every request, not only through the server entry: an
   // API route or server function never imports that entry here, so without this the first
   // `/api` call after a restart would find no providers.
+  // A form posted before JavaScript ran: the action runs, then the page renders with it.
+  const pageHandler = renderHandler;
+  const formAware: FetchHandler =
+    cfg.ssr && !cfg.apiOnly
+      ? (request) => (isFormAction(request) ? answerFormAction(request, pageHandler) : pageHandler(request))
+      : pageHandler;
+
   const hasMiddleware = existsSync(resolve(cfg.root, cfg.middleware));
   const hasApp = hasAppConfig(findAppConfig(cfg.root));
   const chained: FetchHandler =
@@ -269,9 +277,9 @@ export async function dev(config: FluixiConfig = {}): Promise<void> {
           const app = hasApp ? await vite.ssrLoadModule(APP_VMOD) : null;
           const mwMod = hasMiddleware ? await vite.ssrLoadModule('/' + cfg.middleware) : null;
           const chain = [...normalizeMiddleware(app?.middleware), ...normalizeMiddleware(mwMod)];
-          return composeMiddleware(chain, renderHandler)(request);
+          return composeMiddleware(chain, formAware)(request);
         }, (e) => vite.ssrFixStacktrace?.(e))
-      : renderHandler;
+      : formAware;
   // One scope per request, as in production, so middleware shares the request's injector.
   const handler: FetchHandler = (request) => answerRequest(request, () => chained(request));
   const nodeHandler = toNodeHandler(handler, { trustProxy: cfg.trustProxy });

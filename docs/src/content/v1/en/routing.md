@@ -310,8 +310,25 @@ function Profile() {
 
 Use `<ActionForm>`, not a plain `<form action={save}>`: the action is a function, and an
 `action` attribute has to be a URL. `<ActionForm>` collects the fields into an object, calls the
-action without a page navigation, and still emits `method="post"` with the action's real URL in
+action without a page navigation, and still emits `method="post"` with the action's address in
 the markup, so a submit works before JavaScript loads.
+
+### Before JavaScript loads
+
+The address is the page itself with the action's name, `?_action=save-profile`, plus the
+arguments bound with `with`. The server runs the action with the fields, then renders the page
+with its submission: `useSubmission` gives its `result`, or its `error` with the `status` and
+`code`, and the page hydrates from it.
+
+- Only a post from your own site runs: one with another `Origin`, or with no sign of where it
+  came from, gets a 403.
+- A refusal (an error with a 4xx `status`) keeps its status, `code` and message. Any other error
+  shows as "Internal Server Error" in production, as it does through a server function.
+- `throw redirect('/rooms')` in the action sends the browser there, for an address on your site.
+- The action is found by its name once its module has loaded. Define it in a module the page
+  imports, as you would for the browser.
+- The fields come back in the page data as the submission's `input`; uploaded files reach the
+  action but are left out of it.
 
 `<ActionForm>` sends the fields as they are. When they need checking first (required, an email,
 a length), use `Form` from `@fluixi-ui/form` with a `@fluixi/forms` form and the same action:
