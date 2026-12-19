@@ -23,17 +23,31 @@ export interface AliasEntry {
 /**
  * tsconfig.json is JSON with comments and trailing commas, which `JSON.parse` refuses.
  *
- * A real parser is not worth a dependency here: strip what the format allows and parse
- * the rest. A tsconfig that defeats this is malformed for every other tool too.
+ * A real parser is not worth a dependency here: drop what the format allows and parse the
+ * rest. Strings are copied whole: an include glob or a `paths` key holds what looks like a
+ * comment.
  */
-function parseJsonc(text: string): Record<string, unknown> {
-  const withoutComments = text
-    // Block comments, but not a `/*` inside a string: the string case is rare enough in
-    // a tsconfig that the simple form has not been wrong in practice.
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/(^|[^:"'\\])\/\/.*$/gm, '$1');
-  const withoutTrailingCommas = withoutComments.replace(/,(\s*[}\]])/g, '$1');
-  return JSON.parse(withoutTrailingCommas) as Record<string, unknown>;
+export function parseJsonc(text: string): Record<string, unknown> {
+  let out = '';
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i]!;
+    if (char === '"') {
+      let end = i + 1;
+      while (end < text.length && text[end] !== '"') end += text[end] === '\\' ? 2 : 1;
+      out += text.slice(i, end + 1);
+      i = end;
+    } else if (char === '/' && text[i + 1] === '/') {
+      while (i < text.length && text[i] !== '\n') i++;
+      out += '\n';
+    } else if (char === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      i = end === -1 ? text.length : end + 1;
+    } else if (char === '}' || char === ']') {
+      // A trailing comma, comments and all between it and the bracket: dropped.
+      out = out.replace(/,\s*$/, '') + char;
+    } else out += char;
+  }
+  return JSON.parse(out) as Record<string, unknown>;
 }
 
 /**

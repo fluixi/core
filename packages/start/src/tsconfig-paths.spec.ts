@@ -10,7 +10,7 @@ import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { aliasesFromTsconfig, appAliases } from './tsconfig-paths.js';
+import { aliasesFromTsconfig, appAliases, parseJsonc } from './tsconfig-paths.js';
 
 let root: string;
 
@@ -199,5 +199,20 @@ describe('the ~/ convention', () => {
     const list = appAliases(root);
     expect(list.filter((entry) => entry.find === '~/')).toHaveLength(1);
     expect(find(list, '~/')).toBe(`${resolve(root, 'app')}/`);
+  });
+});
+
+describe('reading a tsconfig', () => {
+  it('keeps what looks like a comment inside a string, and drops comments and trailing commas', () => {
+    const text = `{
+      /* block */ "compilerOptions": { "paths": { "@/*": ["./src/*"], "~/*": ["./src/*"], }, }, // line
+      "include": ["src/**/*.ts", "a//b", "q\\"/*"], // after
+      "exclude": ["dist", /* between */ ],
+    }`;
+    expect(parseJsonc(text)).toEqual({
+      compilerOptions: { paths: { '@/*': ['./src/*'], '~/*': ['./src/*'] } },
+      include: ['src/**/*.ts', 'a//b', 'q"/*'],
+      exclude: ['dist'],
+    });
   });
 });
