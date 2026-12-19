@@ -39,6 +39,11 @@ export interface FrameworkSetup {
    * and `src/vue.setup.ts` (or `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`); `false` turns that off.
    */
   setup?: string | false;
+  /**
+   * React only: in development, add `/** @jsxImportSource react *\/` to React's `.tsx` / `.jsx`
+   * files without a JSX line, so TypeScript reads them as React. On by default.
+   */
+  jsxHeader?: boolean;
 }
 
 /**
@@ -90,6 +95,7 @@ interface Normalized {
   files: string[] | undefined;
   packages: string[];
   setup: string | undefined;
+  jsxHeader: boolean;
   options: Record<string, unknown>;
   instance: FrameworkPluginInstance | undefined;
 }
@@ -116,9 +122,10 @@ function normalize(root: string, name: FrameworkName, entry: NonNullable<Framewo
   // React's setup file is JSX for React: it goes with React's files, wherever it lives.
   const files = setup && shares ? [...(listed ?? []), setup.replace(/^\.\//, '')] : listed;
   const plugin = config.plugin;
+  const jsxHeader = config.jsxHeader !== false;
   return isPluginInstance(plugin)
-    ? { files, packages, setup, options: {}, instance: plugin }
-    : { files, packages, setup, options: plugin ?? {}, instance: undefined };
+    ? { files, packages, setup, jsxHeader, options: {}, instance: plugin }
+    : { files, packages, setup, jsxHeader, options: plugin ?? {}, instance: undefined };
 }
 
 /** The plugin's entry as the app resolves it; undefined when the app does not have it. */
@@ -145,6 +152,8 @@ export interface FrameworkBuild {
   guests?: (source: string, importer: string, resolved?: string) => FrameworkName | undefined;
   /** The setup module of each framework that has one, absolute. */
   setups: Partial<Record<FrameworkName, string>>;
+  /** React's files the dev server gives the JSX line to; empty when `jsxHeader` is false. */
+  reactHeader: string[];
 }
 
 /** How an import that names a file without its extension can be written. */
@@ -192,13 +201,13 @@ async function guestsOf(
 }
 
 export async function frameworkBuild(root: string, frameworks: FrameworksConfig): Promise<FrameworkBuild> {
-  const build: FrameworkBuild = { plugins: [], exclude: [], dedupe: [], setups: {} };
+  const build: FrameworkBuild = { plugins: [], exclude: [], dedupe: [], setups: {}, reactHeader: [] };
   const named: { name: FrameworkName; files: string[] | undefined; packages: string[] }[] = [];
   for (const name of FRAMEWORKS) {
     const entry = frameworks[name];
     if (entry === undefined) continue;
     const facts = FACTS[name];
-    const { files, packages, setup, options, instance } = normalize(root, name, entry);
+    const { files, packages, setup, jsxHeader, options, instance } = normalize(root, name, entry);
     named.push({ name, files, packages });
     if (setup) {
       const file = resolve(root, setup);
@@ -206,6 +215,7 @@ export async function frameworkBuild(root: string, frameworks: FrameworksConfig)
       build.setups[name] = file;
     }
     if (facts.sharesExtensions && files) build.exclude.push(...files);
+    if (facts.sharesExtensions && files && jsxHeader) build.reactHeader.push(...files);
     build.dedupe.push(...facts.dedupe);
     if (!installed(root, facts.adapter)) {
       const pair = name === 'vue' ? 'fromVue / toVue' : 'fromReact / toReact';

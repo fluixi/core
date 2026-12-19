@@ -264,6 +264,7 @@ export async function fluixiPlugins(cfg: ResolvedConfig): Promise<any[]> {
   const { frameworkBuild } = await import('./frameworks.js');
   // React and Vue components in the app: their plugins, and the files Fluixi must not compile.
   const frameworks = await frameworkBuild(cfg.root, cfg.frameworks);
+  const { reactJsxHeaderVitePlugin } = await import('./react-jsx-header.js');
   const fluixiOptions: Record<string, unknown> = { ...(cfg.vitePlugin ?? {}) };
   if (frameworks.exclude.length) {
     fluixiOptions.exclude = [...([] as unknown[]).concat(fluixiOptions.exclude ?? []), ...frameworks.exclude];
@@ -277,6 +278,7 @@ export async function fluixiPlugins(cfg: ResolvedConfig): Promise<any[]> {
     appConfigVitePlugin(cfg),
     elementHydrationVitePlugin(cfg),
     ...(Object.keys(frameworks.setups).length ? [frameworkSetupVitePlugin(cfg, frameworks.setups)] : []),
+    ...(frameworks.reactHeader.length ? [reactJsxHeaderVitePlugin(cfg.root, frameworks.reactHeader)] : []),
     documentVitePlugin(cfg),
     eventReplayVitePlugin(cfg),
     serverOnlyVitePlugin(),

@@ -89,6 +89,11 @@ function readTsconfig(file: string, seen = new Set<string>()): Record<string, un
   };
 }
 
+/** The app's compiler options from `tsconfig.json`, with what it extends. */
+export function tsconfigCompilerOptions(root: string, configName = 'tsconfig.json'): Record<string, unknown> {
+  return (readTsconfig(resolve(root, configName)).compilerOptions as Record<string, unknown>) ?? {};
+}
+
 /**
  * Aliases for every entry in `compilerOptions.paths`.
  *
