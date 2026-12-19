@@ -12,9 +12,9 @@
  */
 import { isHydrating, isServer, keepServerContent } from '@fluixi/dom';
 import { createMemo, createSignal, untrack } from '@fluixi/reactive/signal';
-import { observeIntersection } from '@utilsbi/dom';
 import { lazy } from './lazy.js';
 import { captureInteraction, type InteractionCapture } from './interaction-replay.js';
+import { whenIdle, whenVisible } from './trigger.js';
 
 
 
@@ -105,7 +105,7 @@ export function deferred(
           capture = captureInteraction(elements, options.strategy.events, start);
           return;
         }
-        schedule(options.strategy, start, elements[0]);
+        schedule(options.strategy, start, elements);
       });
       // Not inside a slot that hands its nodes over: schedule without content to watch.
       queueMicrotask(() => {
@@ -137,7 +137,7 @@ export function deferred(
       options.strategy.kind === 'interaction' && typeof Element !== 'undefined' && fallback instanceof Element
         ? captureInteraction([fallback], options.strategy.events, start)
         : undefined;
-    if (!capture) schedule(options.strategy, start, anchor);
+    if (!capture) schedule(options.strategy, start, anchor ? [anchor] : []);
 
     return createMemo(
       () => {
@@ -179,7 +179,7 @@ function createAnchor(): HTMLElement {
 }
 
 /** Run `start` when the strategy's trigger fires. Idempotent, it fires at most once. */
-function schedule(strategy: LoadStrategy, start: () => void, anchor?: HTMLElement): void {
+function schedule(strategy: LoadStrategy, start: () => void, targets: readonly Node[] = []): void {
   let fired = false;
   const once = (): void => {
     if (fired) return;
@@ -188,34 +188,13 @@ function schedule(strategy: LoadStrategy, start: () => void, anchor?: HTMLElemen
   };
 
   switch (strategy.kind) {
-    case 'idle': {
-      const ric = (globalThis as { requestIdleCallback?: (cb: () => void) => void })
-        .requestIdleCallback;
-      // Safari has no requestIdleCallback; a timeout keeps the behaviour rather than
-      // silently loading eagerly.
-      if (ric) ric(once);
-      else setTimeout(once, 1);
+    case 'idle':
+      whenIdle(once);
       return;
-    }
 
-    case 'visible': {
-      // Without an observer there is no signal to wait for, so load rather than never
-      // rendering, a missing capability should degrade to eager, not to broken.
-      if (!anchor || typeof IntersectionObserver === 'undefined') {
-        once();
-        return;
-      }
-      const stop = observeIntersection(
-        anchor,
-        (isIntersecting) => {
-          if (!isIntersecting) return;
-          stop();
-          once();
-        },
-        { rootMargin: strategy.rootMargin ?? '0px' },
-      );
+    case 'visible':
+      whenVisible(targets, once, strategy.rootMargin);
       return;
-    }
 
     case 'interaction': {
       // On the page: the component has no nodes of its own yet (rendered in the browser with

@@ -2,6 +2,7 @@ import { createNativeElement, FOREIGN_ATTRIBUTE, type ComponentChild, getServerR
 import { batch, effect, onCleanup, signal, untrack, type SignalHandle } from '@fluixi/reactive';
 import { createChildOwner, createContext as createReactiveContext, disposeScope, getOwner, readChildren, runWithOwner, type Owner } from '@fluixi/reactive/signal';
 import { onMount } from '../render/component.js';
+import { whenIdle, whenVisible } from '../render/trigger.js';
 import { useContext } from '../context/context.js';
 
 /** The element a boundary renders when the guest needs one, and the one that carries slots. */
@@ -268,33 +269,12 @@ export function serverOwner(outer: ChildrenScope | null, hasChildren: boolean): 
   return owner;
 }
 
-/**
- * Calls `start` when `trigger` fires for `host`, and returns the cancel. `visible` watches the
- * host's element children, or the elements of a range: a `display: contents` host has no box to
- * intersect.
- */
+/** Calls `start` when `trigger` fires for `host` (a boundary or a range's nodes), and returns the cancel. */
 export function whenTriggered(trigger: HydrateTrigger, host: Element | readonly Node[], start: () => void): () => void {
-  if (trigger === 'idle') {
-    if (typeof requestIdleCallback === 'function') {
-      const id = requestIdleCallback(start);
-      return () => cancelIdleCallback(id);
-    }
-    const id = setTimeout(start, 1);
-    return () => clearTimeout(id);
-  }
-  const nodes = Array.isArray(host) ? (host as readonly Node[]) : [...(host as Element).children];
-  const boxes = trigger === 'visible' && typeof IntersectionObserver === 'function' ? nodes.filter((node): node is Element => node.nodeType === 1) : [];
-  if (!boxes.length) {
-    start();
-    return () => {};
-  }
-  const observer = new IntersectionObserver((entries) => {
-    if (!entries.some((entry) => entry.isIntersecting)) return;
-    observer.disconnect();
-    start();
-  });
-  for (const box of boxes) observer.observe(box);
-  return () => observer.disconnect();
+  if (trigger === 'idle') return whenIdle(start);
+  if (trigger === 'visible') return whenVisible(Array.isArray(host) ? (host as readonly Node[]) : [host as Element], start);
+  start();
+  return () => {};
 }
 
 let warnedNoRenderer = false;
