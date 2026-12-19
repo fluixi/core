@@ -73,7 +73,7 @@ the devtools. [How Fluixi works](/v1/en/how-it-works) explains the model behind 
 
 Fluixi is in alpha. The APIs these pages describe are the ones we intend to keep, and each release
 is listed in the [changelog](/v1/en/changelog), but an alpha can still change a name or remove an
-API without a deprecation period.
+API without a deprecation period. [Status](/v1/en/status) says what is settled and what is not.
 
 ## With a coding assistant
 

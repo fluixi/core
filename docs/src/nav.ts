@@ -37,7 +37,7 @@ export const NAV: { group: Record<Lang, string>; slugs: string[] }[] = [
     group: { en: 'Build and deploy', fr: 'Build et déploiement' },
     slugs: ['compiler', 'hot-reload', 'static-generation', 'deployment', 'troubleshooting'],
   },
-  { group: { en: 'Project', fr: 'Projet' }, slugs: ['how-it-works', 'changelog'] },
+  { group: { en: 'Project', fr: 'Projet' }, slugs: ['how-it-works', 'status', 'changelog'] },
 ];
 
 /** Flat reading order across all groups (for prev/next). */

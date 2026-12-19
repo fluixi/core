@@ -78,7 +78,7 @@ qui ne se mettra pas à jour, dans le terminal avec `fluixi check`, dans l'édit
 
 Fluixi est en alpha. Les API décrites ici sont celles que nous comptons garder, et chaque version
 figure dans le [journal des modifications](/v1/fr/changelog), mais une alpha peut encore renommer
-ou retirer une API sans période de dépréciation.
+ou retirer une API sans période de dépréciation. La page [Statut](/v1/fr/status) dit ce qui est acquis et ce qui ne l'est pas.
 
 ## Avec un assistant de code
 
