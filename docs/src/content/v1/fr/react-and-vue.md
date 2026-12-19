@@ -75,7 +75,7 @@ import { fromVue } from '@fluixi/vue';
 import { Card } from '../react/card.js';
 import Panel from '../vue/Panel.vue';
 
-export const FxCard = fromReact(Card, { hydrate: 'visible' });
+export const FxCard = fromReact(Card);
 export const FxPanel = fromVue(Panel);
 ```
 
@@ -85,7 +85,7 @@ export default function Home() {
   return (
     <section>
       <p>J'aime : {likes()}</p>
-      <FxCard title="J'aime" onLike={(n) => likes.set(n)} />
+      <FxCard load:visible title="J'aime" onLike={(n) => likes.set(n)} />
       <FxPanel label="Réglages" />
     </section>
   );
@@ -112,15 +112,10 @@ import type { PanelProps } from '../vue/panel.js';
 export const FxPanel = fromVue(PanelComponent as DefineComponent<PanelProps>);
 ```
 
-Le serveur envoie le balisage du composant. `hydrate` dit quand le navigateur le reprend :
-
-| `hydrate` | Quand |
-| --- | --- |
-| `'load'` (par défaut) | dès que la page s'exécute |
-| `'idle'` | le navigateur est inactif |
-| `'visible'` | le composant entre dans la vue |
-
-D'ici là, le balisage est lisible et le composant n'a pas tourné dans le navigateur.
+Le serveur envoie le balisage du composant, et le navigateur le reprend avec la page. Avec
+`load:` sur la balise, comme `FxCard` ci-dessus, son code est chargé quand la stratégie se
+déclenche, puis il hydrate ce balisage. D'ici là, le balisage est lisible et le composant n'a pas
+tourné dans le navigateur.
 
 ### Sans enveloppe
 
@@ -189,8 +184,16 @@ Les fichiers Fluixi y commencent par `/** @jsxImportSource @fluixi/jsx */`. Une 
 n'a besoin que de `fluixi()` à côté de `vue()`.
 
 Quand React ou Vue rend sur le serveur, appelez `installServerRenderer()` de
-`@fluixi/dom/server` une fois dans son point d'entrée serveur. Le composant s'hydrate alors avec
-la même option `hydrate`. Vue reçoit son balisage entre un `<template>` vide et un commentaire, sans élément autour.
+`@fluixi/dom/server` une fois dans son point d'entrée serveur. L'option `hydrate` de
+l'enveloppe dit quand le navigateur reprend le balisage :
+
+| `hydrate` | Quand |
+| --- | --- |
+| `'load'` (par défaut) | dès que la page s'exécute |
+| `'idle'` | le navigateur est inactif |
+| `'visible'` | le composant entre dans la vue |
+
+Vue reçoit son balisage entre un `<template>` vide et un commentaire, sans élément autour.
 React n'envoie de balisage que dans un élément : le composant s'y trouve donc dans un
 `<fluixi-boundary>`, qu'il garde après l'hydratation. Sans cet appel, le serveur avertit une fois
 et le composant se rend dans le navigateur.

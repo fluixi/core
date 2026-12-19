@@ -73,7 +73,7 @@ import { fromVue } from '@fluixi/vue';
 import { Card } from '../react/card.js';
 import Panel from '../vue/Panel.vue';
 
-export const FxCard = fromReact(Card, { hydrate: 'visible' });
+export const FxCard = fromReact(Card);
 export const FxPanel = fromVue(Panel);
 ```
 
@@ -83,7 +83,7 @@ export default function Home() {
   return (
     <section>
       <p>Likes: {likes()}</p>
-      <FxCard title="Like" onLike={(n) => likes.set(n)} />
+      <FxCard load:visible title="Like" onLike={(n) => likes.set(n)} />
       <FxPanel label="Settings" />
     </section>
   );
@@ -110,15 +110,10 @@ import type { PanelProps } from '../vue/panel.js';
 export const FxPanel = fromVue(PanelComponent as DefineComponent<PanelProps>);
 ```
 
-The server sends the component's markup. `hydrate` says when the browser takes it over:
-
-| `hydrate` | When |
-| --- | --- |
-| `'load'` (default) | as soon as the page runs |
-| `'idle'` | the browser is idle |
-| `'visible'` | the component scrolls into view |
-
-Until then the markup is there to read, and the component has not run in the browser.
+The server sends the component's markup, and the browser takes it over with the page. With
+`load:` on the tag, as `FxCard` above, its code is fetched when the strategy fires and it then
+hydrates that markup. Until then the markup is there to read, and the component has not run in
+the browser.
 
 ### Without a wrapper
 
@@ -184,8 +179,16 @@ Fluixi files there start with `/** @jsxImportSource @fluixi/jsx */`. A Vue app n
 `fluixi()` beside `vue()`.
 
 When React or Vue renders on the server, call `installServerRenderer()` from
-`@fluixi/dom/server` once in its server entry. The component then hydrates with the same
-`hydrate` option. Vue gets its markup between an empty `<template>` and a comment, with no element around it. React sends
+`@fluixi/dom/server` once in its server entry. The wrapper's `hydrate` option says when the
+browser takes the markup over:
+
+| `hydrate` | When |
+| --- | --- |
+| `'load'` (default) | as soon as the page runs |
+| `'idle'` | the browser is idle |
+| `'visible'` | the component scrolls into view |
+
+Vue gets its markup between an empty `<template>` and a comment, with no element around it. React sends
 markup only inside an element, so there the component sits in a `<fluixi-boundary>` and keeps
 it after hydration. Without the call the server warns once and the component renders in the
 browser.
