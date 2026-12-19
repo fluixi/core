@@ -11,11 +11,17 @@ import { findConfig } from './rules.js';
 
 export const GUEST_UNWRAPPED = 9201;
 
-interface ReactGuests {
-  /** Globs as absolute patterns. */
+export interface ReactGuests {
+  /** Globs as absolute patterns, the setup module included. */
   files: RegExp[];
   packages: string[];
+  /** `frameworks.react.jsxHeader`: whether `fluixi dev` adds the JSX line to React's files. */
+  header: boolean;
 }
+
+/** Where React's files are when the config does not say, as start reads it. */
+const REACT_FILES = 'src/react/**';
+const SETUP_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.mjs'];
 
 /** A glob, resolved from the config's folder, as a test on absolute paths. */
 function globToRegExp(root: string, glob: string): RegExp {
@@ -50,11 +56,17 @@ function strings(ts: typeof TS, node: TS.Expression): string[] | undefined {
   return out;
 }
 
-/** What `frameworks.react` wraps, from the app's config; null when it cannot be read as written. */
+/**
+ * What `frameworks.react` wraps, from the app's config, with start's conventions: `true` and an
+ * entry without `files` take `src/react/**` (an entry with only packages, when that folder does
+ * not exist, takes none), and the setup module is `setup` or `src/react.setup.*`. Null when the
+ * entry cannot be read as written.
+ */
 export function reactGuests(ts: typeof TS, fileName: string, host: TS.ModuleResolutionHost): ReactGuests | null {
+  const none: ReactGuests = { files: [], packages: [], header: false };
   const configPath = findConfig(fileName, host);
   const text = configPath && host.readFile(configPath);
-  if (!configPath || !text) return { files: [], packages: [] };
+  if (!configPath || !text) return none;
   const root = configPath.replace(/\/[^/]*$/, '');
   const config = ts.createSourceFile(configPath, text, ts.ScriptTarget.Latest, true);
   let react: TS.Expression | undefined;
@@ -70,20 +82,37 @@ export function reactGuests(ts: typeof TS, fileName: string, host: TS.ModuleReso
     ts.forEachChild(node, search);
   };
   search(config);
-  if (!react) return { files: [], packages: [] };
-  const direct = strings(ts, react);
-  if (direct) return { files: direct.map((g) => globToRegExp(root, g)), packages: [] };
-  if (!ts.isObjectLiteralExpression(react)) return null;
-  const out: ReactGuests = { files: [], packages: [] };
-  for (const p of react.properties) {
-    if (!ts.isPropertyAssignment(p) || !ts.isIdentifier(p.name)) continue;
-    if (p.name.text !== 'files' && p.name.text !== 'packages') continue;
-    const values = strings(ts, p.initializer);
-    if (!values) return null;
-    if (p.name.text === 'files') out.files.push(...values.map((g) => globToRegExp(root, g)));
-    else out.packages.push(...values);
-  }
-  return out;
+  if (!react) return none;
+  let files: string[] | undefined;
+  let packages: string[] = [];
+  let setup: string | false | undefined;
+  let header = true;
+  if (react.kind === ts.SyntaxKind.TrueKeyword) files = undefined;
+  else if (strings(ts, react)) files = strings(ts, react);
+  else if (ts.isObjectLiteralExpression(react)) {
+    for (const p of react.properties) {
+      if (!ts.isPropertyAssignment(p) || !ts.isIdentifier(p.name)) continue;
+      const name = p.name.text;
+      if (name === 'files' || name === 'packages') {
+        const values = strings(ts, p.initializer);
+        if (!values) return null;
+        if (name === 'files') files = values;
+        else packages = values;
+      } else if (name === 'setup') {
+        if (p.initializer.kind === ts.SyntaxKind.FalseKeyword) setup = false;
+        else if (ts.isStringLiteralLike(p.initializer)) setup = p.initializer.text;
+        else return null;
+      } else if (name === 'jsxHeader') {
+        if (p.initializer.kind === ts.SyntaxKind.FalseKeyword) header = false;
+        else if (p.initializer.kind !== ts.SyntaxKind.TrueKeyword) return null;
+      }
+    }
+  } else return null;
+  const hasFolder = host.directoryExists?.(`${root}/src/react`) ?? true;
+  if (files === undefined && !(packages.length && !hasFolder)) files = [REACT_FILES];
+  if (setup === undefined) setup = SETUP_EXTENSIONS.map((ext) => `src/react.setup${ext}`).find((f) => host.fileExists(`${root}/${f}`));
+  const globs = [...(files ?? []), ...(setup ? [setup] : [])];
+  return { files: globs.map((g) => globToRegExp(root, g)), packages, header };
 }
 
 /** Whether a call of `type` can return a React element: `{ type, props, key }`. */

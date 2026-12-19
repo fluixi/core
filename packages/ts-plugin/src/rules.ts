@@ -490,3 +490,4 @@ export function envPublicFix(
     changes: [{ fileName: configPath, textChanges: [change] }],
   };
 }
+export { REACT_JSX_HEADER, REACT_JSX_LINE, hasJsxPragma, lacksReactHeader, reactHeaderDiagnostics } from './react-header.js';

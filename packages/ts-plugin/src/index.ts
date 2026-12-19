@@ -32,6 +32,7 @@ import { ACCESSOR_NOT_CALLED } from './diagnostics.js';
 import { templateCodeFixes, templateFixAll } from './fixes.js';
 import { envAuthDiagnostics, envPublicFix, RULE } from './rules.js';
 import { GUEST_UNWRAPPED, unwrappedGuestDiagnostics, wrapGuestFix } from './guests.js';
+import { REACT_JSX_HEADER, reactHeaderDiagnostics, reactHeaderFix } from './react-header.js';
 import { tagAt, templateDefinition, templateReferences, templateRenameLocations } from './navigation.js';
 
 interface PluginCreateInfo {
@@ -136,6 +137,10 @@ function init(modules: { typescript: typeof import('typescript') }): PluginModul
           guarded('unwrapped React tags', () => {
             const program = ls.getProgram();
             return program ? unwrappedGuestDiagnostics(ts, program, fileName, host) : [];
+          }) as never[],
+          guarded('React JSX line', () => {
+            const program = ls.getProgram();
+            return program ? reactHeaderDiagnostics(ts, program, fileName, host) : [];
           }) as never[],
         );
       };
@@ -266,6 +271,10 @@ function init(modules: { typescript: typeof import('typescript') }): PluginModul
           }
           if (program && errorCodes.includes(GUEST_UNWRAPPED)) {
             const fix = wrapGuestFix(ts, program, fileName, start, host);
+            if (fix) own.push(fix as never);
+          }
+          if (program && errorCodes.includes(REACT_JSX_HEADER)) {
+            const fix = reactHeaderFix(ts, program, fileName, host);
             if (fix) own.push(fix as never);
           }
           return own.length ? [...base, ...own] : base;
