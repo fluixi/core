@@ -3,9 +3,6 @@ import { resolve as resolvePath, relative as relativePath } from 'node:path';
 import type { ResolvedConfig } from './config.js';
 import type { FetchHandler } from './handler.js';
 
-/** Said once per process: dev and build both resolve the plugins more than once. */
-let warnedReactFiles = false;
-
 /** The virtual module that registers every `"use server"` fn + re-exports the dispatcher. */
 export const SERVER_FNS_VMOD = 'virtual:fluixi-server-fns';
 
@@ -267,14 +264,6 @@ export async function fluixiPlugins(cfg: ResolvedConfig): Promise<any[]> {
   const { frameworkBuild } = await import('./frameworks.js');
   // React and Vue components in the app: their plugins, and the files Fluixi must not compile.
   const frameworks = await frameworkBuild(cfg.root, cfg.frameworks);
-  const { syncReactTsconfig } = await import('./react-tsconfig.js');
-  const uncovered = syncReactTsconfig(cfg.root, frameworks.reactFiles);
-  if (uncovered.length && !warnedReactFiles) {
-    warnedReactFiles = true;
-    console.warn(
-      `  fluixi: tsconfig.json type-checks React's files with Fluixi's JSX: add ${uncovered.map((p) => JSON.stringify(p)).join(', ')} to its exclude.`,
-    );
-  }
   const fluixiOptions: Record<string, unknown> = { ...(cfg.vitePlugin ?? {}) };
   if (frameworks.exclude.length) {
     fluixiOptions.exclude = [...([] as unknown[]).concat(fluixiOptions.exclude ?? []), ...frameworks.exclude];

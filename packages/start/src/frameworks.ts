@@ -137,8 +137,6 @@ export interface FrameworkBuild {
   plugins: unknown[];
   /** Globs the Fluixi compiler must not take. */
   exclude: string[];
-  /** React's files, the setup module included: what `tsconfig.react.json` type-checks. */
-  reactFiles: string[];
   dedupe: string[];
   /**
    * The framework of an import in a Fluixi file, for the compiler: an import of the framework's
@@ -194,7 +192,7 @@ async function guestsOf(
 }
 
 export async function frameworkBuild(root: string, frameworks: FrameworksConfig): Promise<FrameworkBuild> {
-  const build: FrameworkBuild = { plugins: [], exclude: [], reactFiles: [], dedupe: [], setups: {} };
+  const build: FrameworkBuild = { plugins: [], exclude: [], dedupe: [], setups: {} };
   const named: { name: FrameworkName; files: string[] | undefined; packages: string[] }[] = [];
   for (const name of FRAMEWORKS) {
     const entry = frameworks[name];
@@ -208,7 +206,6 @@ export async function frameworkBuild(root: string, frameworks: FrameworksConfig)
       build.setups[name] = file;
     }
     if (facts.sharesExtensions && files) build.exclude.push(...files);
-    if (name === 'react' && files) build.reactFiles.push(...files);
     build.dedupe.push(...facts.dedupe);
     if (!installed(root, facts.adapter)) {
       const pair = name === 'vue' ? 'fromVue / toVue' : 'fromReact / toReact';

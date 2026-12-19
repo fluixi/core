@@ -170,29 +170,9 @@ const PROVIDER_HINTS: Record<ProviderName, string> = {
   oauth2: 'no discovery · endpoints by hand',
 };
 
-/** What @fluixi/start writes for `frameworks: { react: true }` (react-tsconfig.ts there). */
-const REACT_TSCONFIG = `// Written by fluixi from frameworks.react in fluixi.config.ts. Edit that, not this file.
-{
-  "extends": "./tsconfig.json",
-  "compilerOptions": {
-    "jsxImportSource": "react",
-    "composite": true,
-    "noEmit": false,
-    "emitDeclarationOnly": true,
-    "outDir": "node_modules/.cache/fluixi/types/react",
-    "tsBuildInfoFile": "node_modules/.cache/fluixi/types/react.tsbuildinfo"
-  },
-  "include": [
-    "src/react",
-    "src/**/*.d.ts"
-  ],
-  "exclude": []
-}
-`;
-
-const REACT_COMPONENT = `// A React component. \`fromReact\` in src/lib/guests.ts makes it usable in Fluixi pages;
-// React's plugin compiles this folder (\`frameworks\` in fluixi.config.ts) and
-// tsconfig.react.json type-checks it with React's JSX.
+const REACT_COMPONENT = `/** @jsxImportSource react */
+// A React component. \`fromReact\` in src/lib/guests.ts makes it usable in Fluixi pages;
+// React's plugin compiles this folder (\`frameworks\` in fluixi.config.ts).
 import { useState } from 'react';
 
 export function WaveButton(props: { name: string; onWave?: () => void }) {
@@ -265,22 +245,13 @@ function addGuests(target: string, pkg: Record<string, any>, guests: Guests, for
       `import { fromReact } from '@fluixi/react';`,
       `import { WaveButton } from '../react/wave-button.js';`,
     );
-    const tsconfig = join(target, 'tsconfig.json');
     // The html`` templates have no JSX setting; React's files are the project's only JSX.
     if (format === 'html') {
+      const tsconfig = join(target, 'tsconfig.json');
       writeFileSync(
         tsconfig,
         readFileSync(tsconfig, 'utf8').replace('"compilerOptions": {', '"compilerOptions": {\n    "jsx": "react-jsx",\n    "jsxImportSource": "react",'),
       );
-    } else {
-      // TypeScript takes one JSX setting per project: React's files get their own, which
-      // `fluixi dev` and `fluixi build` keep in step with fluixi.config.ts.
-      const app = JSON.parse(readFileSync(tsconfig, 'utf8'));
-      app.exclude = [...(app.exclude ?? []), 'src/react', 'src/react.setup.tsx'];
-      app.references = [{ path: './tsconfig.react.json' }];
-      writeFileSync(tsconfig, JSON.stringify(app, null, 2) + '\n');
-      writeFileSync(join(target, 'tsconfig.react.json'), REACT_TSCONFIG);
-      pkg.scripts = { ...pkg.scripts, typecheck: 'tsc -b' };
     }
   }
   if (vue) {

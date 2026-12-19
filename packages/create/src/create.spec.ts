@@ -9,7 +9,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { INTRINSICS, TAG_INTRINSICS } from '@fluixi/compiler/intrinsics';
-import { reactTsconfigSource } from '../../start/src/react-tsconfig.js';
 
 const bin = fileURLToPath(new URL('../dist/index.js', import.meta.url));
 let cwd: string;
@@ -154,13 +153,7 @@ describe('create-fluixi --react / --vue', () => {
     const pkg = JSON.parse(read('package.json'));
     expect(pkg.dependencies).toMatchObject({ '@fluixi/react': 'alpha', react: '^19', 'react-dom': '^19' });
     expect(pkg.devDependencies['@vitejs/plugin-react']).toBe('^5');
-    expect(read('src/react/wave-button.tsx')).not.toContain('@jsxImportSource');
-    // React's files type-check in a project of their own, the one start keeps in step.
-    expect(read('tsconfig.react.json')).toBe(reactTsconfigSource(['src/react/**']));
-    const tsconfig = JSON.parse(read('tsconfig.json'));
-    expect(tsconfig.exclude).toEqual(['src/react', 'src/react.setup.tsx']);
-    expect(tsconfig.references).toEqual([{ path: './tsconfig.react.json' }]);
-    expect(pkg.scripts.typecheck).toBe('tsc -b');
+    expect(read('src/react/wave-button.tsx')).toMatch(/^\/\*\* @jsxImportSource react \*\//);
     expect(read('src/lib/guests.ts')).toContain(`export const ReactWave = fromReact(WaveButton);`);
     const home = read('src/routes/index.tsx');
     expect(home).toMatch(/^import \{ ReactWave \} from '~\/lib\/guests.js';/);
@@ -174,7 +167,6 @@ describe('create-fluixi --react / --vue', () => {
     expect(read('fluixi.config.ts')).toContain(`frameworks: { react: true, vue: true },`);
     expect(JSON.parse(read('package.json')).dependencies['@fluixi/vue']).toBe('alpha');
     expect(read('tsconfig.json')).toContain('"jsx": "react-jsx",\n    "jsxImportSource": "react",');
-    expect(existsSync(join(cwd, 'app/tsconfig.react.json'))).toBe(false);
     expect(read('src/vue/WaveButton.vue')).toContain(`defineEmits<{ wave: [] }>()`);
     expect(read('src/vue/shims.d.ts')).toContain(`declare module '*.vue'`);
     const home = read('src/routes/index.ts');
