@@ -4,12 +4,15 @@
  *
  *   fluixi add auth                                  asks
  *   fluixi add auth oauth2 --provider keycloak --tokens server --no-install
+ *   fluixi add shadcn --css src/app.css
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { stdin } from 'node:process';
 import { c } from '@fluixi/start/ui';
+import { loadConfig } from '@fluixi/start/config';
+import { setupShadcn } from './scaffold/shadcn.js';
 import { reportAuth } from './report.js';
 import {
   askSelect,
@@ -29,6 +32,9 @@ Features:
   auth [oauth2|better-auth]   authentication, asked for when not given
     --provider <p>            ${PROVIDERS.join(', ')}
     --tokens browser|server   where an OAuth2 app keeps its tokens
+    --no-install              write the files, leave the packages to you
+  shadcn                      shadcn/ui: components.json and its theme
+    --css <file>              the app's Tailwind stylesheet, src/styles.css by default
     --no-install              write the files, leave the packages to you
 `;
 
@@ -57,6 +63,19 @@ export function channelOf(root: string): string {
   } catch {
     return 'alpha';
   }
+}
+
+async function addShadcn(root: string, args: string[]): Promise<void> {
+  const config = await loadConfig(root);
+  const { written, dependencies } = setupShadcn(root, { react: Boolean(config.frameworks?.react), css: option(args, 'css') });
+  for (const file of written) console.log(`  ${c.green('✓')} ${file}`);
+  const [bin, binArgs] = installCommand(root, dependencies);
+  if (args.includes('--no-install')) console.log(`  ${c.gray('›')} then: ${[bin, ...binArgs].join(' ')}`);
+  else {
+    console.log(`  ${c.gray('›')} ${c.cyan([bin, ...binArgs].join(' '))}`);
+    execFileSync(bin, binArgs, { cwd: root, stdio: 'inherit' });
+  }
+  console.log(`\n  Components from here on: ${c.cyan('npx shadcn@latest add button')}. They land in src/react/ui as React.\n`);
 }
 
 async function addAuth(root: string, args: string[]): Promise<void> {
@@ -102,13 +121,14 @@ async function addAuth(root: string, args: string[]): Promise<void> {
 }
 
 export async function add(feature: string | undefined, args: string[], root = process.cwd()): Promise<void> {
-  if (feature !== 'auth') {
+  if (feature !== 'auth' && feature !== 'shadcn') {
     console.error(ADD_USAGE);
     process.exitCode = 1;
     return;
   }
   try {
-    await addAuth(root, args);
+    if (feature === 'shadcn') await addShadcn(root, args);
+    else await addAuth(root, args);
   } catch (error) {
     if (!(error instanceof ScaffoldError)) throw error;
     console.error(`  ${c.red('✗')} ${error.message}`);
