@@ -1,5 +1,3 @@
-import { type ShowProps as _ShowProps } from '@fluixi/dom';
-export type ShowProps<T> = _ShowProps<T, JSX.Element>;
 export {
   Show,
   For,
@@ -11,6 +9,7 @@ export {
   Portal,
   ClientOnly,
   NoSsr,
+  type ShowProps,
   type ForProps,
   type ForPropsKeyed,
   type ForPropsUnkeyed,

@@ -17,7 +17,7 @@ describe('Show with a new value in the same branch', () => {
         when: () => data(),
         get children() {
           builds += 1;
-          return { node: builds };
+          return [builds];
         },
       });
       const first = read(view);
@@ -50,7 +50,7 @@ describe('Show with a new value in the same branch', () => {
         when: () => data(),
         children: () => {
           builds += 1;
-          return { node: builds };
+          return [builds];
         },
       });
       const first = read(view);

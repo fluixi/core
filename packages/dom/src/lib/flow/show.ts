@@ -8,7 +8,7 @@ import {
   untrack,
   type Owner,
 } from '@fluixi/reactive/signal';
-import { resolveReactiveProp } from './utils.js';
+import { resolveReactiveProp, type ValueChildren } from './utils.js';
 import { Accessor } from '@fluixi/reactive/signal';
 
 /**
@@ -17,7 +17,7 @@ import { Accessor } from '@fluixi/reactive/signal';
 export type ShowValue<T> = T extends () => infer V ? V : NonNullable<T extends () => infer V ? V : T>;
 
 
-export interface ShowProps<T, W = any> {
+export interface ShowProps<T> {
   /** Reactive condition. When truthy, renders children. */
   when: T | Accessor<T> | null | undefined | false;
   /** Content rendered when `when` is falsy. */
@@ -29,7 +29,7 @@ export interface ShowProps<T, W = any> {
    * JSX:    <Show when={user()}>{(u) => <span>{u.name}</span>}</Show>
    * html:   Show({ when: user, children: (u) => html`<span>${u.name}</span>` })
    */
-  children: W | ((val: ShowValue<T>) => any);
+  children: ValueChildren<ShowValue<T>>;
   debug?: boolean
 }
 

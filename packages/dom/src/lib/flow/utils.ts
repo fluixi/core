@@ -1,4 +1,16 @@
 import { Accessor } from '@fluixi/reactive/signal';
+import type { DirectiveChildren } from '../element/attributes.js';
+import type { ComponentChild } from '../shared/types.js';
+
+/**
+ * The children of `Show` and `Match`: anything a component may be given, or a function that
+ * receives the checked value. Functions are kept out of the first part so the function child's
+ * parameter is typed from `when`; one passed on from `props.children` still fits the second,
+ * which takes no further arguments.
+ */
+export type ValueChildren<V> =
+  | Exclude<DirectiveChildren, (...args: never[]) => unknown>
+  | ((value: V, ...rest: never[]) => ComponentChild);
 
 export function normalizeAccessor<T>(value: T | Accessor<T>): Accessor<T> {
   return typeof value === 'function'

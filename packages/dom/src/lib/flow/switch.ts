@@ -1,5 +1,5 @@
 import { Accessor, createMemo, createChildOwner, disposeScope, getOwner, isSignal, runWithOwner, untrack, type Owner } from '@fluixi/reactive/signal';
-import { resolveReactiveProp } from './utils.js';
+import { resolveReactiveProp, type ValueChildren } from './utils.js';
 import type { ComponentChild } from '../shared/types.js';
 
 // Internal marker used by Switch to identify Match nodes.
@@ -12,7 +12,7 @@ export interface MatchProps<T> {
    * Content for this branch.
    * Can be a function receiving the truthy value.
    */
-  children: any | ((val: NonNullable<T>) => any);
+  children: ValueChildren<NonNullable<T>>;
 }
 
 /** @internal Opaque shape returned by Match: consumed by Switch. */
