@@ -3,6 +3,7 @@ import { createSSRApp } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { createComponent, createNativeElement, insert } from '@fluixi/dom';
 import { installServerRenderer, renderToStringAsync } from '@fluixi/dom/server';
+import { deferred } from '@fluixi/core';
 import { fromVue } from './from-vue.js';
 import { toVue } from './to-vue.js';
 
@@ -15,6 +16,20 @@ const Card = defineComponent({
 });
 
 describe('fromVue in a Node server render', () => {
+  it('waits for a guest that a module still loading brings in', async () => {
+    const FxCard = fromVue(Card);
+    const Late = deferred(
+      () => new Promise<{ default: (props: { title: string }) => unknown }>((resolve) => setTimeout(() => resolve({ default: (props) => createComponent(FxCard, props) }), 5)),
+      { strategy: { kind: 'idle' } },
+    );
+    const html = await renderToStringAsync(() => {
+      const main = createNativeElement('main');
+      insert(main, createComponent(Late, { title: 'late' }));
+      return main;
+    });
+    expect(html).toContain('<h2 id="v-0">late</h2></article></fluixi-boundary>');
+  });
+
   it('writes the guest markup in the boundary, escaped by Vue', async () => {
     const FxCard = fromVue(Card);
     const html = await renderToStringAsync(() => createComponent(FxCard, { title: '<b>&' }));

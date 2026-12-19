@@ -11,6 +11,7 @@
  * don't pull it in. The default store is a synchronous module-global: correct
  * for a single sync render; concurrency isolation comes from the injected ALS.
  */
+import { getOwner, type Owner } from '@fluixi/reactive/signal';
 import { isDevelopment } from '../dev-env.js';
 
 /**
@@ -295,7 +296,30 @@ export function runWithRequestContext<T>(ctx: RequestContext, fn: () => T): T {
 }
 
 export function getRequestContext(): RequestContext | undefined {
-  return _holder.store.getStore();
+  return _holder.store.getStore() ?? ownerRequestContext();
+}
+
+const REQUEST_ON_OWNER = Symbol.for('fluixi.requestContext');
+
+type ContextOwner = Owner & { contexts: Map<symbol, unknown> | null; parent?: Owner | null };
+
+/**
+ * Tie the current owner, the root of a server render, to its request. Without an
+ * AsyncLocalStorage store, what an async render runs after an await (a module that loaded, a
+ * resource that settled, the effects they schedule) has no current request; the owner tree it
+ * runs under still knows which render it belongs to, and each render has its own.
+ */
+export function bindRequestContext(ctx: RequestContext): void {
+  const owner = getOwner() as ContextOwner | null;
+  if (owner) (owner.contexts ??= new Map()).set(REQUEST_ON_OWNER, ctx);
+}
+
+function ownerRequestContext(): RequestContext | undefined {
+  for (let owner = getOwner() as ContextOwner | null; owner; owner = (owner.parent ?? null) as ContextOwner | null) {
+    const ctx = owner.contexts?.get(REQUEST_ON_OWNER) as RequestContext | undefined;
+    if (ctx) return ctx;
+  }
+  return undefined;
 }
 
 /**

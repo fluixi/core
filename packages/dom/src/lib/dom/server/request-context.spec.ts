@@ -1,8 +1,10 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { createNativeElement, insert } from '@fluixi/dom';
+import { createNativeElement, insert, waitForServer } from '@fluixi/dom';
+import { createEffect, createSignal } from '@fluixi/reactive/signal';
 import {
   renderToString,
+  renderToStringAsync,
   setRequestStore,
   createRequestContext,
   runWithRequestContext,
@@ -157,5 +159,36 @@ describe('request context: the end of a request', () => {
       return null;
     });
     expect(ran).toEqual(['render ended']);
+  });
+});
+
+describe('request context: after an await, without AsyncLocalStorage', () => {
+  /** Reads its request from an effect that runs once a timer, awaited by the render, fires. */
+  function Late(seen: Array<string | undefined>) {
+    return () => {
+      const [ready, setReady] = createSignal(false);
+      waitForServer(new Promise<void>((resolve) => setTimeout(() => (setReady(true), resolve()), 2)));
+      createEffect(() => {
+        if (ready()) seen.push(getRequestEvent()?.url);
+      });
+      return createNativeElement('div');
+    };
+  }
+
+  it('finds its own request from the render it runs in', async () => {
+    const seen: Array<string | undefined> = [];
+    await renderToStringAsync(Late(seen), { event: { url: '/only' } });
+    expect(seen).toEqual(['/only']);
+  });
+
+  it('keeps two renders at once apart', async () => {
+    const a: Array<string | undefined> = [];
+    const b: Array<string | undefined> = [];
+    await Promise.all([
+      renderToStringAsync(Late(a), { event: { url: '/a' } }),
+      renderToStringAsync(Late(b), { event: { url: '/b' } }),
+    ]);
+    expect(a).toEqual(['/a']);
+    expect(b).toEqual(['/b']);
   });
 });

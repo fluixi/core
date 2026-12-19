@@ -16,7 +16,7 @@
 import { createRoot, runWithOwner, getOwner, setBoundaryWrapper, setSuspendObserver, type SuspenseBoundary } from '@fluixi/reactive/signal';
 import { getServerNodes } from './host.js';
 import { isDevelopment } from '../dev-env.js';
-import { getRequestContext, type RequestContext } from './request-context.js';
+import { bindRequestContext, getRequestContext, type RequestContext } from './request-context.js';
 
 /** One registered boundary of a streamed render. */
 interface StreamedBoundary {
@@ -174,6 +174,7 @@ export async function streamRender(
   createRoot((d) => {
     dispose = d;
     root = getOwner();
+    bindRequestContext(ctx);
     tree = app();
   });
   const probe = () => {

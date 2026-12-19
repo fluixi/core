@@ -45,6 +45,7 @@ function ensureServerNodes(): void {
 import { escapeScriptJson } from '@utilsbi/html';
 import { FX_DATA_ID } from './fx-data.js';
 import {
+  bindRequestContext,
   createRequestContext,
   endRequestContext,
   runWithRequestContext,
@@ -101,6 +102,7 @@ export function renderToStringForHost(app: () => unknown): string | Promise<stri
       createRoot((d) => {
         dispose = d;
         owner = getOwner();
+        bindRequestContext(ctx);
         tree = app();
       });
       // Serializing renders what is lazy, which may start a guest too.
@@ -342,6 +344,7 @@ export async function renderToStringAsync(
       createRoot((d) => {
         dispose = d;
         rootOwner = getOwner();
+        bindRequestContext(ctx);
         tree = typeof app === 'function' ? app() : app;
       });
       // Serialize INSIDE the render root's owner. The probe/serialize below force
