@@ -90,7 +90,27 @@ export namespace JSX {
 
   // Accepted on every component, whatever its own props: the `load:` directives.
   export interface IntrinsicAttributes extends LoadAttributes {}
+
+  // A Vue component as a tag takes its own props; a Fluixi component keeps the ones it declares.
+  export type LibraryManagedAttributes<C, P> = ManagedAttributes<C, P>;
 }
+
+/** Vue's own props on every component: they mean nothing across the boundary the compiler adds. */
+type VueOwnKeys =
+  | 'key' | 'ref' | 'ref_for' | 'ref_key'
+  | 'onVnodeBeforeMount' | 'onVnodeMounted' | 'onVnodeBeforeUpdate' | 'onVnodeUpdated'
+  | 'onVnodeBeforeUnmount' | 'onVnodeUnmounted';
+
+/**
+ * The props of a tag. A Vue component (a constructor whose instances carry `$props`) takes what
+ * `fromVue` gives it: its declared props, emits as `on` props, Fluixi children as the default
+ * slot. A type declaring none of its own, the `.vue` shim plain `tsc` reads, takes any props.
+ */
+type ManagedAttributes<C, P> = [C] extends [abstract new (...args: any) => { $props: infer V }]
+  ? ([keyof Omit<V, VueOwnKeys | 'class' | 'style'>] extends [never] ? Record<string, unknown> : Omit<V, VueOwnKeys | 'children'>) & {
+      children?: A.FxElement;
+    }
+  : P;
 
 /**
  * When a component's code is fetched: the `load:` directive on its tag. The compiler reads it
@@ -153,6 +173,7 @@ declare global {
       children: {};
     }
     interface IntrinsicAttributes extends LoadAttributes {}
+    type LibraryManagedAttributes<C, P> = ManagedAttributes<C, P>;
   }
 }
 

@@ -1514,6 +1514,9 @@ importers:
       '@fluixi/dom':
         specifier: workspace:*
         version: link:../dom
+      '@fluixi/jsx':
+        specifier: workspace:*
+        version: link:../jsx
       '@fluixi/reactive':
         specifier: workspace:*
         version: link:../reactive
