@@ -91,8 +91,12 @@ export namespace JSX {
   // Accepted on every component, whatever its own props: the `load:` directives.
   export interface IntrinsicAttributes extends LoadAttributes {}
 
-  // A Vue component as a tag takes its own props; a Fluixi component keeps the ones it declares.
+  // A Vue or React component as a tag takes its own props; a Fluixi component keeps the ones it declares.
   export type LibraryManagedAttributes<C, P> = ManagedAttributes<C, P>;
+
+  // What a tag may name: an element, a Fluixi component, or a React or Vue component, which the
+  // compiler wraps when its import comes from the app's `frameworks`.
+  export type ElementType = TagType;
 }
 
 /** Vue's own props on every component: they mean nothing across the boundary the compiler adds. */
@@ -101,8 +105,24 @@ type VueOwnKeys =
   | 'onVnodeBeforeMount' | 'onVnodeMounted' | 'onVnodeBeforeUpdate' | 'onVnodeUpdated'
   | 'onVnodeBeforeUnmount' | 'onVnodeUnmounted';
 
+/** A React element, by shape: Fluixi's own children never have all three. */
+type ReactElementLike = { readonly type: unknown; readonly props: unknown; readonly key: unknown };
+
+/** What a React function component returns. */
+type ReactNodeLike = ReactElementLike | string | number | bigint | boolean | null | undefined | Iterable<unknown> | PromiseLike<unknown>;
+
+type TagType =
+  | string
+  | ((props: any) => A.FxElement)
+  | ((props: any) => ReactNodeLike)
+  | (abstract new (...args: any) => unknown);
+
+/** The props a React component takes across `fromReact`: its own, with Fluixi children. */
+type ReactTagProps<P> = Omit<P, 'children' | 'ref' | 'key'> & { children?: A.FxElement };
+
 /**
- * The props of a tag. A Vue component (a constructor whose instances carry `$props`) takes what
+ * The props of a tag. A React function component, one that can return a React element, takes
+ * its own props with Fluixi children. A Vue component (a constructor whose instances carry `$props`) takes what
  * `fromVue` gives it: its declared props, emits as `on` props, Fluixi children as the default
  * slot. A type declaring none of its own, the `.vue` shim plain `tsc` reads, takes any props.
  */
@@ -110,7 +130,11 @@ type ManagedAttributes<C, P> = [C] extends [abstract new (...args: any) => { $pr
   ? ([keyof Omit<V, VueOwnKeys | 'class' | 'style'>] extends [never] ? Record<string, unknown> : Omit<V, VueOwnKeys | 'children'>) & {
       children?: A.FxElement;
     }
-  : P;
+  : [C] extends [(props: infer R) => infer Out]
+    ? [Extract<Out, ReactElementLike>] extends [never]
+      ? P
+      : ReactTagProps<R>
+    : P;
 
 /**
  * When a component's code is fetched: the `load:` directive on its tag. The compiler reads it
@@ -174,6 +198,7 @@ declare global {
     }
     interface IntrinsicAttributes extends LoadAttributes {}
     type LibraryManagedAttributes<C, P> = ManagedAttributes<C, P>;
+    type ElementType = TagType;
   }
 }
 
