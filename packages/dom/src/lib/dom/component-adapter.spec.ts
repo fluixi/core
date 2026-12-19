@@ -39,3 +39,23 @@ describe('a component value of another framework', () => {
     expect(calls).toBe(1);
   });
 });
+
+describe('a React component rendered as a Fluixi one', () => {
+  const element = (type: string) => ({ $$typeof: Symbol.for('react.transitional.element'), type, props: {}, key: null });
+
+  it('names it and the fix, in development', () => {
+    function Card() {
+      return element('div');
+    }
+    expect(() => render(Card)).toThrow(/<Card> is a React component.*frameworks\.react.*fromReact/);
+  });
+
+  it('recognises an element of older React', () => {
+    const Legacy = () => ({ $$typeof: Symbol.for('react.element'), type: 'b', props: {}, key: null });
+    expect(() => render(Legacy)).toThrow(/is a React component/);
+  });
+
+  it('leaves Fluixi objects that carry no React mark', () => {
+    expect(() => render(() => ({ type: 'x', props: {}, key: null }) as never)).not.toThrow();
+  });
+});

@@ -70,6 +70,22 @@ function adapted(value: object): ((props: any) => any) | undefined {
   return undefined;
 }
 
+/**
+ * In development, what a component returned when it is a React element: a React component the
+ * compiler did not wrap, which renders nothing in Fluixi and runs its hooks outside React.
+ */
+function refuseReactElement(Comp: (props?: any) => any, out: unknown): unknown {
+  const kind = out !== null && typeof out === 'object' ? (out as { $$typeof?: unknown }).$$typeof : undefined;
+  if (typeof kind === 'symbol' && kind.description?.startsWith('react.')) {
+    const name = Comp.name || 'A component';
+    throw new Error(
+      `<${name}> is a React component, rendered as a Fluixi one. List its files in frameworks.react ` +
+        `(or its package in frameworks.react.packages) so the compiler wraps it, or wrap it with fromReact.`,
+    );
+  }
+  return out;
+}
+
 /** In development, a component object no adapter took: named, with the package that adapts it. */
 function refuseUnadapted(value: object): void {
   const known = UNADAPTED.find((entry) => entry.looksLike(value as Record<string, unknown>));
@@ -109,7 +125,7 @@ function build<T extends (props?: any) => any, U = any>(Comp: T, props?: U): Cre
       : (typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment()) && !(Comp as any)[Symbol.for('fluixi.hotProxy')]
         ? untrack(createMemo(() => {
             if (props) reportReactiveProps(props);
-            return untrack(() => Comp(props));
+            return untrack(() => refuseReactElement(Comp, Comp(props)));
           }))
         : untrack(() => Comp(props));
 
