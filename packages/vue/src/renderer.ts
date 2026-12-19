@@ -14,7 +14,7 @@ export const vueRenderer: Renderer<Component> = {
   name: 'vue',
   placement: 'element',
   createHost: () => new TeleportHost(),
-  mount(target: Target, component, props, { hydrate, slots, onError, host, parent }) {
+  mount(target: Target, component, props, { hydrate, id, slots, onError, host, parent }) {
     if (!(target instanceof Element)) throw new Error('[fluixi] a Vue guest needs an element to mount in.');
     const state = shallowReactive<Record<string, unknown>>({ ...props });
     const node = slots.default;
@@ -35,12 +35,15 @@ export const vueRenderer: Renderer<Component> = {
     const app = (hydrate ? createSSRApp : createApp)({ render });
     // Reached only by errors the guest's own onErrorCaptured hooks let through.
     app.config.errorHandler = (error) => onError(error);
+    app.config.idPrefix = id;
     app.mount(target);
     return { update, unmount: () => app.unmount() };
   },
   // Loaded when first used, so a client bundle does not carry Vue's server renderer.
-  async renderToString(component, props) {
+  async renderToString(component, props, _slots, id) {
     const { renderToString } = await import('vue/server-renderer');
-    return renderToString(createSSRApp({ render: () => h(component, props) }));
+    const app = createSSRApp({ render: () => h(component, props) });
+    app.config.idPrefix = id;
+    return renderToString(app);
   },
 };

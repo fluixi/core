@@ -27,7 +27,7 @@ describe('fromVue in a Node server render', () => {
       insert(main, createComponent(Late, { title: 'late' }));
       return main;
     });
-    expect(html).toContain('<h2 id="v-0">late</h2></article></fluixi-boundary>');
+    expect(html).toMatch(/<h2 id="fx[^"]+-0">late<\/h2><\/article><\/fluixi-boundary>/);
   });
 
   it('writes the guest markup in the boundary, escaped by Vue', async () => {

@@ -54,7 +54,7 @@ export const reactRenderer: Renderer<ComponentType<any>> = {
   name: 'react',
   placement: 'element',
   createHost: () => new PortalHost(),
-  mount(target: Target, component, props, { hydrate, slots, onError, host, parent }) {
+  mount(target: Target, component, props, { hydrate, id, slots, onError, host, parent }) {
     if (!(target instanceof Element)) throw new Error('[fluixi] a React guest needs an element to mount in.');
     const slot = slots.default;
     const own = host as PortalHost | undefined;
@@ -70,7 +70,7 @@ export const reactRenderer: Renderer<ComponentType<any>> = {
         unmount: () => queueMicrotask(() => parent.delete(key)),
       };
     }
-    const options = rootReportsErrors ? ({ onUncaughtError: onError } as object) : undefined;
+    const options = { identifierPrefix: id, ...(rootReportsErrors ? { onUncaughtError: onError } : {}) };
     let root: Root;
     if (hydrate) root = hydrateRoot(target, tree(component, props, slot, onError, own), options);
     else {
@@ -84,8 +84,8 @@ export const reactRenderer: Renderer<ComponentType<any>> = {
     };
   },
   // Loaded when first used, so a client bundle does not carry React's server renderer.
-  async renderToString(component, props) {
+  async renderToString(component, props, _slots, id) {
     const { renderToString } = await import('react-dom/server');
-    return renderToString(tree(component, props, undefined, () => {}));
+    return renderToString(tree(component, props, undefined, () => {}), { identifierPrefix: id });
   },
 };

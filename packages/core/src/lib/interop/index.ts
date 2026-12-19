@@ -1,4 +1,4 @@
-import { createNativeElement, FOREIGN_ATTRIBUTE, type ComponentChild, getServerRender, getServerRenderForHost, insert, isHydrating, isServer, runWithoutHydration, scopeEvents, spread, waitForServer } from '@fluixi/dom';
+import { createNativeElement, FOREIGN_ATTRIBUTE, HYDRATION_KEY, type ComponentChild, getServerRender, getServerRenderForHost, insert, isHydrating, isServer, runWithoutHydration, scopeEvents, spread, waitForServer } from '@fluixi/dom';
 import { batch, effect, onCleanup, signal, untrack, type SignalHandle } from '@fluixi/reactive';
 import { createChildOwner, createContext as createReactiveContext, disposeScope, getOwner, readChildren, runWithOwner, type Owner } from '@fluixi/reactive/signal';
 import { onMount } from '../render/component.js';
@@ -34,6 +34,11 @@ export interface Slots {
 export interface MountOptions {
   /** Adopt the server HTML in the target instead of rendering into it. */
   hydrate: boolean;
+  /**
+   * Unique on the page, and the same on the server and in the browser for one boundary. A
+   * framework prefixes the ids it generates (`useId`) with it, so two trees never share one.
+   */
+  id: string;
   slots: Slots;
   /** Errors the guest cannot handle itself; they reach the host's nearest ErrorBoundary. */
   onError(error: unknown): void;
@@ -59,7 +64,7 @@ export interface Renderer<C = unknown> {
   placement: Placement;
   mount(target: Target, component: C, props: object, options: MountOptions): Mounted;
   /** Present when the framework can render on the server. */
-  renderToString?(component: C, props: object, slots: Slots): string | Promise<string>;
+  renderToString?(component: C, props: object, slots: Slots, id: string): string | Promise<string>;
   /**
    * A place in one guest's tree where guests nested in its children render, made before it
    * mounts: the nested ones mount first. Without it each guest is a tree of its own.
@@ -203,6 +208,17 @@ export function styleBoundaries(): void {
   }
 }
 
+let browserIds = 0;
+
+/**
+ * A boundary's id prefix. Its hydration key is the same in the server render and the hydration
+ * that adopts it; one with no key renders only here, and a counter keeps it apart.
+ */
+function boundaryId(node: Node): string {
+  const key = node.nodeType === 1 ? (node as Element).getAttribute(HYDRATION_KEY) : null;
+  return key ? `fx${key}` : `fxb${browserIds++}`;
+}
+
 function hostElement(): Element {
   const host = createNativeElement(BOUNDARY_TAG) as Element;
   spread({ element: host, props: { [FOREIGN_ATTRIBUTE]: '' } });
@@ -313,13 +329,13 @@ export function renderForHostAsync(host: string, code: () => unknown): string | 
  * render until its HTML is in; a sync `renderToString` cannot wait, so there the boundary goes
  * out empty and renders on the client.
  */
-function renderOnServer<C>(renderer: Renderer<C>, component: C, props: object, host: Element): void {
+function renderOnServer<C>(renderer: Renderer<C>, component: C, props: object, host: Element, id: string): void {
   const fill = (html: string) => {
     (host as unknown as { innerHTML: string }).innerHTML = html;
     // Until the client's stylesheet takes over: it is in no stylesheet the page has yet.
     spread({ element: host, props: { [SERVER_RENDERED_ATTRIBUTE]: '', style: 'display:contents' } });
   };
-  const out = renderer.renderToString!(component, props, {});
+  const out = renderer.renderToString!(component, props, {}, id);
   if (typeof out === 'string') fill(out);
   else {
     waitForServer(
@@ -361,9 +377,10 @@ export function boundary<C, P extends object = Record<string, unknown>>(
     // A server render and the hydration that follows always use the element, so both agree.
     const range = renderer.placement === 'range' && options.container !== 'boundary' && !isServer() && !isHydrating();
     const node: Node = range ? document.createComment(BOUNDARY_TAG) : hostElement();
+    const id = boundaryId(node);
     if (isServer()) {
       if (renderer.renderToString && !('children' in all)) {
-        renderOnServer(renderer, component, untrack(() => readProps(all)), node as Element);
+        renderOnServer(renderer, component, untrack(() => readProps(all)), node as Element, id);
       }
       return node;
     }
@@ -404,6 +421,7 @@ export function boundary<C, P extends object = Record<string, unknown>>(
       // The latest props: they may have changed while the trigger waited.
       mounted = renderer.mount(target, component, untrack(() => readProps(all)), {
         hydrate: adopt,
+        id,
         slots,
         onError: (error) => failure.set({ error }),
         host,

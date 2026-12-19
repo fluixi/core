@@ -1,5 +1,5 @@
 import { createElement as h, useEffect, useId, useState, type ReactNode } from 'react';
-import { createNativeElement, hydrate, insert, isServer } from '@fluixi/dom';
+import { createNativeElement, hydrate, insert, isServer, render } from '@fluixi/dom';
 import { renderToString, renderToStringAsync } from '@fluixi/dom/server';
 import { captureWarnings, container, fx, settle } from '../test/fixtures.js';
 import { deferred } from '@fluixi/core';
@@ -25,6 +25,34 @@ async function page(app: () => unknown) {
 describe('fromReact on the server', () => {
   beforeEach(() => {
     react.mounts = 0;
+  });
+
+  it('gives each top-level guest its own ids, on the server and after hydration', async () => {
+    const FxCard = fromReact(Card);
+    const app = () => [fx(FxCard, { title: 'a' }), fx(FxCard, { title: 'b' })];
+    const { el } = await page(app);
+    const ids = () => [...el.querySelectorAll('h2')].map((h2) => h2.id);
+    const server = ids();
+    expect(server[0]).not.toBe(server[1]);
+    const warnings = captureWarnings();
+    const dispose = hydrate(app, el);
+    await settle();
+    warnings.restore();
+    expect(react.mounts).toBe(2);
+    expect(ids()).toEqual(server);
+    expect(warnings.messages).toEqual([]);
+    dispose();
+  });
+
+  it('gives each guest rendered in the browser its own ids', async () => {
+    const FxCard = fromReact(Card);
+    const el = container();
+    const dispose = render(() => [fx(FxCard, { title: 'a' }), fx(FxCard, { title: 'b' })], el);
+    await settle();
+    const ids = [...el.querySelectorAll('h2')].map((h2) => h2.id);
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).not.toBe(ids[1]);
+    dispose();
   });
 
   it('sends the markup and hydrates it in place, keeping the server nodes', async () => {
