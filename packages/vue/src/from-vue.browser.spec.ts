@@ -1,5 +1,5 @@
 import { defineComponent, h, onMounted, onUnmounted } from 'vue';
-import { addDelegatedEventListener, ErrorBoundary, insert } from '@fluixi/dom';
+import { addDelegatedEventListener, Dynamic, ErrorBoundary, insert } from '@fluixi/dom';
 import { signal } from '@fluixi/reactive';
 import { fx, renderFx, settle } from '../test/fixtures.js';
 import { fromVue } from './from-vue.js';
@@ -164,5 +164,27 @@ describe('fromVue', () => {
     expect(vue.mounts).toBe(1000);
     expect(vue.unmounts).toBe(1000);
     expect(document.querySelectorAll('fluixi-boundary')).toHaveLength(0);
+  });
+});
+
+describe('a Vue component reaching Fluixi as a value', () => {
+  it('renders through fromVue in Dynamic, and switches with the value', async () => {
+    const Other = defineComponent({ setup: () => () => h('p', { class: 'other' }, 'other') });
+    const which = signal<object>(Card);
+    const { el, dispose } = renderFx(() => fx(Dynamic as never, { get component() { return which(); }, title: 'dynamic' }));
+    await settle();
+    expect(el.querySelector('fluixi-boundary h2')!.textContent).toBe('dynamic');
+    which.set(Other);
+    await settle();
+    expect(el.querySelector('h2')).toBeNull();
+    expect(el.querySelector('fluixi-boundary p.other')!.textContent).toBe('other');
+    dispose();
+  });
+
+  it('keeps one wrapper per component', async () => {
+    const { el, dispose } = renderFx(() => [fx(Card as never, { title: 'a' }), fx(Card as never, { title: 'b' })]);
+    await settle();
+    expect([...el.querySelectorAll('h2')].map((h2) => h2.textContent)).toEqual(['a', 'b']);
+    dispose();
   });
 });

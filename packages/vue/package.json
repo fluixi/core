@@ -19,7 +19,9 @@
   },
   "description": "Vue and Fluixi in one page: Vue components inside Fluixi and Fluixi components inside Vue, with no wrapper element where none is needed.",
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/from-vue.js"
+  ],
   "files": [
     "dist",
     "README.md",

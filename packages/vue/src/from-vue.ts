@@ -1,5 +1,6 @@
 import type { AllowedComponentProps, Component, ComponentCustomProps, FunctionalComponent, VNodeProps } from 'vue';
 import { boundary, type BoundaryOptions } from '@fluixi/core/interop';
+import { registerComponentAdapter } from '@fluixi/dom';
 import { vueRenderer } from './renderer.js';
 
 /** The props a component's type declares: `$props` of a component, or a functional one's. */
@@ -35,3 +36,20 @@ export type VueProps<C> = [Declared<C>] extends [never]
 export function fromVue<C extends Component>(component: C, options?: BoundaryOptions) {
   return boundary<Component, VueProps<C> & object>(vueRenderer, component, options);
 }
+
+/** A Vue component object: an options or `<script setup>` component, or an async one. */
+function isVueComponent(value: object): value is Component {
+  const v = value as Record<string, unknown>;
+  return typeof v.setup === 'function' || typeof v.render === 'function' || typeof v.template === 'string' || '__asyncLoader' in v;
+}
+
+const wrapped = new WeakMap<object, (props: any) => unknown>();
+
+// A Vue component reaching Fluixi as a value (`Dynamic`, a map, a prop) renders as `fromVue`
+// would, one wrapper per component so each render finds the same one.
+registerComponentAdapter((value) => {
+  if (!isVueComponent(value)) return undefined;
+  let component = wrapped.get(value);
+  if (!component) wrapped.set(value, (component = fromVue(value)));
+  return component;
+});

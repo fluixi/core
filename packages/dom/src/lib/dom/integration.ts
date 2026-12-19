@@ -17,7 +17,7 @@ type CreateComponentFn = (fn: () => any, props?: any) => any;
 
 // On globalThis so every bundled copy shares the slot.
 const _slotKey = '__fx_dom_create_component__';
-const _slot: { fn: CreateComponentFn | null } =
+const _slot: { fn: CreateComponentFn | null; adapters?: ComponentAdapter[]; adapt?: ComponentAdapter } =
   ((globalThis as any)[_slotKey] ??= { fn: null });
 
 export interface IntegrationOptions {
@@ -36,10 +36,55 @@ export function initializeIntegration(options: IntegrationOptions = {}): void {
   if (cc) _slot.fn = cc;
 }
 
+/**
+ * Makes a component of another framework a Fluixi one, or returns undefined for a value it does
+ * not recognise. The same value must give the same component each time.
+ */
+export type ComponentAdapter = (value: object) => ((props: any) => any) | undefined;
+
+/**
+ * Lets `createComponent` render components of another framework that reach it as values (through
+ * `Dynamic`, a map, a prop). `@fluixi/vue` registers one for Vue components when it loads.
+ */
+export function registerComponentAdapter(adapter: ComponentAdapter): void {
+  const adapters = (_slot.adapters ??= []);
+  if (!adapters.includes(adapter)) adapters.push(adapter);
+  // Installed only here, so a page that registers none pays one property read per component.
+  _slot.adapt ??= adapted;
+}
+
+/** What a component object of a framework without a registered adapter looks like, and its package. */
+const UNADAPTED: readonly { looksLike: (value: Record<string, unknown>) => boolean; framework: string; adapter: string }[] = [
+  {
+    framework: 'Vue',
+    adapter: '@fluixi/vue',
+    looksLike: (v) => typeof v.setup === 'function' || typeof v.render === 'function' || typeof v.template === 'string' || '__asyncLoader' in v,
+  },
+];
+
+function adapted(value: object): ((props: any) => any) | undefined {
+  for (const adapter of _slot.adapters!) {
+    const component = adapter(value);
+    if (component) return component;
+  }
+  return undefined;
+}
+
+/** In development, a component object no adapter took: named, with the package that adapts it. */
+function refuseUnadapted(value: object): void {
+  const known = UNADAPTED.find((entry) => entry.looksLike(value as Record<string, unknown>));
+  if (known) throw new Error(`A ${known.framework} component reached Fluixi as a value, and nothing adapts it: import ${known.adapter} in the app.`);
+}
+
 export function createComponent<T extends (props?: any) => any, U = any>(
   Comp: T,
   props?: U | undefined,
 ): CreateComponentReturnType<T, U> {
+  if (typeof Comp === 'object' && Comp) {
+    const component = _slot.adapt?.(Comp);
+    if (component) Comp = component as T;
+    else if (typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment()) refuseUnadapted(Comp);
+  }
   // Before anything the component builds, now or in a memo later: its hydration keys.
   const scope = hydrationKeys()?.scope() as Parameters<typeof runWithOwner>[0] | null | undefined;
   if (scope) return runWithOwner(scope, () => build(Comp, props));
