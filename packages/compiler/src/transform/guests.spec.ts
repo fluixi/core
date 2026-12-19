@@ -1,6 +1,6 @@
 /**
- * A Vue component imported into a Fluixi file and used as a tag: the compiler wraps it in
- * `fromVue`, eagerly, or through `deferred()` when the tag carries `load:`.
+ * A React or Vue component imported into a Fluixi file and used as a tag: the compiler wraps it in
+ * its adapter, eagerly, or through `deferred()` when the tag carries `load:`.
  */
 import { describe, it, expect } from 'vitest';
 import { transformTemplates } from './templates.js';
@@ -81,22 +81,64 @@ describe('a Vue component with load:never beside an eager use', () => {
 describe('a Vue component in an html template', () => {
   const run = (code: string) => transformTemplates(code, 'a.tsx', { ...(OPTS as object), format: 'both' } as never)!;
 
-  it('keeps its name and imports @fluixi/vue, which registers the adapter that renders it', () => {
+  it('renders through fromVue, as in JSX', () => {
     const code = run("import { html } from '@fluixi/core';\nimport Panel from './Panel.vue';\nexport const A = () => html`<Panel title=\"t\" />`;").code;
-    expect(code).toContain('import "@fluixi/vue";');
-    expect(code).toMatch(/createComponent\(Panel[,)]/);
-    expect(code).not.toContain('Panel$fx');
+    expect(code).toContain('const Panel$fx = _fxFromVue(Panel);');
+    expect(code).toMatch(/createComponent\(Panel\$fx/);
   });
 
   it('defers it with load:, adapting the module when it arrives', () => {
     const code = run("import { html } from '@fluixi/core';\nimport Panel from './Panel.vue';\nexport const A = () => html`<Panel load:idle />`;").code;
-    expect(code).toContain('const Panel = deferred(() => import("./Panel.vue"), { strategy: { kind: "idle" }, export: "default", adapt: _fxFromVue });');
-    expect(code).toContain('import { fromVue as _fxFromVue } from "@fluixi/vue";');
-    expect(code).not.toContain('import "@fluixi/vue";');
+    expect(code).toContain('const Panel$fx = deferred(() => import("./Panel.vue"), { strategy: { kind: "idle" }, export: "default", adapt: _fxFromVue });');
+    expect(code).not.toContain("from './Panel.vue'");
   });
 
-  it('imports the package once when JSX in the file also uses it', () => {
+  it('wraps once when JSX in the file renders it too', () => {
     const code = run("import { html } from '@fluixi/core';\nimport Panel from './Panel.vue';\nexport const A = () => html`<Panel />`;\nexport const B = () => <Panel />;").code;
+    expect(code.match(/_fxFromVue\(Panel\)/g)).toHaveLength(1);
     expect(code.match(/@fluixi\/vue/g)).toHaveLength(1);
+  });
+});
+
+describe('a React component from a file the app names', () => {
+  const guests = (source: string) => (source.startsWith('./react/') || source === '@acme/react-ui' ? 'react' : undefined);
+  const runReact = (code: string) => transformTemplates(code, 'a.tsx', { ...(OPTS as object), format: 'both', guests } as never)!;
+
+  it('renders through fromReact', () => {
+    const code = runReact("import { Card } from './react/Card';\nexport const A = () => <Card title=\"t\" />;").code;
+    expect(code).toContain('import { fromReact as _fxFromReact } from "@fluixi/react";');
+    expect(code).toContain('const Card$fx = _fxFromReact(Card);');
+    expect(code).toMatch(/createComponent\(Card\$fx/);
+  });
+
+  it('defers it with load:', () => {
+    const code = runReact("import { Card } from './react/Card';\nexport const A = () => <Card load:visible />;").code;
+    expect(code).toContain('const Card$fx = deferred(() => import("./react/Card"), { strategy: { kind: "visible" }, export: "Card", adapt: _fxFromReact });');
+  });
+
+  it('wraps a listed package', () => {
+    const code = runReact("import { Dialog } from '@acme/react-ui';\nexport const A = () => <Dialog />;").code;
+    expect(code).toContain('const Dialog$fx = _fxFromReact(Dialog);');
+  });
+
+  it('leaves other imports and type imports alone', () => {
+    const code = runReact("import { Card } from './fluixi/Card';\nimport type { Props } from './react/Card';\nexport const A = (p: Props) => <Card {...p} />;").code;
+    expect(code).not.toContain('fromReact');
+  });
+
+  it('imports each adapter once beside Vue', () => {
+    const code = runReact("import { Card } from './react/Card';\nimport Panel from './Panel.vue';\nexport const A = () => <div><Card /><Panel /></div>;").code;
+    expect(code).toContain('_fxFromReact(Card)');
+    expect(code).toContain('_fxFromVue(Panel)');
+    expect(code.match(/import \{ from/g)).toHaveLength(2);
+  });
+
+  it('is asked with the compiled file as importer', () => {
+    const seen: [string, string][] = [];
+    transformTemplates("import { Card } from './react/Card';\nexport const A = () => <Card />;", '/app/src/a.tsx', {
+      ...(OPTS as object),
+      guests: (source: string, importer: string) => (seen.push([source, importer]), undefined),
+    } as never);
+    expect(seen).toEqual([['./react/Card', '/app/src/a.tsx']]);
   });
 });

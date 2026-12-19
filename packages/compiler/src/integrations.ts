@@ -2,6 +2,12 @@
 
 export interface CompilerOptions {
   /**
+   * The framework an import's components belong to, when its source does not say: React's files
+   * are `.tsx` like Fluixi's. A tag naming such an import renders through `fromReact` or
+   * `fromVue`. `.vue` files need no answer. `@fluixi/start` builds this from `frameworks`.
+   */
+  guests?: (source: string, importer: string) => GuestFramework | undefined;
+  /**
    * Rules that resolve an unbound capitalised tag to a module, so a component can be
    * used in a template without an import. See `createComponentResolver`.
    */
@@ -469,6 +475,7 @@ function transformOptions(
   return {
     ssr,
     resolve: options.resolve,
+    guests: options.guests,
     htmlTag: options.htmlTag,
     sourceLocations: marks(options, id),
     sourceRoot: options.sourceRoot,
@@ -647,6 +654,7 @@ export function createESBuildPlugin(options: CompilerOptions = {}) {
 
 export type { ServerFnTransformOptions } from './frontend/babel/server-functions.js';
 import type { ComponentResolverRule } from './resolve/component-resolver.js';
+import type { GuestFramework } from './transform/templates.js';
 import { writeComponentGlobals } from './resolve/write-globals.js';
 import { createComponentStyles } from './vite-styles.js';
 import { readdirSync, readFileSync } from 'node:fs';

@@ -43,6 +43,8 @@ export interface CompileTemplateOptions {
   partialTemplates?: boolean;
   /** Rules that resolve an unbound capitalised tag to a module. */
   resolve?: readonly ComponentResolverRule[];
+  /** @internal Called on the resolved tree just before it is emitted: `transformTemplates` renames guest tags. */
+  beforeEmit?: (ir: IRNode) => void;
   /** Where control-flow components are imported from. @default '@fluixi/dom' */
   controlFlowModule?: string;
   /** Where core-only components (Suspense, Portal) come from. @default '@fluixi/core' */
@@ -157,6 +159,7 @@ export function compilePieces(
     strategyFor: (node) => node.load,
   });
   collapseStrategies(ir);
+  options.beforeEmit?.(ir as IRNode);
 
   const { code, imports, templates } = imperativeBackend.emit(ir, {
     templateClone: options.templateClone,

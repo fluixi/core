@@ -6,7 +6,7 @@
  * through a host AST, so holes keep the author's text and edits carry a map.
  */
 export { transformTemplates } from './templates.js';
-export type { TransformOptions, TransformResult } from './templates.js';
+export type { GuestFramework, TransformOptions, TransformResult } from './templates.js';
 export { moduleBindings } from './bindings.js';
 export { shapeOf } from '../analyze/expr-shape.js';
 export { transformProps } from './props.js';
