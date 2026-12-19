@@ -1,5 +1,20 @@
 # @fluixi/jobs
 
+## 1.0.0-alpha.120
+
+### Patch Changes
+
+- Updated dependencies [647b9d9]
+- Updated dependencies [647b9d9]
+- Updated dependencies [647b9d9]
+- Updated dependencies [8b408e2]
+- Updated dependencies [72eff2e]
+- Updated dependencies [033af16]
+- Updated dependencies [25eef94]
+- Updated dependencies [fa7bd6b]
+- Updated dependencies [053fffa]
+  - @fluixi/dom@1.0.0-alpha.120
+
 ## 1.0.0-alpha.119
 
 ### Patch Changes

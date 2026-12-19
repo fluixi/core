@@ -1,5 +1,20 @@
 # @fluixi/start
 
+## 1.0.0-alpha.120
+
+### Minor Changes
+
+- 647b9d9: The new `frameworks` option takes objects like `{ react: 'src/react/**', vue: true }` to automatically load the appropriate Vite plugin and keep the Fluixi compiler off those files.
+
+### Patch Changes
+
+- 143f6bb: `startClient` now hydrates a file-routed server page when the entry provides no routes, the generated routes module registers its list, and a development warning is shown if a server page is rendered again instead of being hydrated.
+- 72eff2e: The client now loads lazy components that were rendered on the server before hydration, using JSON metadata and module names for each `() => import()` call.
+- 5931cb6: The dev server now pre-bundles `@fluixi/start/server-fn` so that a "use server" function's stub calls are available in the browser runtime.
+- Updated dependencies [647b9d9]
+  - @fluixi/vite-plugin@1.0.0-alpha.120
+  - @fluixi/compiler@1.0.0-alpha.120
+
 ## 1.0.0-alpha.119
 
 ### Minor Changes

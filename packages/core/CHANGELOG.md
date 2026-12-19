@@ -1,5 +1,21 @@
 # @fluixi/kettlejs
 
+## 1.0.0-alpha.120
+
+### Minor Changes
+
+- 647b9d9: The framework now provides a new subpath `@fluixi/core/interop` with `boundary()`, `Renderer`, `propsBridge()`, and `styleBoundaries()` for framework adapters.
+
+### Patch Changes
+
+- 647b9d9: `onMount` now runs for a component rebuilt under the same owner, as a hot swap does.
+- 2e3e631: Suspense now builds its fallback the first time it shows in browser builds, while server behavior remains unchanged.
+- 143f6bb: `startClient` now hydrates a file-routed server page when the entry provides no routes, the generated routes module registers its list, and a development warning is shown if a server page is rendered again instead of being hydrated.
+- 72eff2e: The client now loads lazy components that were rendered on the server before hydration, using JSON metadata and module names for each `() => import()` call.
+- 033af16: `createMemo` now emits a development warning once per memo when it re-runs while components, effects or cleanups from its previous run are still alive, and a new `ownsBranches` option marks a memo that disposes what it renders itself, as control flow does.
+- 25eef94: The streamed boundary now leaves failed data to the browser's error boundary, logs the error on the server, and completes the response without causing unhandled rejections.
+- fa7bd6b: A streamed boundary whose request fails now sends no part, logs the error, and the browser renders it while the client drops unresolved boundaries during hydration.
+
 ## 1.0.0-alpha.119
 
 ### Minor Changes

@@ -1,5 +1,16 @@
 # @fluixi/vite-plugin
 
+## 1.0.0-alpha.120
+
+### Minor Changes
+
+- 647b9d9: The plugin now supports `include` and `exclude` options to share a project with React's compiler, keeping the JSX import source and adding the `@fluixi/jsx` pragma to Fluixi files, and in dev the runtime the compiled output imports is prebundled at start, so the first page load no longer reloads.
+
+### Patch Changes
+
+- @fluixi/compiler@1.0.0-alpha.120
+- @fluixi/devtools@1.0.0-alpha.120
+
 ## 1.0.0-alpha.119
 
 ### Minor Changes

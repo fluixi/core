@@ -1,5 +1,14 @@
 # @fluixi/realtime
 
+## 1.0.0-alpha.120
+
+### Patch Changes
+
+- Updated dependencies [8b408e2]
+- Updated dependencies [033af16]
+- Updated dependencies [25eef94]
+  - @fluixi/reactive@1.0.0-alpha.120
+
 ## 1.0.0-alpha.119
 
 ### Patch Changes

@@ -1,5 +1,16 @@
 # @fluixi/cli
 
+## 1.0.0-alpha.120
+
+### Patch Changes
+
+- Updated dependencies [143f6bb]
+- Updated dependencies [72eff2e]
+- Updated dependencies [5931cb6]
+- Updated dependencies [647b9d9]
+  - @fluixi/start@1.0.0-alpha.120
+  - @fluixi/ts-plugin@1.0.0-alpha.120
+
 ## 1.0.0-alpha.119
 
 ### Patch Changes

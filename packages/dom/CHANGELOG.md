@@ -1,5 +1,22 @@
 # @fluixi/dom
 
+## 1.0.0-alpha.120
+
+### Minor Changes
+
+- 647b9d9: `waitForServer(promise)` now holds a server render until the promise settles, `installServerRenderer()` lets a React or Vue server entry render Fluixi components, `hydrate(code, el, { scope: true })` now delegates events on `el`, and hydration now skips elements marked `data-fx-foreign`.
+- 647b9d9: `mount` now renders before a node in a parent element, leaving its other children untouched.
+
+### Patch Changes
+
+- 647b9d9: Fluixi handlers now run before ancestor listeners in a tree mounted inside another framework's DOM, allowing `stopPropagation` to prevent them.
+- 8b408e2: ErrorBoundary now disposes the children its fallback replaces and runs their cleanups, and an effect's run no longer causes an enclosing memo to depend on it.
+- 72eff2e: The client now loads lazy components that were rendered on the server before hydration, using JSON metadata and module names for each `() => import()` call.
+- 033af16: `createMemo` now emits a development warning once per memo when it re-runs while components, effects or cleanups from its previous run are still alive, and a new `ownsBranches` option marks a memo that disposes what it renders itself, as control flow does.
+- 25eef94: The streamed boundary now leaves failed data to the browser's error boundary, logs the error on the server, and completes the response without causing unhandled rejections.
+- fa7bd6b: A streamed boundary whose request fails now sends no part, logs the error, and the browser renders it while the client drops unresolved boundaries during hydration.
+- 053fffa: Resource transport ids are now scoped to the component's hydration key as `createUniqueId`, with islands keeping their per-namespace count and renders without keys keeping the count.
+
 ## 1.0.0-alpha.119
 
 ### Minor Changes
