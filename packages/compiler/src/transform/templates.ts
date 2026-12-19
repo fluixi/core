@@ -282,8 +282,17 @@ interface Needs {
   builtins: Set<string>;
   /** Names supplied by a resolve rule, as a static import. */
   resolved: Map<string, IRComponentSource>;
-  /** Names supplied lazily, as a `deferred(() => import(...))` binding. */
-  deferred: Map<string, IRComponentSource>;
+  /** Names supplied lazily, as a `deferred(() => import(...))` binding; `adapt` for a guest. */
+  deferred: Map<string, IRComponentSource & { adapt?: true }>;
+  /**
+   * Vue components the file imports, by local name, with the name their tags compile to. A
+   * tag renders the `fromVue` wrapper; every other reference stays the Vue component.
+   */
+  guests: Map<string, string>;
+  /** Guests rendered as a tag somewhere in the file. */
+  guestTags: Set<string>;
+  /** Wrapper name to the guest it wraps eagerly: `const Panel$fx = fromVue(Panel)`. */
+  guestWraps: Map<string, string>;
   delegatedEvents: Set<string>;
   /**
    * Capitalised tags nothing supplies and nothing binds.
@@ -378,6 +387,39 @@ function deferrableImport(
   return undefined;
 }
 
+/** Imports of `.vue` files the compiler wraps, by local name, each with the name its tags compile to. */
+function vueGuests(program: Node, declared: Set<string>): Map<string, string> {
+  const guests = new Map<string, string>();
+  for (const statement of (program.body as Node[]) ?? []) {
+    if (statement.type !== 'ImportDeclaration' || statement.importKind === 'type') continue;
+    if (!/\.vue(\?|$)/.test(statement.source.value as string)) continue;
+    for (const specifier of (statement.specifiers as Node[]) ?? []) {
+      if (specifier.type === 'ImportNamespaceSpecifier' || specifier.importKind === 'type') continue;
+      const name = specifier.local.name as string;
+      let wrapper = `${name}$fx`;
+      for (let n = 2; declared.has(wrapper); n++) wrapper = `${name}$fx${n}`;
+      guests.set(name, wrapper);
+    }
+  }
+  return guests;
+}
+
+/** Point every tag naming a guest at its wrapper, before the tree is emitted. */
+function renameGuestTags(root: IRNode, needs: Needs): void {
+  if (needs.guests.size === 0) return;
+  const visit = (node: IRNode): void => {
+    if (node.kind === 'component' && !node.source && !node.tagExpression) {
+      const wrapper = needs.guests.get(node.name);
+      if (wrapper) {
+        node.name = wrapper;
+        needs.guestTags.add(wrapper);
+      }
+    }
+    if ('children' in node && node.children) for (const c of node.children) visit(c);
+  };
+  visit(root);
+}
+
 /** Whether `name` came in through `import * as name`, which has no single export. */
 function hasNamespaceImport(program: Node, name: string): boolean {
   for (const statement of (program.body as Node[]) ?? []) {
@@ -399,6 +441,24 @@ function usedAsValue(program: Node, name: string, specifier: Node): boolean {
     seen = true;
   });
   return seen;
+}
+
+type FoundImport = { declaration: Node; specifier: Node };
+
+/**
+ * Where an import statement's text ends: past its newline when the whole statement goes, or
+ * the output keeps a blank line exactly where the import used to be.
+ */
+function importEnd(code: string, found: FoundImport): number {
+  const alone = (found.declaration.specifiers as Node[]).length === 1;
+  return alone && code[found.declaration.end] === '\n' ? found.declaration.end + 1 : found.declaration.end;
+}
+
+/** The import statement without `found.specifier`: nothing when it was the only one. */
+function withoutSpecifier(code: string, found: FoundImport): string {
+  const rest = (found.declaration.specifiers as Node[]).filter((sp) => sp !== found.specifier);
+  if (rest.length === 0) return '';
+  return `import { ${rest.map((sp) => code.slice(sp.start, sp.end)).join(', ')} } from ${JSON.stringify(found.declaration.source.value)};`;
 }
 
 /** The strategy object a `deferred()` binding is given. */
@@ -546,9 +606,11 @@ export function transformTemplates(
   const needs: Needs = {
     builtins: new Set(), resolved: new Map(), deferred: new Map(), delegatedEvents: new Set(), eagerTags: new Set(), expressionTags: new Set(), neverConflicts: new Set(),
     ignoredLoad: new Map(), unresolved: new Set(),
+    guests: new Map(), guestTags: new Set(), guestWraps: new Map(),
     declared: declaredNames(ast.program),
     refAssignable: refAssignable(ast.program as unknown as AstNode),
   };
+  needs.guests = vueGuests(ast.program as never, needs.declared);
   const hoisted = new Map<string, string>();
   const edits: Edit[] = [...props.edits, ...intrinsics.edits, ...sources.edits, ...(styles?.edits ?? [])];
   // Warnings from html`` templates (parser repairs, accessibility), at file positions.
@@ -618,6 +680,28 @@ export function transformTemplates(
   // output rather than merely equivalent output.
   const why = new Map<string, 'value' | 'namespace' | 'local' | 'unsupplied' | 'eager-never' | 'expression-tag'>();
 
+  // A guest tag compiles to its wrapper: defined here, deferred when every tag defers, or
+  // wrapped once over the import. The same rules as an imported Fluixi component decide which.
+  for (const [name, wrapper] of needs.guests) {
+    if (!needs.guestTags.has(wrapper)) continue;
+    const strategy = needs.ignoredLoad.get(wrapper);
+    needs.ignoredLoad.delete(wrapper);
+    const found = deferrableImport(ast.program as never, name)!;
+    if (strategy && !needs.eagerTags.has(wrapper)) {
+      if (!usedAsValue(ast.program as never, name, found.specifier)) {
+        out.overwrite(found.declaration.start, importEnd(code, found), withoutSpecifier(code, found));
+        needs.deferred.set(wrapper, { module: found.module, export: found.export, origin: 'rule', loading: strategy, adapt: true });
+        continue;
+      }
+    }
+    // Not deferred: reported under the tag's own name by the loop below, which says why.
+    if (strategy && (strategy.kind === 'never' || !needs.eagerTags.has(wrapper))) {
+      needs.ignoredLoad.set(name, strategy);
+      if (needs.eagerTags.has(wrapper)) needs.eagerTags.add(name);
+    }
+    needs.guestWraps.set(wrapper, name);
+  }
+
   for (const [name] of needs.ignoredLoad) {
     if (bound.has(name)) continue;
     // `<NS.default load:idle>`: the name is a member, bound through its namespace.
@@ -649,21 +733,7 @@ export function transformTemplates(
       continue;
     }
 
-    const rest = (found.declaration.specifiers as Node[]).filter((sp) => sp !== found.specifier);
-    // Take the line's newline with it when the whole statement goes, or the output keeps
-    // a blank line exactly where the import used to be.
-    const end =
-      rest.length === 0 && code[found.declaration.end] === '\n'
-        ? found.declaration.end + 1
-        : found.declaration.end;
-    out.overwrite(
-      found.declaration.start,
-      end,
-      rest.length === 0
-        ? ''
-        : `import { ${rest.map((sp) => code.slice(sp.start, sp.end)).join(', ')} } from ` +
-            `${JSON.stringify(found.declaration.source.value)};`,
-    );
+    out.overwrite(found.declaration.start, importEnd(code, found), withoutSpecifier(code, found));
 
     needs.deferred.set(name, { module: found.module, export: found.export, origin: 'rule', loading: strategy });
     // The prologue skips names the file binds, and this one no longer does.
@@ -856,6 +926,7 @@ function compileJsx(
   });
   for (const name of report.unresolved) needs.unresolved.add(name);
   for (const module of collapseStrategies(ir).conflicted) needs.neverConflicts.add(module);
+  renameGuestTags(ir, needs);
   const emitted = imperativeBackend.emit(ir, {
     templateClone: options.templateClone ?? true,
     partialTemplates: options.partialTemplates ?? true,
@@ -877,6 +948,10 @@ function compileJsx(
 function isClientOutput(options: TransformOptions): boolean {
   return options.hydratable === false && options.ssr !== true;
 }
+
+/** The module that makes a Vue component a Fluixi one, and the name the compiler imports it as. */
+const VUE_ADAPTER_MODULE = '@fluixi/vue';
+const GUEST_ADAPTER = '_fxFromVue';
 
 function buildPrologue(
   used: Set<string>,
@@ -917,6 +992,9 @@ function buildPrologue(
   // A literal import() is what lets the bundler split and hash the chunk, so the
   // deferred component is an ordinary binding rather than an integration.
   const lazy = [...needs.deferred].filter(([name]) => !bound.has(name));
+  if (needs.guestWraps.size > 0 || lazy.some(([, src]) => src.adapt)) {
+    lines.push(`import { fromVue as ${GUEST_ADAPTER} } from ${JSON.stringify(VUE_ADAPTER_MODULE)};`);
+  }
   if (lazy.length > 0) {
     if (!bound.has('deferred')) lines.push(`import { deferred } from ${JSON.stringify(core)};`);
     for (const [name, src] of lazy) {
@@ -925,10 +1003,12 @@ function buildPrologue(
       const loader = src.loading.kind === 'never' && options.ssr === false ? 'null' : `() => import(${JSON.stringify(src.module)})`;
       lines.push(
         `const ${name} = deferred(${loader}, ` +
-          `{ strategy: ${strategyLiteral(src.loading)}, export: ${JSON.stringify(src.export)} });`,
+          `{ strategy: ${strategyLiteral(src.loading)}, export: ${JSON.stringify(src.export)}${src.adapt ? `, adapt: ${GUEST_ADAPTER}` : ''} });`,
       );
     }
   }
+  // Import bindings are live before the module body runs, so the wrap may precede the import.
+  for (const [wrapper, name] of needs.guestWraps) lines.push(`const ${wrapper} = ${GUEST_ADAPTER}(${name});`);
   // Just the HTML: parsing is deferred to `templateNode`, which knows whether this
   // is a server render, a hydration or a fresh client render. A module-scope
   // `createTemplate` would touch `document` at import time and break SSR.
