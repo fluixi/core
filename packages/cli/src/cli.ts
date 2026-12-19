@@ -25,7 +25,8 @@ function usage(): string {
     cmd('worker [--port=<n>]', 'run the background jobs (after build); the port answers /health'),
     cmd('generate <kind> <name>', 'scaffold code, see fluixi g --help  ' + c.dim('(alias: g)')),
     cmd('add auth', 'set up authentication: asks, writes, installs'),
-    cmd('check [--strict]', 'env and auth rules over the project, for CI'),
+    cmd('add shadcn', 'set up shadcn/ui: components.json and its theme'),
+    cmd('check [--strict] [--fix]', 'env and auth rules and React JSX lines over the project, for CI'),
     cmd('env', 'declared and set variables, secrets that would ship, env types'),
     cmd('doctor', 'duplicate packages, editor plugin, env problems'),
     cmd('info', 'versions, adapter, modules, page and API routes'),
@@ -56,7 +57,7 @@ async function main(): Promise<void> {
 
   // check reads tsconfig and the sources, never the app config.
   if (cmd === 'check') {
-    process.exitCode = check(process.cwd(), process.argv.includes('--strict'));
+    process.exitCode = check(process.cwd(), process.argv.includes('--strict'), process.argv.includes('--fix'));
     return;
   }
 

@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import ts from 'typescript';
-import { checkProject } from './check.js';
+import { check, checkProject } from './check.js';
 
 let root: string;
 const file = (rel: string, text: string) => {
@@ -44,5 +44,25 @@ describe('checkProject', () => {
     file('src/page.ts', `export const y = process.env.Y;\n`);
 
     expect(checkProject(root, ts).map((f) => f.file)).toEqual(['src/page.ts']);
+  });
+
+  it('reports React files TypeScript reads as Fluixi, and --fix adds their JSX line', () => {
+    file('tsconfig.json', JSON.stringify({ compilerOptions: { jsx: 'preserve', noEmit: true }, include: ['src'] }));
+    file('fluixi.config.ts', `export default { frameworks: { react: true } };\n`);
+    file('src/react/plain.tsx', `export const Plain = () => null;\n`);
+    file('src/react/emotion.tsx', `/** @jsxImportSource @emotion/react */\nexport const E = () => null;\n`);
+    file('src/react/util.ts', `export const one = 1;\n`);
+    file('src/routes/page.tsx', `export const Page = () => null;\n`);
+    expect(checkProject(root, ts).map((f) => [f.file, f.code])).toEqual([['src/react/plain.tsx', 9202]]);
+    const log = console.log;
+    console.log = () => {};
+    try {
+      expect(check(root, false, true)).toBe(0);
+    } finally {
+      console.log = log;
+    }
+    expect(readFileSync(join(root, 'src/react/plain.tsx'), 'utf8')).toBe(`/** @jsxImportSource react */\nexport const Plain = () => null;\n`);
+    expect(readFileSync(join(root, 'src/react/emotion.tsx'), 'utf8')).toContain('@emotion/react');
+    expect(checkProject(root, ts)).toEqual([]);
   });
 });

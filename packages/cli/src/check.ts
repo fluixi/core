@@ -1,13 +1,14 @@
 /**
- * `fluixi check`: the editor's env and auth rules over the whole project, for CI.
+ * `fluixi check`: the editor's env and auth rules over the whole project, for CI, and React files
+ * TypeScript reads as Fluixi's. `--fix` adds the JSX line those files lack.
  *
  * The rules are the ts-plugin's own, so the terminal and the editor never disagree. TypeScript
  * comes from the app when it has the compiler API (see typescript.ts).
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import type * as TS from 'typescript';
-import { envAuthDiagnostics } from '@fluixi/ts-plugin/rules';
+import { envAuthDiagnostics, REACT_JSX_HEADER, REACT_JSX_LINE, reactHeaderDiagnostics } from '@fluixi/ts-plugin/rules';
 import { c } from '@fluixi/start/ui';
 import { typescriptApi } from './typescript.js';
 
@@ -59,7 +60,7 @@ export function checkProject(root = process.cwd(), ts: typeof TS = loadTypeScrip
   const out: Finding[] = [];
   for (const sf of program.getSourceFiles()) {
     if (sf.isDeclarationFile || /[\\/]node_modules[\\/]/.test(sf.fileName)) continue;
-    for (const d of envAuthDiagnostics(ts, program, sf.fileName, ts.sys)) {
+    for (const d of [...envAuthDiagnostics(ts, program, sf.fileName, ts.sys), ...reactHeaderDiagnostics(ts, program, sf.fileName, ts.sys)]) {
       const at = sf.getLineAndCharacterOfPosition(d.start ?? 0);
       out.push({
         file: relative(root, sf.fileName),
@@ -74,9 +75,20 @@ export function checkProject(root = process.cwd(), ts: typeof TS = loadTypeScrip
   return out.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.column - b.column);
 }
 
+/** Adds the JSX line to each React file a finding names, and returns the findings left. */
+function fixReactHeaders(root: string, found: Finding[]): Finding[] {
+  return found.filter((f) => {
+    if (f.code !== REACT_JSX_HEADER) return true;
+    const file = resolve(root, f.file);
+    writeFileSync(file, `${REACT_JSX_LINE}\n${readFileSync(file, 'utf8')}`);
+    console.log(`  ${c.green('✓')} ${f.file}: added ${REACT_JSX_LINE}`);
+    return false;
+  });
+}
+
 /** Print the findings. Returns the exit code: 1 on an error, or on a warning with `--strict`. */
-export function check(root = process.cwd(), strict = false): number {
-  const found = checkProject(root);
+export function check(root = process.cwd(), strict = false, fix = false): number {
+  const found = fix ? fixReactHeaders(root, checkProject(root)) : checkProject(root);
   const shown = found.filter((f) => f.severity !== 'suggestion');
   const mark = { error: c.red('error'), warning: c.yellow('warning'), suggestion: c.gray('note') };
   const lines = shown.map(
@@ -87,6 +99,6 @@ export function check(root = process.cwd(), strict = false): number {
   const notes = found.length - shown.length;
   const tally = [`${errors} error${errors === 1 ? '' : 's'}`, `${warnings} warning${warnings === 1 ? '' : 's'}`];
   if (notes) tally.push(`${notes} note${notes === 1 ? '' : 's'}`);
-  console.log(['', ...lines, ...(lines.length ? [''] : []), `  ${shown.length ? c.bold(tally.join(', ')) : `${c.green('✓')} no env or auth findings`}`, ''].join('\n'));
+  console.log(['', ...lines, ...(lines.length ? [''] : []), `  ${shown.length ? c.bold(tally.join(', ')) : `${c.green('✓')} no findings`}`, ''].join('\n'));
   return errors || (strict && warnings) ? 1 : 0;
 }

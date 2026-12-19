@@ -4,8 +4,9 @@ import { ScaffoldError } from './auth.js';
 
 /**
  * shadcn/ui in a Fluixi app: what `shadcn init` would write, for a project its CLI does not
- * recognise. Its components land in `src/react/ui`, React's folder, so they compile and
- * type-check as React with no change; `shadcn add` works from then on.
+ * recognise. Its components land in `src/react/ui`, React's folder: they compile as React, and
+ * the dev server gives them the line that makes TypeScript read them as React. `shadcn add` works
+ * from then on.
  */
 export interface ShadcnSetup {
   written: string[];
