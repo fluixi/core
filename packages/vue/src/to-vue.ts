@@ -40,7 +40,7 @@ import { hydratingRangeVNode, opensRange, rangeEnd, rangeVNode, serverRangeAroun
 export interface ToVueOptions {
   /** `auto` places the component's nodes among its Vue siblings; `boundary` wraps them in `<fluixi-boundary>`. */
   container?: Container;
-  /** When a server-rendered component hydrates: `load`, `idle` (the default) or `visible`. */
+  /** When a server-rendered component hydrates: `load` (the default), `idle` or `visible`. */
   hydrate?: HydrateTrigger;
 }
 
@@ -123,7 +123,7 @@ export function toVue<C extends FluixiComponent<any>>(component: C, options: ToV
           if (el?.hasAttribute(SERVER_RENDERED_ATTRIBUTE)) {
             el.removeAttribute(SERVER_RENDERED_ATTRIBUTE);
             const server = slot ? ownSlot([...el.childNodes]) : undefined;
-            cancel = whenTriggered(options.hydrate ?? 'idle', el, () => {
+            cancel = whenTriggered(options.hydrate ?? 'load', el, () => {
               // The client's slot, which the teleport fills, takes the server's place.
               if (server && slot) server.replaceWith(slot);
               // Its own resource ids: the page's server data belongs to the page's root.
@@ -140,7 +140,7 @@ export function toVue<C extends FluixiComponent<any>>(component: C, options: ToV
               const nodes: Node[] = [];
               for (let node = start.nextSibling; node && node !== end; node = node.nextSibling) nodes.push(node);
               const server = slot ? ownSlot(nodes) : undefined;
-              cancel = whenTriggered(options.hydrate ?? 'idle', nodes, () => {
+              cancel = whenTriggered(options.hydrate ?? 'load', nodes, () => {
                 if (server && slot) server.replaceWith(slot);
                 dispose = hydrateRange(code, { start, end, resourceNamespace: `fx-vue${id}` });
               });

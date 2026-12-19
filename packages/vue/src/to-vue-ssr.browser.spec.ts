@@ -80,8 +80,21 @@ describe('toVue in a Vue server render', () => {
     expect(el.querySelector('button')).toBeNull();
   });
 
-  it('hydrates when idle by default, and not at all once unmounted first', async () => {
+  it('hydrates with the page by default', async () => {
     const FxCounter = toVue(Counter);
+    const App = defineComponent({ setup: () => () => h('div', [h(FxCounter, { label: 'a' })]) });
+    const el = container();
+    el.innerHTML = await serverRender(App);
+    fluixi.mounts = 0;
+    const app = createSSRApp(App);
+    app.mount(el);
+    await nextTick();
+    expect(fluixi.mounts).toBe(1);
+    app.unmount();
+  });
+
+  it('hydrates when idle with hydrate: idle, and not at all once unmounted first', async () => {
+    const FxCounter = toVue(Counter, { hydrate: 'idle' });
     const App = defineComponent({ setup: () => () => h('div', [h(FxCounter, { label: 'a' })]) });
     const el = container();
     el.innerHTML = await serverRender(App);

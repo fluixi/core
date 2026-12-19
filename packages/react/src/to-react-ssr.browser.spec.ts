@@ -90,8 +90,22 @@ describe('toReact in a React server render', () => {
     expect(el.innerHTML).toBe('');
   });
 
-  it('hydrates when idle by default, and not at all once unmounted first', async () => {
+  it('hydrates with the page by default', async () => {
     const FxCounter = toReact(Counter);
+    const app = h('div', null, h(FxCounter, { label: 'a' }));
+    const el = container();
+    el.innerHTML = serverRender(app);
+    fluixi.mounts = 0;
+    let root!: ReturnType<typeof hydrateRoot>;
+    await act(async () => {
+      root = hydrateRoot(el, app);
+    });
+    expect(fluixi.mounts).toBe(1);
+    await act(async () => root.unmount());
+  });
+
+  it('hydrates when idle with hydrate: idle, and not at all once unmounted first', async () => {
+    const FxCounter = toReact(Counter, { hydrate: 'idle' });
     const app = h('div', null, h(FxCounter, { label: 'a' }));
     const el = container();
     el.innerHTML = serverRender(app);
@@ -166,7 +180,7 @@ describe('toReact in a React server render', () => {
   });
 
   it('leaves the children as the server sent them until the component hydrates', async () => {
-    const FxBox = toReact(Box);
+    const FxBox = toReact(Box, { hydrate: 'idle' });
     const app = h('main', null, h(FxBox, null, h('b', null, 'child')));
     const el = container();
     el.innerHTML = spliceServerHtml(serverRender(app));

@@ -89,8 +89,8 @@ it when the `hydrate` option fires.
 
 | `hydrate` | When |
 | --- | --- |
-| `'idle'` (default) | the browser is idle |
-| `'load'` | as soon as the page runs |
+| `'load'` (default) | as soon as the page runs |
+| `'idle'` | the browser is idle |
 | `'visible'` | the component scrolls into view |
 
 `toReact` in a React server render: call `installServerRenderer()` once in that server entry.

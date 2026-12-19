@@ -105,11 +105,38 @@ Le serveur envoie le balisage du composant. `hydrate` dit quand le navigateur le
 
 | `hydrate` | Quand |
 | --- | --- |
-| `'idle'` (par défaut) | le navigateur est inactif |
-| `'load'` | dès que la page s'exécute |
+| `'load'` (par défaut) | dès que la page s'exécute |
+| `'idle'` | le navigateur est inactif |
 | `'visible'` | le composant entre dans la vue |
 
 D'ici là, le balisage est lisible et le composant n'a pas tourné dans le navigateur.
+
+### Des composants Vue sans enveloppe
+
+Un composant Vue importé d'un fichier `.vue` s'utilise comme balise dans un fichier Fluixi. Le
+compilateur l'enveloppe dans `fromVue` :
+
+```tsx
+import Panel from '../vue/Panel.vue';
+
+export default function Settings() {
+  return (
+    <section>
+      <Panel label="Réglages" onSave={(value) => save(value)} />
+      <Panel load:visible label="Historique" />
+    </section>
+  );
+}
+```
+
+- Sans `load:`, le composant s'hydrate avec la page. Avec `load:`, son code est chargé quand la
+  stratégie se déclenche (`visible`, `idle`, `interaction`, `media`, `never`), puis il hydrate le
+  balisage envoyé par le serveur.
+- Seules les balises sont enveloppées. `Panel` utilisé comme valeur reste le composant Vue.
+  Passé à `Dynamic` ou par une prop, il s'affiche quand même, à travers `@fluixi/vue`.
+- Les props sont typées d'après le composant, sous `vue-tsc`, comme avec `fromVue`.
+- Les composants React demandent toujours `fromReact` : leurs fichiers sont des `.tsx` comme
+  ceux de Fluixi, et rien ne les distingue.
 
 ## Des composants Fluixi dans une application React ou Vue
 

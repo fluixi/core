@@ -44,6 +44,11 @@ Fluixi `ErrorBoundary`.
 `.vue` file through a shim with no props, and `FxPanel` then accepts any: check with
 `vue-tsc`, or import the component as `Panel as DefineComponent<PanelProps>`.
 
+In a Fluixi file, a component imported from a `.vue` file also works as a tag with no wrapper:
+the compiler adds the `fromVue`. `<Panel load:visible />` fetches its code when it scrolls into
+view and then hydrates the server's markup. Used as a value, `Panel` stays the Vue component, and
+renders through this package when it reaches Fluixi (`Dynamic`, a prop).
+
 It renders in a `<fluixi-boundary>` element styled `display: contents`, so it takes no box of
 its own.
 
@@ -93,8 +98,8 @@ when the `hydrate` option fires.
 
 | `hydrate` | When |
 | --- | --- |
-| `'idle'` (default) | the browser is idle |
-| `'load'` | as soon as the page runs |
+| `'load'` (default) | as soon as the page runs |
+| `'idle'` | the browser is idle |
 | `'visible'` | the component scrolls into view |
 
 `toVue` in a Vue server render: call `installServerRenderer()` once in that server entry.

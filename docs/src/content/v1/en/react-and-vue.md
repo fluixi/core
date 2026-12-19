@@ -103,11 +103,38 @@ The server sends the component's markup. `hydrate` says when the browser takes i
 
 | `hydrate` | When |
 | --- | --- |
-| `'idle'` (default) | the browser is idle |
-| `'load'` | as soon as the page runs |
+| `'load'` (default) | as soon as the page runs |
+| `'idle'` | the browser is idle |
 | `'visible'` | the component scrolls into view |
 
 Until then the markup is there to read, and the component has not run in the browser.
+
+### Vue components without a wrapper
+
+A Vue component imported from a `.vue` file can be used as a tag in a Fluixi file. The compiler
+wraps it in `fromVue`:
+
+```tsx
+import Panel from '../vue/Panel.vue';
+
+export default function Settings() {
+  return (
+    <section>
+      <Panel label="Settings" onSave={(value) => save(value)} />
+      <Panel load:visible label="History" />
+    </section>
+  );
+}
+```
+
+- Without `load:`, the component hydrates with the page. With `load:`, its code is fetched when
+  the strategy fires (`visible`, `idle`, `interaction`, `media`, `never`), and it then hydrates
+  the markup the server sent.
+- Only tags are wrapped. `Panel` used as a value stays the Vue component. Passed to `Dynamic` or
+  through a prop, it still renders, through `@fluixi/vue`.
+- Props are typed from the component, under `vue-tsc`, as with `fromVue`.
+- React components still need `fromReact`: their files are `.tsx` like Fluixi's, and nothing
+  tells them apart.
 
 ## Fluixi components in a React or Vue app
 

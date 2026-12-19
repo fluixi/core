@@ -345,7 +345,7 @@ export type HostProps<P> = P extends unknown ? Omit<P, 'children'> & { children?
  * reports through `onError` reaches the nearest `ErrorBoundary` around the boundary.
  *
  * When the renderer can render on the server, the server sends the guest's markup and the client
- * hydrates it when `options.hydrate` fires: `load`, `idle` (the default) or `visible`. Its props
+ * hydrates it when `options.hydrate` fires: `load` (the default), `idle` or `visible`. Its props
  * must then render the same markup on both sides. A boundary with children renders on the client
  * only, for now.
  */
@@ -410,7 +410,7 @@ export function boundary<C, P extends object = Record<string, unknown>>(
       });
     };
     onMount(() => {
-      if (adopt) cancel = whenTriggered(options.hydrate ?? 'idle', node as Element, start);
+      if (adopt) cancel = whenTriggered(options.hydrate ?? 'load', node as Element, start);
       else start();
     });
     effect(() => {

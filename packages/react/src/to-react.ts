@@ -28,7 +28,7 @@ import { CLOSE_ATTRIBUTE, OPEN_ATTRIBUTE, SLOT_ATTRIBUTE } from './splice.js';
 export interface ToReactOptions {
   /** `auto` places the component's nodes among its React siblings; `boundary` wraps them in `<fluixi-boundary>`. */
   container?: Container;
-  /** When a server-rendered component hydrates: `load`, `idle` (the default) or `visible`. */
+  /** When a server-rendered component hydrates: `load` (the default), `idle` or `visible`. */
   hydrate?: HydrateTrigger;
 }
 
@@ -115,7 +115,7 @@ export function toReact<C extends FluixiComponent<any>>(component: C, options: T
           const server = slot ? serverSlot(anchor) : undefined;
           held.current = !!server;
           let inEffect = true;
-          cancel = whenTriggered(options.hydrate ?? 'idle', anchor, () => {
+          cancel = whenTriggered(options.hydrate ?? 'load', anchor, () => {
             // Only now: an effect cleaned up before the trigger (StrictMode runs effects twice)
             // leaves the server markup for the next run to hydrate.
             anchor.removeAttribute(SERVER_RENDERED_ATTRIBUTE);
