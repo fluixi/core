@@ -4,7 +4,7 @@ import { VERSION } from '@fluixi/core';
 import { has, VERSIONS, type Lang } from './content.js';
 
 export const NAV: { group: Record<Lang, string>; slugs: string[] }[] = [
-  { group: { en: 'Getting started', fr: 'Premiers pas' }, slugs: ['introduction', 'quickstart', 'coming-from', 'cdn'] },
+  { group: { en: 'Getting started', fr: 'Premiers pas' }, slugs: ['introduction', 'quickstart', 'tutorial', 'coming-from', 'cdn'] },
   {
     group: { en: 'Reactivity', fr: 'Réactivité' },
     slugs: ['signals', 'derived-values', 'effects', 'stores', 'async', 'tc39-signals'],
