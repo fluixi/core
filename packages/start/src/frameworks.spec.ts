@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { frameworkBuild } from './frameworks.js';
@@ -97,8 +97,27 @@ describe('frameworks: which imports are guests', () => {
     symlinkSync(pkg, join(root, 'node_modules', 'widgets'), 'dir');
     const { guests } = await frameworkBuild(root, { react: 'packages/widgets/src/react/**' });
     const importer = join(root, 'src/routes/index.tsx');
-    expect(guests!('widgets/react', importer)).toBe('react');
+    // Vite hands back the real path through the link.
+    expect(guests!('widgets/react', importer, realpathSync(join(pkg, 'src/react/Form.tsx')))).toBe('react');
     expect(guests!('missing-package', importer)).toBeUndefined();
+  });
+
+  it('names an alias by the file Vite resolved it to', async () => {
+    const root = withFiles();
+    const { guests } = await frameworkBuild(root, { react: 'src/react/**' });
+    const importer = join(root, 'src/routes/index.tsx');
+    expect(guests!('@/react/Card', importer, join(root, 'src/react/Card.tsx'))).toBe('react');
+    expect(guests!('~/components/Badge', importer, join(root, 'src/components/Badge.tsx'))).toBeUndefined();
+    // Without Vite's answer an alias is not known.
+    expect(guests!('@/react/Card', importer)).toBeUndefined();
+  });
+
+  it('names a deep import of a listed package by where it resolved', async () => {
+    const root = withFiles();
+    const { guests } = await frameworkBuild(root, { react: { packages: ['@acme/ui'] } });
+    const importer = join(root, 'src/routes/index.tsx');
+    expect(guests!('#ui', importer, join(root, 'node_modules/@acme/ui/dist/index.mjs'))).toBe('react');
+    expect(guests!('#ui', importer, join(root, 'node_modules/@acme/ui-extra/dist/index.mjs'))).toBeUndefined();
   });
 
   it('reads the importer without its query', async () => {

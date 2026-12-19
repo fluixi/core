@@ -5,8 +5,11 @@ export interface CompilerOptions {
    * The framework an import's components belong to, when its source does not say: React's files
    * are `.tsx` like Fluixi's. A tag naming such an import renders through `fromReact` or
    * `fromVue`. `.vue` files need no answer. `@fluixi/start` builds this from `frameworks`.
+   *
+   * Under Vite, `resolved` is the file the import resolves to, aliases and package `exports`
+   * applied; elsewhere it is undefined and only the source is known.
    */
-  guests?: (source: string, importer: string) => GuestFramework | undefined;
+  guests?: (source: string, importer: string, resolved?: string) => GuestFramework | undefined;
   /**
    * Rules that resolve an unbound capitalised tag to a module, so a component can be
    * used in a template without an import. See `createComponentResolver`.
@@ -260,12 +263,15 @@ export function createVitePlugin<T>(options: CompilerOptions = {}): T {
   // Component `<style>` blocks, when @fluixi-css/vite is in the build to process them.
   let transformTemplates: typeof import('./transform/index.js')['transformTemplates'] | undefined;
   let projectRoot = process.cwd();
+  // What the imports of the module being compiled resolve to, for the guest check.
+  const resolvedImports = new Map<string, Map<string, string>>();
   const componentStyles = createComponentStyles((code, id, styles, ssr) => {
     // Scope ids hash the path from the project root, marks or not: the same on every machine
     // and for every id a module is reached by.
     // Reported by `transform`, from the module's last pass: a first pass, or a compile of
     // another module whose values this one uses, would report what the next pass resolves.
-    return transformTemplates!(code, id, { ...transformOptions(options, id, ssr), sourceRoot: projectRoot, styles });
+    const resolved = withResolvedImports(options, resolvedImports.get(id));
+    return transformTemplates!(code, id, { ...transformOptions(resolved, id, ssr), sourceRoot: projectRoot, styles });
   });
   return {
     name: 'vite-fluixi-jsx',
@@ -365,12 +371,18 @@ export function createVitePlugin<T>(options: CompilerOptions = {}): T {
 
       // Which build this is: what a `load:never` component compiles to depends on it.
       const ssr = typeof opts?.ssr === 'boolean' ? opts.ssr : undefined;
+      const imports = options.guests && !options.babel ? await resolveImports(this as never, code, id) : undefined;
       if (!options.babel && componentStyles.active) {
-        const result = await componentStyles.compile(code, id, this as never, ssr);
-        reportDiagnostics(result as never, id);
-        return result;
+        if (imports) resolvedImports.set(id, imports);
+        try {
+          const result = await componentStyles.compile(code, id, this as never, ssr);
+          reportDiagnostics(result as never, id);
+          return result;
+        } finally {
+          resolvedImports.delete(id);
+        }
       }
-      if (!options.babel) return compileModule(code, id, options, ssr);
+      if (!options.babel) return compileModule(code, id, withResolvedImports(options, imports), ssr);
 
       const babelPlugin = await createBabelPlugin(options);
 
@@ -461,6 +473,39 @@ function marks(
   if (!root) return true;
   const base = root.endsWith('/') ? root : `${root}/`;
   return id.startsWith(base);
+}
+
+interface ResolveContext {
+  resolve(source: string, importer: string, options?: { skipSelf?: boolean }): Promise<{ id: string; external?: unknown } | null>;
+}
+
+// Value imports only: `import type` brings no component.
+const IMPORT_SOURCE = /\bimport\s+(?!type\s)[^'";]*?\bfrom\s*['"]([^'"\n]+)['"]/g;
+
+/**
+ * What a module's imports resolve to, through Vite: aliases, tsconfig paths, package `exports`
+ * and workspace links as the rest of the build sees them. Only for a module that uses a
+ * capitalised tag, the one place the guest check is asked.
+ */
+async function resolveImports(context: ResolveContext, code: string, id: string): Promise<Map<string, string> | undefined> {
+  if (!/<[A-Z]|\$\{\s*[A-Z]/.test(code)) return undefined;
+  const sources = new Set<string>();
+  for (const match of code.matchAll(IMPORT_SOURCE)) sources.add(match[1]!);
+  const out = new Map<string, string>();
+  await Promise.all(
+    [...sources].map(async (source) => {
+      const result = await context.resolve(source, id, { skipSelf: true }).catch(() => null);
+      if (result && !result.external && !result.id.startsWith('\0')) out.set(source, result.id.split('?')[0]!);
+    }),
+  );
+  return out;
+}
+
+/** The options with a guest check that also sees where each import resolved. */
+function withResolvedImports(options: CompilerOptions, resolved: Map<string, string> | undefined): CompilerOptions {
+  const guests = options.guests;
+  if (!guests || !resolved) return options;
+  return { ...options, guests: (source, importer) => guests(source, importer, resolved.get(source)) };
 }
 
 function transformOptions(

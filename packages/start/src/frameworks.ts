@@ -100,31 +100,20 @@ export interface FrameworkBuild {
    * The framework of an import in a Fluixi file, for the compiler: an import of the framework's
    * files or packages. Absent when nothing needs telling (`.vue` files the compiler knows).
    */
-  guests?: (source: string, importer: string) => FrameworkName | undefined;
+  guests?: (source: string, importer: string, resolved?: string) => FrameworkName | undefined;
 }
 
 /** How an import that names a file without its extension can be written. */
 const SUFFIXES = ['', '.tsx', '.jsx', '.ts', '.js', '/index.tsx', '/index.jsx', '/index.ts', '/index.js'];
 
 /**
- * What an import names on disk: relative to the importer, from the root, or a package resolved
- * from the importer, where a workspace package can point into the framework's files.
+ * What a relative or root import names on disk, for a compile outside Vite that has no resolved
+ * file: anything else (a package, an alias) is only known to Vite's resolution.
  */
 function fileOf(root: string, source: string, importer: string): string | undefined {
-  const from = importer.split('?')[0]!;
-  if (source.startsWith('.') || source.startsWith('/')) {
-    const base = source.startsWith('.') ? resolve(dirname(from), source) : join(root, source);
-    return SUFFIXES.map((suffix) => base + suffix).find((file) => existsSync(file)) ?? base;
-  }
-  try {
-    const file = realpathSync(createRequire(from).resolve(source));
-    // The globs resolve from the root as given; a root reached through a link (macOS's /var)
-    // has another real path, which a resolved file carries.
-    const real = realpathSync(root);
-    return real !== root && file.startsWith(`${real}/`) ? root + file.slice(real.length) : file;
-  } catch {
-    return undefined;
-  }
+  if (!source.startsWith('.') && !source.startsWith('/')) return undefined;
+  const base = source.startsWith('.') ? resolve(dirname(importer.split('?')[0]!), source) : join(root, source);
+  return SUFFIXES.map((suffix) => base + suffix).find((file) => existsSync(file)) ?? base;
 }
 
 async function guestsOf(
@@ -141,17 +130,20 @@ async function guestsOf(
       files: FACTS[entry.name].sharesExtensions && entry.files?.length ? createFilter(entry.files, undefined, { resolve: root }) : undefined,
     }));
   if (!rules.length) return undefined;
-  // Asked for every import of every Fluixi file on each transform: packages resolve once per folder.
-  const known = new Map<string, FrameworkName | undefined>();
-  return (source, importer) => {
+  // The globs resolve from the root as given. Vite hands back real paths, and a root reached
+  // through a link (macOS's /var) has another one: such a file is put back under the root.
+  const real = realpathSync(root);
+  const underRoot = (file: string) => (real !== root && file.startsWith(`${real}/`) ? root + file.slice(real.length) : file);
+  return (source, importer, resolved) => {
     for (const rule of rules) if (rule.packages.some((name) => source === name || source.startsWith(`${name}/`))) return rule.name;
-    const bare = !source.startsWith('.') && !source.startsWith('/');
-    const key = bare ? `${dirname(importer.split('?')[0]!)}\0${source}` : undefined;
-    if (key && known.has(key)) return known.get(key);
-    const file = fileOf(root, source, importer);
-    const name = file ? rules.find((rule) => rule.files?.(file))?.name : undefined;
-    if (key) known.set(key, name);
-    return name;
+    const file = resolved ? underRoot(resolved) : fileOf(root, source, importer);
+    if (!file) return undefined;
+    for (const rule of rules) {
+      if (rule.files?.(file)) return rule.name;
+      // An alias or a deep path into a listed package.
+      if (rule.packages.some((name) => file.includes(`/node_modules/${name}/`))) return rule.name;
+    }
+    return undefined;
   };
 }
 
