@@ -64,6 +64,16 @@ describe('resolveComponentSources', () => {
     });
   });
 
+  it('keeps a router builtin when only a pattern rule matches it', () => {
+    const resolver = createComponentResolver([{ match: /^([A-Z]\w+)$/, module: '/src/components/$1.tsx' }]);
+    const link = component('Link');
+    const card = component('Card');
+    resolveComponentSources([link, card], { resolver });
+    expect(link.source?.module).toBe('@fluixi/core/router');
+    expect(link.source?.origin).toBe('builtin');
+    expect(card.source?.module).toBe('/src/components/Card.tsx');
+  });
+
   it('keeps control flow even when a rule claims the name', () => {
     const resolver = createComponentResolver([{ components: { Show: '@fluixi-ui/show' } }]);
     const node = component('Show');

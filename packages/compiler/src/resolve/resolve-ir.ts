@@ -87,11 +87,13 @@ export function resolveComponentSources(
     if (RESERVED_COMPONENTS.has(name)) {
       return { module: builtins[name]!, export: name, origin: 'builtin' };
     }
-    const rule = resolver?.resolve(name);
+    // A router component gives way only to a rule that names it: a pattern such as
+    // `^([A-Z]\w+)$` is written for the project's own components and would otherwise take
+    // `Link` and `Outlet` to files that do not exist.
+    const router = ROUTER_COMPONENTS.includes(name as (typeof ROUTER_COMPONENTS)[number]);
+    const rule = router ? resolver?.named(name) : resolver?.resolve(name);
     if (rule) return { module: rule.module, export: rule.export, origin: 'rule' };
-    if (ROUTER_COMPONENTS.includes(name as (typeof ROUTER_COMPONENTS)[number])) {
-      return { module: builtins[name]!, export: name, origin: 'builtin' };
-    }
+    if (router) return { module: builtins[name]!, export: name, origin: 'builtin' };
     return undefined;
   };
 

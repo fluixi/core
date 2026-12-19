@@ -70,6 +70,9 @@ resolve: [{ match: /^Icon(.+)$/, module: '@/icons/$1' }];
 `<IconTrash>` resolves to `@/icons/Trash`. Note the limitation below, patterns cannot be
 declared for TypeScript.
 
+A pattern never takes `Link`, `Outlet`, `Router` or `Redirect`: a catch-all such as
+`^([A-Z]\w+)$` still leaves them to the router. To replace one, name it in a `components` rule.
+
 ### An import always wins
 
 Writing the import yourself shadows the rule. Resolution only fills in names that have no

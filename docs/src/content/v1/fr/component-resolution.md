@@ -72,6 +72,9 @@ resolve: [{ match: /^Icon(.+)$/, module: '@/icons/$1' }];
 `<IconTrash>` se résout vers `@/icons/Trash`. Attention à la limite décrite plus bas : les
 motifs ne peuvent pas être déclarés pour TypeScript.
 
+Un motif ne prend jamais `Link`, `Outlet`, `Router` ni `Redirect` : un motif attrape-tout comme
+`^([A-Z]\w+)$` les laisse au routeur. Pour en remplacer un, nommez-le dans une règle `components`.
+
 ### Un import l'emporte toujours
 
 Écrire l'import vous-même masque la règle. La résolution ne complète que les noms sans

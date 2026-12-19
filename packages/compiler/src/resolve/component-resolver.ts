@@ -58,6 +58,8 @@ export interface ResolverConflict {
 export interface ComponentResolver {
   /** `undefined` when no rule claims the name. */
   resolve: (name: string) => ResolvedComponent | undefined;
+  /** The entry a map rule gives `name`, pattern rules aside. */
+  named: (name: string) => ResolvedComponent | undefined;
   /** Every name the resolver can answer, for editor completion. */
   names: () => string[];
   /** Names claimed by more than one rule with different targets. */
@@ -142,6 +144,7 @@ export function createComponentResolver(
 
   return {
     resolve,
+    named: (name) => exact.get(name),
     names: () => [...exact.keys()],
     conflicts: () => conflicts,
   };
