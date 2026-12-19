@@ -112,7 +112,9 @@ export function App() {
 
 Props reach the Fluixi component as getters, each updating on its own. No element is added: its
 nodes sit among their React or Vue siblings, so lists, flex and grid see them as written. Pass
-`{ container: 'boundary' }` to wrap them instead. Keep a signal shared with React or Vue in its
+`{ container: 'boundary' }` to wrap them instead. Children you pass (React children, Vue's
+default slot) render in a `<fluixi-boundary data-fx-slot>` that the component places where it
+reads `props.children`. Keep a signal shared with React or Vue in its
 own module, so hot reload can update the modules around it.
 
 The two compilers need their files split:
@@ -126,13 +128,33 @@ Fluixi files there start with `/** @jsxImportSource @fluixi/jsx */`. A Vue app n
 `fluixi()` beside `vue()`.
 
 When React or Vue renders on the server, call `installServerRenderer()` from
-`@fluixi/dom/server` once in its server entry. The component then renders in a
-`<fluixi-boundary>` and hydrates with the same `hydrate` option. Without the call the server
-warns once and the component renders in the browser.
+`@fluixi/dom/server` once in its server entry. The component then hydrates with the same
+`hydrate` option. Vue gets its markup between an empty `<template>` and a comment, with no element around it. React sends
+markup only inside an element, so there the component sits in a `<fluixi-boundary>` and keeps
+it after hydration. Without the call the server warns once and the component renders in the
+browser.
+
+## Styling across frameworks
+
+A `<fluixi-boundary>` is styled `display: contents`, so it takes no box and layout is
+unchanged. It appears:
+
+- around a React or Vue component in a Fluixi page;
+- around a Fluixi component that React rendered on the server, or one given
+  `{ container: 'boundary' }`;
+- around children passed to a Fluixi component from React or Vue (`data-fx-slot`).
+
+Selectors that count elements still see it: `>`, `+`, `~`, `:first-child` and `:nth-child`. So
+does the empty `<template>` that marks where a Fluixi component starts among React or Vue
+siblings. Fluixi UI's stylesheets are rewritten at build time to look through both. Your own
+CSS is not: where a rule has to reach across, use a descendant selector (`.list li` rather than
+`.list > li`).
 
 ## Limits
 
-- A component given children or a slot renders in the browser only, for now.
+- A React or Vue component given Fluixi children, and a Fluixi component given a Vue slot,
+  render in the browser only, for now. React children of a Fluixi component render on the
+  server.
 - Under the sync `renderToString`, a React or Vue component renders in the browser:
   `renderToStringAsync`, which `@fluixi/start` uses, waits for it.
 - The props must give the same markup on the server and in the browser: no random values or

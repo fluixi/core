@@ -43,6 +43,9 @@ Fluixi `ErrorBoundary`.
 It renders in a `<fluixi-boundary>` element styled `display: contents`, so it takes no box of
 its own.
 
+Selectors that count elements (`>`, `+`, `:first-child`) see the boundary. Fluixi UI's
+stylesheets look through it; in your own CSS, reach across it with a descendant selector.
+
 ## A Fluixi component in a Vue app
 
 ```vue
@@ -70,7 +73,8 @@ The default slot arrives in `props.children` as a node the component places.
 
 No element is added by default: the component's nodes sit between two comments among their Vue
 siblings, and Vue moves or removes them as one piece. Pass `{ container: 'boundary' }` to wrap
-them in `<fluixi-boundary>` instead.
+them in `<fluixi-boundary>` instead. The default slot renders in a
+`<fluixi-boundary data-fx-slot>` where the component places `props.children`.
 
 `useSignal(source)` reads a Fluixi signal or memo as a read-only Vue ref. Keep a signal shared
 with Vue in its own module: a module that creates state at its top level is reloaded in full
@@ -95,15 +99,17 @@ import { installServerRenderer } from '@fluixi/dom/server';
 installServerRenderer();
 ```
 
-Without it the server sends an empty boundary, warns once, and the component renders in the
-browser. A Fluixi server render (`@fluixi/start`, `@fluixi/server`) installs it itself. A
-server-rendered Fluixi component sits in a `<fluixi-boundary>` and takes the same `hydrate`
-option; one first rendered in the browser keeps the placement without an element.
+Without it the server sends no markup, warns once, and the component renders in the browser.
+A Fluixi server render (`@fluixi/start`, `@fluixi/server`) installs it itself. A
+server-rendered Fluixi component sits between an empty `<template>` and a comment, with no
+element around it, and takes the same `hydrate` option; `{ container: 'boundary' }` sends it in
+a `<fluixi-boundary>`.
 
 The props must give the same markup on the server and in the browser. These render in the
 browser only, for now:
 
-- a component given a default slot;
+- a Fluixi component given a default slot, and a Vue component in a Fluixi page given Fluixi
+  children;
 - a Vue component in a page rendered with Fluixi's sync `renderToString`
   (`renderToStringAsync` waits for it).
 

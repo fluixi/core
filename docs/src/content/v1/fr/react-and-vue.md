@@ -115,7 +115,9 @@ export function App() {
 Les props arrivent au composant Fluixi comme des getters, chacun mis à jour séparément. Aucun
 élément n'est ajouté : ses nœuds se placent parmi leurs voisins React ou Vue, si bien que les
 listes, flex et grid les voient tels qu'écrits. Passez `{ container: 'boundary' }` pour les
-envelopper. Gardez un signal partagé avec React ou Vue dans son propre module, pour que le
+envelopper. Les enfants que vous passez (enfants React, slot par défaut de Vue) se rendent dans
+un `<fluixi-boundary data-fx-slot>` que le composant place là où il lit `props.children`. Gardez
+un signal partagé avec React ou Vue dans son propre module, pour que le
 rechargement à chaud mette à jour les modules autour.
 
 Les deux compilateurs doivent se partager les fichiers :
@@ -129,14 +131,34 @@ Les fichiers Fluixi y commencent par `/** @jsxImportSource @fluixi/jsx */`. Une 
 n'a besoin que de `fluixi()` à côté de `vue()`.
 
 Quand React ou Vue rend sur le serveur, appelez `installServerRenderer()` de
-`@fluixi/dom/server` une fois dans son point d'entrée serveur. Le composant se rend alors dans un
-`<fluixi-boundary>` et s'hydrate avec la même option `hydrate`. Sans cet appel, le serveur
-avertit une fois et le composant se rend dans le navigateur.
+`@fluixi/dom/server` une fois dans son point d'entrée serveur. Le composant s'hydrate alors avec
+la même option `hydrate`. Vue reçoit son balisage entre un `<template>` vide et un commentaire, sans élément autour.
+React n'envoie de balisage que dans un élément : le composant s'y trouve donc dans un
+`<fluixi-boundary>`, qu'il garde après l'hydratation. Sans cet appel, le serveur avertit une fois
+et le composant se rend dans le navigateur.
+
+## Styles d'un framework à l'autre
+
+Un `<fluixi-boundary>` est en `display: contents` : il ne crée pas de boîte et la mise en page ne
+change pas. Il apparaît :
+
+- autour d'un composant React ou Vue dans une page Fluixi ;
+- autour d'un composant Fluixi que React a rendu sur le serveur, ou qui reçoit
+  `{ container: 'boundary' }` ;
+- autour des enfants passés à un composant Fluixi depuis React ou Vue (`data-fx-slot`).
+
+Les sélecteurs qui comptent les éléments le voient quand même : `>`, `+`, `~`, `:first-child` et
+`:nth-child`. Ils voient aussi le `<template>` vide qui marque le début d'un composant Fluixi
+parmi des voisins React ou Vue. Les feuilles de style de Fluixi UI sont réécrites au build pour
+regarder à travers les deux.
+Votre propre CSS ne l'est pas : là où une règle doit traverser, utilisez un sélecteur descendant
+(`.list li` plutôt que `.list > li`).
 
 ## Limites
 
-- Un composant qui reçoit des enfants ou un slot se rend dans le navigateur seulement, pour
-  l'instant.
+- Un composant React ou Vue qui reçoit des enfants Fluixi, et un composant Fluixi qui reçoit un
+  slot Vue, se rendent dans le navigateur seulement, pour l'instant. Les enfants React d'un
+  composant Fluixi se rendent sur le serveur.
 - Avec le `renderToString` synchrone, un composant React ou Vue se rend dans le navigateur :
   `renderToStringAsync`, qu'utilise `@fluixi/start`, l'attend.
 - Les props doivent donner le même balisage sur le serveur et dans le navigateur : pas de valeur

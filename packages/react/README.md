@@ -43,6 +43,9 @@ arrive as React children. An error the component does not catch reaches the near
 It renders in a `<fluixi-boundary>` element styled `display: contents`, so it takes no box of
 its own.
 
+Selectors that count elements (`>`, `+`, `:first-child`) see the boundary. Fluixi UI's
+stylesheets look through it; in your own CSS, reach across it with a descendant selector.
+
 ## A Fluixi component in a React app
 
 ```tsx
@@ -69,7 +72,8 @@ Props reach the Fluixi component as getters, each updating on its own, with no r
 children arrive in `props.children` as a node the component places. By default no element is
 added: the component's nodes sit among their React siblings, so `ul > li`, flex and grid see
 them as written, and they stay in place when React reorders keyed siblings. Pass
-`{ container: 'boundary' }` to wrap them in `<fluixi-boundary>` instead.
+`{ container: 'boundary' }` to wrap them in `<fluixi-boundary>` instead. React children render
+in a `<fluixi-boundary data-fx-slot>` where the component places `props.children`.
 
 `useSignal(source)` reads a Fluixi signal or memo in a React component and renders again when it
 changes. Keep a signal shared with React in its own module: a module that creates state at its
@@ -105,7 +109,7 @@ element, and takes the same `hydrate` option.
 The props must give the same markup on the server and in the browser. These render in the
 browser only, for now:
 
-- a component given children;
+- a React component in a Fluixi page given Fluixi children;
 - a React component in a page rendered with Fluixi's sync `renderToString`
   (`renderToStringAsync` waits for it).
 
