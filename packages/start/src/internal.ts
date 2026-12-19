@@ -268,6 +268,8 @@ export async function fluixiPlugins(cfg: ResolvedConfig): Promise<any[]> {
   if (frameworks.exclude.length) {
     fluixiOptions.exclude = [...([] as unknown[]).concat(fluixiOptions.exclude ?? []), ...frameworks.exclude];
   }
+  // Which imports are React's or a listed package's: their tags render through the adapter.
+  if (frameworks.guests) fluixiOptions.guests = frameworks.guests;
   const plugins: any[] = [
     // First: a value it defines has to be visible to everything after it.
     envVitePlugin(cfg),

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { frameworkBuild } from './frameworks.js';
@@ -62,5 +62,70 @@ describe('frameworks', () => {
     await frameworkBuild(app(['@vitejs/plugin-react']), { react: 'src/react/**' });
     expect(String(warn.mock.calls[0]?.[0])).toContain('@fluixi/react is not installed: fromReact / toReact');
     warn.mockRestore();
+  });
+});
+
+describe('frameworks: which imports are guests', () => {
+  /** An app with `src/react/Card.tsx`, `src/react/form/index.tsx` and `src/fluixi/Card.tsx`. */
+  function withFiles(): string {
+    const root = app(all);
+    for (const file of ['src/react/Card.tsx', 'src/react/form/index.tsx', 'src/fluixi/Card.tsx']) {
+      mkdirSync(join(root, file, '..'), { recursive: true });
+      writeFileSync(join(root, file), 'export {};');
+    }
+    return root;
+  }
+
+  it('names an import of the React files, found without its extension', async () => {
+    const root = withFiles();
+    const { guests } = await frameworkBuild(root, { react: 'src/react/**' });
+    const importer = join(root, 'src/routes/index.tsx');
+    expect(guests!('../react/Card', importer)).toBe('react');
+    expect(guests!('../react/Card.tsx', importer)).toBe('react');
+    expect(guests!('../react/form', importer)).toBe('react');
+    expect(guests!('/src/react/Card', importer)).toBe('react');
+    expect(guests!('../fluixi/Card', importer)).toBeUndefined();
+    expect(guests!('react', importer)).toBeUndefined();
+  });
+
+  it('names a package that resolves into the React files, as a workspace package does', async () => {
+    const root = withFiles();
+    const pkg = join(root, 'packages', 'widgets');
+    mkdirSync(join(pkg, 'src', 'react'), { recursive: true });
+    writeFileSync(join(pkg, 'src', 'react', 'Form.tsx'), 'export {};');
+    writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: 'widgets', exports: { './react': './src/react/Form.tsx' } }));
+    symlinkSync(pkg, join(root, 'node_modules', 'widgets'), 'dir');
+    const { guests } = await frameworkBuild(root, { react: 'packages/widgets/src/react/**' });
+    const importer = join(root, 'src/routes/index.tsx');
+    expect(guests!('widgets/react', importer)).toBe('react');
+    expect(guests!('missing-package', importer)).toBeUndefined();
+  });
+
+  it('reads the importer without its query', async () => {
+    const root = withFiles();
+    const { guests } = await frameworkBuild(root, { react: 'src/react/**' });
+    expect(guests!('../react/Card', `${join(root, 'src/routes/index.tsx')}?import`)).toBe('react');
+  });
+
+  it('names a listed package and its subpaths, not one that only shares the prefix', async () => {
+    const { guests } = await frameworkBuild(app(all), {
+      react: { files: 'src/react/**', packages: ['@acme/ui'] },
+      vue: { packages: 'vue-widgets' },
+    });
+    expect(guests!('@acme/ui', '/x.tsx')).toBe('react');
+    expect(guests!('@acme/ui/dialog', '/x.tsx')).toBe('react');
+    expect(guests!('@acme/ui-extra', '/x.tsx')).toBeUndefined();
+    expect(guests!('vue-widgets', '/x.tsx')).toBe('vue');
+  });
+
+  it('takes React packages alone, without loading its plugin', async () => {
+    const build = await frameworkBuild(app(all), { react: { packages: '@acme/ui' } });
+    expect(build.plugins).toEqual([]);
+    expect(build.exclude).toEqual([]);
+    expect(build.guests!('@acme/ui', '/x.tsx')).toBe('react');
+  });
+
+  it('has nothing to tell for Vue files alone', async () => {
+    expect((await frameworkBuild(app(all), { vue: true })).guests).toBeUndefined();
   });
 });

@@ -169,12 +169,15 @@ export interface FluixiConfig {
    *
    * Start loads the framework's Vite plugin for its files, keeps Fluixi's compiler off them and
    * resolves the framework once. React's files are named, since they are `.tsx` like Fluixi's;
-   * each starts with `/** @jsxImportSource react *\/` for the type checker.
+   * each starts with `/** @jsxImportSource react *\/` for the type checker. In a Fluixi file, a
+   * component imported from those files, from a `.vue` file or from a listed package is used as a
+   * tag with no wrapper: the compiler adds `fromReact` / `fromVue`.
    *
    * @example
    * ```ts
    * frameworks: { react: 'src/react/**', vue: true }
    * frameworks: { react: { files: 'src/react/**', plugin: reactSwc({ include: ['src/react/**'] }) } }
+   * frameworks: { react: { files: 'src/react/**', packages: ['@acme/react-ui'] }, vue: { packages: ['@acme/vue-ui'] } }
    * ```
    */
   frameworks?: FrameworksConfig;
