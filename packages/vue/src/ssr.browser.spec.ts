@@ -1,5 +1,6 @@
 import { defineComponent, h, inject, onMounted, ref, useId } from 'vue';
-import { createNativeElement, hydrate, insert, isServer, render } from '@fluixi/dom';
+import { createNativeElement, hydrate, insert, isServer, render, TEXT_CHILDREN } from '@fluixi/dom';
+import { signal } from '@fluixi/reactive';
 import { renderToStringAsync } from '@fluixi/dom/server';
 import { captureWarnings, container, fx, settle } from '../test/fixtures.js';
 import { deferred } from '@fluixi/core';
@@ -136,6 +137,57 @@ describe('fromVue on the server', () => {
     await settle();
     expect(el.querySelector('button')!.textContent).toBe('1');
     expect(warnings.messages).toEqual([]);
+    dispose();
+  });
+
+  it('renders text children on the server and keeps them current after hydration', async () => {
+    const FxCard = fromVue(Card);
+    const label = signal('Save');
+    const app = () =>
+      fx(FxCard, {
+        [TEXT_CHILDREN]: true,
+        title: 'a',
+        get children() {
+          return ['Click ', () => label(), 2];
+        },
+      });
+    const { el, html } = await page(app);
+    expect(html).toContain('data-fx-ssr');
+    expect(html).toContain('Click Save2');
+    const article = el.querySelector('article')!;
+    const warnings = captureWarnings();
+    const dispose = hydrate(app, el);
+    await settle();
+    warnings.restore();
+    expect(el.querySelector('article')).toBe(article);
+    expect(article.textContent).toContain('Click Save2');
+    label.set('Send');
+    await settle();
+    expect(el.querySelector('article')).toBe(article);
+    expect(article.textContent).toContain('Click Send2');
+    expect(article.querySelector('fluixi-boundary')).toBeNull();
+    expect(warnings.messages).toEqual([]);
+    dispose();
+  });
+
+  it('renders marked children that turn out not to be text on the client, built once', async () => {
+    const FxCard = fromVue(Card);
+    let built = 0;
+    const app = () =>
+      fx(FxCard, {
+        [TEXT_CHILDREN]: true,
+        title: 'a',
+        get children() {
+          return () => (built++, document.createElement('b'));
+        },
+      });
+    const { el, html } = await page(app);
+    expect(html).not.toContain('data-fx-ssr');
+    built = 0;
+    const dispose = hydrate(app, el);
+    await settle();
+    expect(el.querySelectorAll('article fluixi-boundary > b')).toHaveLength(1);
+    expect(built).toBe(1);
     dispose();
   });
 

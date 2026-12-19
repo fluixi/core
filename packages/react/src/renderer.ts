@@ -57,7 +57,8 @@ function tree(
   host?: PortalHost,
   catchHere = !rootReportsErrors,
 ): ReactElement {
-  const element = createElement(component, props, slot ? createElement(Slot, { node: slot, host }) : undefined);
+  // Without a slot, `children` in the props is the text the page wrote, if any.
+  const element = slot ? createElement(component, props, createElement(Slot, { node: slot, host })) : createElement(component, props);
   return catchHere ? createElement(Catch, { onError }, element) : element;
 }
 

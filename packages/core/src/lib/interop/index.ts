@@ -1,4 +1,4 @@
-import { createNativeElement, FOREIGN_ATTRIBUTE, HYDRATION_KEY, type ComponentChild, getServerRender, getServerRenderForHost, insert, isHydrating, isServer, runWithoutHydration, scopeEvents, spread, waitForServer } from '@fluixi/dom';
+import { createNativeElement, FOREIGN_ATTRIBUTE, HYDRATION_KEY, TEXT_CHILDREN, type ComponentChild, getServerRender, getServerRenderForHost, insert, isHydrating, isServer, runWithoutHydration, scopeEvents, spread, waitForServer } from '@fluixi/dom';
 import { batch, effect, onCleanup, signal, untrack, type SignalHandle } from '@fluixi/reactive';
 import { createChildOwner, createContext as createReactiveContext, disposeScope, getOwner, readChildren, runWithOwner, type Owner } from '@fluixi/reactive/signal';
 import { onMount } from '../render/component.js';
@@ -26,7 +26,11 @@ export type HydrateTrigger = (typeof HYDRATE_TRIGGERS)[number];
 /** Where a guest mounts: its own element, or before `before` in a parent it shares. */
 export type Target = Element | { parent: Node; before: Node | null };
 
-/** Children passed through the boundary: a node the guest places where its children go. */
+/**
+ * Children passed through the boundary: a node the guest places where its children go. Children
+ * that are only text come in the props instead, as a string `children`, so the guest renders
+ * them as its own and on the server too.
+ */
 export interface Slots {
   default?: Node;
 }
@@ -225,11 +229,45 @@ function hostElement(): Element {
   return host;
 }
 
-/** Every prop but `children`, read so the calling effect tracks each one. */
-function readProps(props: Record<string, unknown>): Record<string, unknown> {
+/**
+ * Every prop, read so the calling effect tracks each one. `children` only as text: other children
+ * go through the slot.
+ */
+function readProps(props: Record<string, unknown>, text?: () => string): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const key of Object.keys(props)) if (key !== 'children') out[key] = props[key];
+  if (text) out.children = text();
   return out;
+}
+
+/** Resolved children as one string, or `undefined` when any of them is not text. */
+function textOf(value: unknown): string | undefined {
+  if (value == null || typeof value === 'boolean') return '';
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'bigint') return String(value);
+  if (!Array.isArray(value)) return undefined;
+  let out = '';
+  for (const item of value) {
+    const text = textOf(item);
+    if (text === undefined) return undefined;
+    out += text;
+  }
+  return out;
+}
+
+/**
+ * Children the compiler marked as text only, read once: an accessor for their text when they are
+ * text, else the resolved children for the slot. Neither side keys them, as neither keys a
+ * boundary's children. Once text, a later value that is not keeps its text parts.
+ */
+function readTextChildren(props: Record<string | symbol, unknown>): { text?: () => string; children?: () => unknown } {
+  if (!props[TEXT_CHILDREN]) return {};
+  const children = runWithoutHydration(() => readChildren(() => props.children));
+  if (untrack(() => textOf(children())) === undefined) return { children };
+  return { text: () => textOf(children()) ?? textParts(children()) };
+}
+
+function textParts(value: unknown): string {
+  return Array.isArray(value) ? value.map((item) => textOf(item) ?? '').join('') : '';
 }
 
 /** Set on a boundary the server rendered, so the client hydrates it instead of rendering again. */
@@ -364,8 +402,9 @@ export type HostProps<P> = P extends unknown ? Omit<P, 'children'> & { children?
  *
  * When the renderer can render on the server, the server sends the guest's markup and the client
  * hydrates it with the page, or when its code arrives under `load:`. Its props must then render
- * the same markup on both sides. A boundary with children renders on the client
- * only, for now.
+ * the same markup on both sides. Children that are only text (`<Button>Save</Button>`,
+ * `{t('save')}`) reach the guest as a string and render on the server with it; a boundary with
+ * other children renders on the client only.
  */
 export function boundary<C, P extends object = Record<string, unknown>>(
   renderer: Renderer<C>,
@@ -378,9 +417,11 @@ export function boundary<C, P extends object = Record<string, unknown>>(
     const range = renderer.placement === 'range' && options.container !== 'boundary' && !isServer() && !isHydrating();
     const node: Node = range ? document.createComment(BOUNDARY_TAG) : hostElement();
     const id = boundaryId(node);
+    const { text, children } = 'children' in all ? readTextChildren(all) : {};
+    const slotted = 'children' in all && !text;
     if (isServer()) {
-      if (renderer.renderToString && !('children' in all)) {
-        renderOnServer(renderer, component, untrack(() => readProps(all)), node as Element, id);
+      if (renderer.renderToString && !slotted) {
+        renderOnServer(renderer, component, untrack(() => readProps(all, text)), node as Element, id);
       }
       return node;
     }
@@ -390,13 +431,13 @@ export function boundary<C, P extends object = Record<string, unknown>>(
     if (adopt) (node as Element).removeAttribute('style');
 
     const parent = enclosingHosts()?.get(renderer);
-    const host = 'children' in all ? renderer.createHost?.() : undefined;
+    const host = slotted ? renderer.createHost?.() : undefined;
     const slots: Slots = {};
-    if ('children' in all) {
+    if (slotted) {
       const slot = createSlot();
       // Read through `readChildren`: read inside the insert, they were built again each time
       // what they rendered changed, an ErrorBoundary showing its fallback too.
-      const place = () => insert(slot, readChildren(() => all.children) as never);
+      const place = () => insert(slot, (children ?? readChildren(() => all.children)) as never);
       // The server never renders a boundary's children: built here while the page hydrates, they
       // would claim server nodes and hydration keys that belong to what follows the boundary.
       runWithoutHydration(host === undefined ? place : withGuestHost(renderer, host, place));
@@ -419,7 +460,7 @@ export function boundary<C, P extends object = Record<string, unknown>>(
       if (disposed) return;
       const target: Target = range ? { parent: node.parentNode!, before: node } : (node as Element);
       // The latest props: they may have changed while the trigger waited.
-      mounted = renderer.mount(target, component, untrack(() => readProps(all)), {
+      mounted = renderer.mount(target, component, untrack(() => readProps(all, text)), {
         hydrate: adopt,
         id,
         slots,
@@ -430,7 +471,7 @@ export function boundary<C, P extends object = Record<string, unknown>>(
     };
     onMount(start);
     effect(() => {
-      const next = readProps(all);
+      const next = readProps(all, text);
       if (first) { first = false; return; }
       if (mounted) untrack(() => mounted!.update(next));
     });

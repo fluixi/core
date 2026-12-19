@@ -18,6 +18,11 @@ export function setupVueApps(setup: ((app: App) => void) | undefined): void {
   appSetup = setup;
 }
 
+/** Text the page wrote between the tags, as the default slot. */
+function textSlot(children: unknown): { default: () => string } | undefined {
+  return typeof children === 'string' ? { default: () => children } : undefined;
+}
+
 /**
  * Renders Vue components inside a Fluixi tree, each as its own app in a `<fluixi-boundary>`. One
  * inside the Fluixi children of another Vue app renders as a teleport of that app, so `inject`
@@ -32,7 +37,10 @@ export const vueRenderer: Renderer<Component> = {
     const state = shallowReactive<Record<string, unknown>>({ ...props });
     const node = slots.default;
     const own = host as TeleportHost | undefined;
-    const render = () => h(component, state, node ? { default: () => h(Slot, { node, host: own }) } : undefined);
+    const render = () => {
+      const { children, ...rest } = state;
+      return h(component, rest, node ? { default: () => h(Slot, { node, host: own }) } : textSlot(children));
+    };
     const update = (next: Record<string, unknown>) => {
       for (const key of Object.keys(state)) if (!(key in next)) delete state[key];
       Object.assign(state, next);
@@ -56,7 +64,8 @@ export const vueRenderer: Renderer<Component> = {
   // Loaded when first used, so a client bundle does not carry Vue's server renderer.
   async renderToString(component, props, _slots, id) {
     const { renderToString } = await import('vue/server-renderer');
-    const app = createSSRApp({ render: () => h(component, props) });
+    const { children, ...rest } = props as Record<string, unknown>;
+    const app = createSSRApp({ render: () => h(component, rest, textSlot(children)) });
     app.config.idPrefix = id;
     appSetup?.(app);
     return renderToString(app);
