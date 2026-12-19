@@ -25,7 +25,8 @@ export default function VueLibraries() {
 
       <section>
         <h2>vue-chartjs</h2>
-        <VotesChart votes={votes()} />
+        {/* The chart only shows data: it hydrates once it scrolls into view. */}
+        <VotesChart load:visible votes={votes()} />
         <p id="votes">{FRUITS.map((name) => `${name} ${votes()[name]}`).join(', ')}</p>
       </section>
 

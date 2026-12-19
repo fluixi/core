@@ -20,7 +20,8 @@ export default function ReactLibraries() {
           </button>
           <span id="days">{points().length} days</span>
         </div>
-        <SalesChart points={points()} />
+        {/* The chart only shows data: it hydrates once it scrolls into view. */}
+        <SalesChart load:visible points={points()} />
       </section>
 
       <section>

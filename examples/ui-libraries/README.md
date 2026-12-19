@@ -18,8 +18,9 @@ The setup is three parts:
 - `fluixi.config.ts` names the React files (`frameworks: { react: 'src/react/**', vue: true }`).
   React components are `.tsx` like Fluixi ones, so each starts with `/** @jsxImportSource react */`.
 - `src/react` and `src/vue` hold plain React and Vue components, written as each library documents.
-- `src/lib/react.ts` and `src/lib/vue.ts` wrap them once with `fromReact` and `fromVue`. Charts
-  hydrate when visible; controls hydrate on load, so a click right after the page appears works.
+- `src/lib/react.ts` and `src/lib/vue.ts` wrap them once with `fromReact` and `fromVue`. The
+  charts carry `load:visible` and hydrate when they scroll into view; the controls hydrate with
+  the page, so a click right after it appears works.
 
 ```bash
 pnpm --filter @fluixi/example-ui-libraries dev     # http://localhost:3110

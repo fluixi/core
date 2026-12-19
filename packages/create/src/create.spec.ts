@@ -154,11 +154,11 @@ describe('create-fluixi --react / --vue', () => {
     expect(pkg.dependencies).toMatchObject({ '@fluixi/react': 'alpha', react: '^19', 'react-dom': '^19' });
     expect(pkg.devDependencies['@vitejs/plugin-react']).toBe('^5');
     expect(read('src/react/wave-button.tsx')).toMatch(/^\/\*\* @jsxImportSource react \*\//);
-    expect(read('src/lib/guests.ts')).toContain(`export const ReactWave = fromReact(WaveButton, { hydrate: 'visible' });`);
+    expect(read('src/lib/guests.ts')).toContain(`export const ReactWave = fromReact(WaveButton);`);
     const home = read('src/routes/index.tsx');
     expect(home).toMatch(/^import \{ ReactWave \} from '..\/lib\/guests.js';/);
     expect(home).toContain('const waves = $signal(0);');
-    expect(home).toContain('<ReactWave name="React" onWave={() => waves.set(waves() + 1)} />\n    </section>');
+    expect(home).toContain('<ReactWave load:visible name="React" onWave={() => waves.set(waves() + 1)} />\n    </section>');
     expect(existsSync(join(cwd, 'app/src/vue'))).toBe(false);
   });
 
@@ -170,7 +170,7 @@ describe('create-fluixi --react / --vue', () => {
     expect(read('src/vue/WaveButton.vue')).toContain(`defineEmits<{ wave: [] }>()`);
     expect(read('src/vue/shims.d.ts')).toContain(`declare module '*.vue'`);
     const home = read('src/routes/index.ts');
-    expect(home).toContain('<${VueWave} name="Vue" onWave=${() => waves.set(waves() + 1)} />');
+    expect(home).toContain('<${VueWave} load:visible name="Vue" onWave=${() => waves.set(waves() + 1)} />');
     expect(home).toContain('<p>Waves: ${waves()}</p>');
   });
 

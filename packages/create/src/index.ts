@@ -263,9 +263,8 @@ function addGuests(target: string, pkg: Record<string, any>, guests: Guests, for
     lines.push(`import { fromVue } from '@fluixi/vue';`, `import VueWaveButton from '../vue/WaveButton.vue';`);
   }
   lines.push('');
-  // Hydrated when scrolled into view: until then the server's markup is all the page needs.
-  if (react) lines.push(`export const ReactWave = fromReact(WaveButton, { hydrate: 'visible' });`);
-  if (vue) lines.push(`export const VueWave = fromVue(VueWaveButton, { hydrate: 'visible' });`);
+  if (react) lines.push(`export const ReactWave = fromReact(WaveButton);`);
+  if (vue) lines.push(`export const VueWave = fromVue(VueWaveButton);`);
   mkdirSync(join(target, 'src', 'lib'), { recursive: true });
   writeFileSync(join(target, 'src', 'lib', `guests.ts`), lines.join('\n') + '\n');
 
@@ -278,10 +277,11 @@ function addGuests(target: string, pkg: Record<string, any>, guests: Guests, for
     '  // Written by the React and Vue buttons below, read by this Fluixi page.\n  const waves = $signal(0);\n  const data = $resource(',
   );
   const wave = '() => waves.set(waves() + 1)';
+  // Loaded and hydrated when scrolled into view: until then the server's markup is all the page needs.
   const extra =
     format === 'html'
-      ? [`      <p>Waves: \${waves()}</p>`, ...names.map((n) => `      <\${${n}} name="${n.startsWith('React') ? 'React' : 'Vue'}" onWave=\${${wave}} />`)]
-      : [`      <p>Waves: {waves()}</p>`, ...names.map((n) => `      <${n} name="${n.startsWith('React') ? 'React' : 'Vue'}" onWave={${wave}} />`)];
+      ? [`      <p>Waves: \${waves()}</p>`, ...names.map((n) => `      <\${${n}} load:visible name="${n.startsWith('React') ? 'React' : 'Vue'}" onWave=\${${wave}} />`)]
+      : [`      <p>Waves: {waves()}</p>`, ...names.map((n) => `      <${n} load:visible name="${n.startsWith('React') ? 'React' : 'Vue'}" onWave={${wave}} />`)];
   const end = '\n    </section>\n';
   if (src.split(end).length !== 2) throw new Error(`[create-fluixi] the home route changed: ${home}`);
   src = src.replace(end, '\n' + extra.join('\n') + end);
