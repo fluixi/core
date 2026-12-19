@@ -307,6 +307,32 @@ export function hydrateChildren(container: Element, build: () => unknown): void 
   }
 }
 
+/**
+ * Build what `build` returns over server nodes the page kept after its own hydration: a
+ * deferred component whose code arrived late takes over the content the server rendered for
+ * it. Under the current owner, against keys indexed from `nodes` alone. Re-entrant, like
+ * `hydrateChildren`.
+ */
+export function hydrateNodes<T>(nodes: readonly Node[], build: () => T): T {
+  const first = nodes.find((node) => node.isConnected);
+  if (!first) return build();
+  ensureWalker();
+  useHydrationKeys();
+  const previous = { active: hydration.active, cursor: hydration.cursor, parents: hydration.parents, keys: swapHydrationKeys([...nodes]) };
+  hydration.active = true;
+  hydration.cursor = first;
+  hydration.parents = [];
+  try {
+    return build();
+  } finally {
+    hydration.active = previous.active;
+    hydration.cursor = previous.cursor;
+    hydration.parents = previous.parents;
+    swapHydrationKeys(null, previous.keys);
+    if (!previous.active) flushAfterHydrationPass();
+  }
+}
+
 export interface HydrateRangeOptions {
   /** The node before the range. The server's markup starts after it. */
   start: Node;

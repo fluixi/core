@@ -10,7 +10,7 @@
  * literal `import()`, which is what lets the bundler do chunking, hashing and
  * tree-shaking as ordinary behaviour rather than as an integration.
  */
-import { isHydrating, isServer, keepServerContent } from '@fluixi/dom';
+import { hydrateNodes, isHydrating, isServer, keepServerContent } from '@fluixi/dom';
 import { createMemo, createSignal, untrack } from '@fluixi/reactive/signal';
 import { lazy } from './lazy.js';
 import { captureInteraction, type InteractionCapture } from './interaction-replay.js';
@@ -94,10 +94,12 @@ export function deferred(
     // for a media query that never matches, never). `visible` watches that content itself.
     if (isHydrating()) {
       let adopted = false;
+      let kept: Node[] = [];
       let capture: InteractionCapture | undefined;
       const keep = keepServerContent((nodes) => {
         if (adopted) return;
         adopted = true;
+        kept = nodes;
         const elements = nodes.filter((n): n is HTMLElement => n.nodeType === 1);
         // `interaction` listens on the component's own nodes when it has some, and plays what
         // happened there again once it renders.
@@ -116,7 +118,9 @@ export function deferred(
       return createMemo(
         () => {
           if (!ready()) return keep;
-          const rendered = Lazy(props);
+          // The code arrived after the page hydrated: build over the server's nodes, as
+          // hydration would have, so they stay with their focus, scroll and form state.
+          const rendered = isHydrating() ? Lazy(props) : hydrateNodes(kept, () => Lazy(props));
           // After the insert that puts the new nodes where the server's were.
           if (capture) queueMicrotask(() => capture!.replay(nodesOf(rendered)));
           return rendered;

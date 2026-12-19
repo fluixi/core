@@ -21,7 +21,7 @@ export { Island, hydrateIslands, type IslandProps, type IslandRegistry } from '.
 export { waitForServer } from './wait-for-server.js';
 // hydrate() is the heavy DOM-reuse walker, its own module so render-only apps
 // tree-shake it. The small cursor helpers stay in the weightless state module.
-export { hydrate, hydrateChildren, hydrateRange, type HydrateRangeOptions } from './hydration.js';
+export { hydrate, hydrateChildren, hydrateNodes, hydrateRange, type HydrateRangeOptions } from './hydration.js';
 export {
   captureHydrationCursor,
   runHydrationAt,

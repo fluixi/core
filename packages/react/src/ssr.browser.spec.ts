@@ -1,7 +1,8 @@
 import { createElement as h, useEffect, useId, useState, type ReactNode } from 'react';
-import { createNativeElement, hydrate, insert } from '@fluixi/dom';
+import { createNativeElement, hydrate, insert, isServer } from '@fluixi/dom';
 import { renderToString, renderToStringAsync } from '@fluixi/dom/server';
 import { captureWarnings, container, fx, settle } from '../test/fixtures.js';
+import { deferred } from '@fluixi/core';
 import { fromReact } from './from-react.js';
 
 const react = { mounts: 0 };
@@ -43,6 +44,39 @@ describe('fromReact on the server', () => {
     expect(el.querySelector('button')!.textContent).toBe('1');
     expect(el.querySelector('fluixi-boundary')!.hasAttribute('style')).toBe(false);
     expect(getComputedStyle(el.querySelector('fluixi-boundary')!).display).toBe('contents');
+    expect(warnings.messages).toEqual([]);
+    dispose();
+  });
+
+  it('hydrates in place when a deferred component brings it after the page hydrated', async () => {
+    const FxCard = fromReact(Card, { hydrate: 'load' });
+    const Late = deferred(() => Promise.resolve({ default: (props: { title: string }) => fx(FxCard, props) }), {
+      strategy: { kind: 'interaction', events: ['pointerdown'] },
+    });
+    // A server loads the module before rendering, as start does for a page's chunks.
+    await Late.preload();
+    // Inside an element, with the hole's server nodes passed as a compiled template does.
+    const app = () => {
+      const main = createNativeElement('main');
+      insert(main, fx(Late, { title: 'a' }), undefined, isServer() ? null : [...main.childNodes]);
+      return main;
+    };
+    const { el } = await page(app);
+    const article = el.querySelector('article')!;
+    const warnings = captureWarnings();
+    const dispose = hydrate(app, el);
+    await settle();
+    expect(react.mounts).toBe(0);
+    article.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    await settle();
+    await settle();
+    warnings.restore();
+    expect(react.mounts).toBe(1);
+    expect(el.querySelector('article')).toBe(article);
+    expect(el.querySelectorAll('article').length).toBe(1);
+    el.querySelector('button')!.click();
+    await settle();
+    expect(el.querySelector('button')!.textContent).toBe('1');
     expect(warnings.messages).toEqual([]);
     dispose();
   });
