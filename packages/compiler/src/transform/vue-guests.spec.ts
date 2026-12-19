@@ -77,3 +77,26 @@ describe('a Vue component with load:never beside an eager use', () => {
     expect(out.loadDiagnostics?.[0]?.message).toMatch(/also rendered without load:/);
   });
 });
+
+describe('a Vue component in an html template', () => {
+  const run = (code: string) => transformTemplates(code, 'a.tsx', { ...(OPTS as object), format: 'both' } as never)!;
+
+  it('keeps its name and imports @fluixi/vue, which registers the adapter that renders it', () => {
+    const code = run("import { html } from '@fluixi/core';\nimport Panel from './Panel.vue';\nexport const A = () => html`<Panel title=\"t\" />`;").code;
+    expect(code).toContain('import "@fluixi/vue";');
+    expect(code).toMatch(/createComponent\(Panel[,)]/);
+    expect(code).not.toContain('Panel$fx');
+  });
+
+  it('defers it with load:, adapting the module when it arrives', () => {
+    const code = run("import { html } from '@fluixi/core';\nimport Panel from './Panel.vue';\nexport const A = () => html`<Panel load:idle />`;").code;
+    expect(code).toContain('const Panel = deferred(() => import("./Panel.vue"), { strategy: { kind: "idle" }, export: "default", adapt: _fxFromVue });');
+    expect(code).toContain('import { fromVue as _fxFromVue } from "@fluixi/vue";');
+    expect(code).not.toContain('import "@fluixi/vue";');
+  });
+
+  it('imports the package once when JSX in the file also uses it', () => {
+    const code = run("import { html } from '@fluixi/core';\nimport Panel from './Panel.vue';\nexport const A = () => html`<Panel />`;\nexport const B = () => <Panel />;").code;
+    expect(code.match(/@fluixi\/vue/g)).toHaveLength(1);
+  });
+});

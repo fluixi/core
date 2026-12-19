@@ -19,7 +19,7 @@ import { shapeOf } from '../analyze/expr-shape.js';
 import { buildJsxIR } from '../lower/jsx.js';
 import { analyzeStatic } from '../optimize/analyze-static.js';
 import { collapseStrategies } from '../optimize/collapse-strategies.js';
-import { resolveComponentSources } from '../resolve/resolve-ir.js';
+import { resolveComponentSources, walk as walkIR } from '../resolve/resolve-ir.js';
 import { createComponentResolver } from '../resolve/component-resolver.js';
 import { imperativeBackend } from '../codegen/backends/imperative.js';
 import { moduleBindings } from './bindings.js';
@@ -293,6 +293,12 @@ interface Needs {
   guestTags: Set<string>;
   /** Wrapper name to the guest it wraps eagerly: `const Panel$fx = fromVue(Panel)`. */
   guestWraps: Map<string, string>;
+  /**
+   * Guests an html template renders by their own name. The template is emitted before the file
+   * is, so its tags keep the Vue component, which the adapter `@fluixi/vue` registers renders:
+   * the file imports the package so that it is registered.
+   */
+  templateGuests: Set<string>;
   delegatedEvents: Set<string>;
   /**
    * Capitalised tags nothing supplies and nothing binds.
@@ -606,7 +612,7 @@ export function transformTemplates(
   const needs: Needs = {
     builtins: new Set(), resolved: new Map(), deferred: new Map(), delegatedEvents: new Set(), eagerTags: new Set(), expressionTags: new Set(), neverConflicts: new Set(),
     ignoredLoad: new Map(), unresolved: new Set(),
-    guests: new Map(), guestTags: new Set(), guestWraps: new Map(),
+    guests: new Map(), guestTags: new Set(), guestWraps: new Map(), templateGuests: new Set(),
     declared: declaredNames(ast.program),
     refAssignable: refAssignable(ast.program as unknown as AstNode),
   };
@@ -659,6 +665,9 @@ export function transformTemplates(
     for (const symbol of result.imports) used.add(symbol);
     for (const d of result.diagnostics ?? []) templateDiagnostics.push({ ...positionOf(d.offset), message: d.message });
     collectNeeds(result.ir, needs);
+    walkIR(result.ir, (n) => {
+      if (n.kind === 'component' && !n.source && needs.guests.has(n.name)) needs.templateGuests.add(n.name);
+    });
     edits.push({ start: node.start, end: node.end, code: adoptTemplates(result.code, result.templates, hoisted) });
   }
 
@@ -735,7 +744,13 @@ export function transformTemplates(
 
     out.overwrite(found.declaration.start, importEnd(code, found), withoutSpecifier(code, found));
 
-    needs.deferred.set(name, { module: found.module, export: found.export, origin: 'rule', loading: strategy });
+    needs.deferred.set(name, {
+      module: found.module,
+      export: found.export,
+      origin: 'rule',
+      loading: strategy,
+      ...(needs.guests.has(name) ? { adapt: true as const } : {}),
+    });
     // The prologue skips names the file binds, and this one no longer does.
     bound.delete(name);
     needs.ignoredLoad.delete(name);
@@ -994,6 +1009,8 @@ function buildPrologue(
   const lazy = [...needs.deferred].filter(([name]) => !bound.has(name));
   if (needs.guestWraps.size > 0 || lazy.some(([, src]) => src.adapt)) {
     lines.push(`import { fromVue as ${GUEST_ADAPTER} } from ${JSON.stringify(VUE_ADAPTER_MODULE)};`);
+  } else if (needs.templateGuests.size > 0) {
+    lines.push(`import ${JSON.stringify(VUE_ADAPTER_MODULE)};`);
   }
   if (lazy.length > 0) {
     if (!bound.has('deferred')) lines.push(`import { deferred } from ${JSON.stringify(core)};`);
