@@ -1,6 +1,6 @@
 # Pourquoi Fluixi
 
-**Construisez avec une réactivité fine, ou apportez vos composants React et Vue existants.**
+**Construisez avec une réactivité fine. Apportez vos composants React et Vue.**
 
 Fluixi est un framework TypeScript full-stack. Vos pages se mettent à jour par des signaux, sans
 DOM virtuel ni réaffichage, et la même application contient ses routes, son code serveur, son

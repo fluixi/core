@@ -4,16 +4,16 @@ import './landing.css';
 import { Journey } from '../journey/Journey.js';
 import { Intro } from '../home/Intro.js';
 import { Tour } from '../home/Tour.js';
-import { Assistants, Closing, Footer, Habits, Packages, Runtime, Stage } from '../home/Sections.js';
+import { Adopt, Assistants, Closing, Footer, Habits, Packages, Runtime, Stage } from '../home/Sections.js';
 
 const SITE = 'https://fluixi.com';
 const DOCS_URL = 'https://docs.fluixi.com';
 const PLAYGROUND_URL = 'https://playground.fluixi.com';
 const GITHUB_URL = 'https://github.com/fluixi/core';
 
-const TITLE = 'Fluixi, fine-grained reactivity with a compiler that understands your code';
+const TITLE = 'Fluixi: build with fine-grained reactivity, bring your React and Vue components';
 const DESC =
-  'Fluixi is a TypeScript framework: components run once, and only the text, attribute or branch that changed updates. File routes, server rendering, server functions, API routes, static output and devtools.';
+  'Fluixi is a full-stack TypeScript framework: components run once, and only what changed updates. React and Vue components, shadcn/ui, MUI and Vuetify included, render inside it. File routes, streaming, server functions, typed APIs, authentication and static output.';
 
 function Nav() {
   const scheme = useColorScheme();
@@ -109,6 +109,7 @@ export default function Home() {
           <Intro />
           <Stage label="One write" line="A signal changes." code="count.set(1)" />
           <Tour />
+          <Adopt />
           <Stage label="It travels" line="The change follows the graph to what reads it." />
           <Packages />
           <Runtime />

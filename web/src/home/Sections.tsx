@@ -16,7 +16,7 @@ export function Stage(props: { label: string; line: string; code?: string }) {
   );
 }
 
-const PACKAGES = ['reactive', 'compiler', 'router', 'start', 'server', 'forms', 'session', 'oauth2', 'realtime', 'storage', 'devtools'];
+const PACKAGES = ['reactive', 'compiler', 'router', 'start', 'server', 'react', 'vue', 'api', 'auth', 'forms', 'session', 'oauth2', 'realtime', 'storage', 'devtools'];
 
 export function Packages() {
   return (
@@ -64,13 +64,72 @@ export function Runtime() {
       title="A small runtime, a compiler on top."
       lead="The runtime does the reactive work; the compiler removes the ceremony around it."
       points={[
-        { title: 'About 5 KB for a whole app', text: 'A counter app ships 5.3 KB gzipped, runtime included, or 5.6 KB when the page is rendered on the server and hydrates.' },
+        { title: 'About 5 KB for a counter app', text: 'A counter app ships 5.3 KB gzipped, runtime included, or 5.6 KB when the page is rendered on the server and hydrates.' },
         { title: 'Reactivity without a build', text: 'Signals, effects and html`` templates run from a script tag through the CDN build.' },
         { title: 'A compiler for the rest', text: 'JSX, live destructured props, $signal with no import, the server boundary.' },
         { title: 'One package, or all', text: 'Use @fluixi/reactive alone, or the full stack through @fluixi/start.' },
         { title: 'One model, both sides', text: 'The same components render on the server and hydrate in the browser.' },
+        { title: 'Everything an app needs', text: 'File routes, streaming, server functions, typed API contracts, authentication with OAuth2 and OpenID Connect, static output.' },
       ]}
     />
+  );
+}
+
+const ADOPT_CODE = `// src/routes/index.tsx
+import { Button } from '~/react/ui/button'; // shadcn/ui, written for React
+
+export default function Home() {
+  const count = $signal(0);
+
+  return (
+    <main>
+      <p>Clicked {count()} times</p>
+      <Button onClick={() => count.set(count() + 1)}>Add one</Button>
+    </main>
+  );
+}`;
+
+export function Adopt() {
+  return (
+    <section class="wrap glass-section" aria-label="Adopt without a rewrite">
+      <style scoped>{`
+        .adopt-code {
+          margin: 0 44px 36px; padding: 18px 20px; overflow-x: auto; border-radius: var(--r-md);
+          border: 1px solid var(--line); background: var(--bg); font: 13px/1.6 var(--mono);
+        }
+        .adopt-code code { font: inherit; }
+        .adopt-foot { padding: 28px 44px 40px; border-top: 1px solid var(--line); }
+        @media (max-width: 760px) { .adopt-code { margin: 0 22px 28px; font-size: 12px; } .adopt-foot { padding: 24px 22px 32px; } }
+      `}</style>
+      <div class="glass">
+        <div class="glass-head">
+          <h2>Adopt without a rewrite.</h2>
+          <p>The page is Fluixi. The button is React. A click changes one text node.</p>
+        </div>
+        <pre class="adopt-code"><code>{ADOPT_CODE}</code></pre>
+        <div class="glass-grid">
+          <div>
+            <h3>React and Vue as tags</h3>
+            <p>Import a component and use it in a Fluixi page. It renders on the server and hydrates. Signals are shared both ways.</p>
+          </div>
+          <div>
+            <h3>Their UI libraries too</h3>
+            <p>shadcn/ui with fluixi add shadcn, MUI, Vuetify, and any library that follows the same rules.</p>
+          </div>
+          <div>
+            <h3>Loaded where used</h3>
+            <p>React and Vue load only on the pages that use them. The rest of the app stays Fluixi.</p>
+          </div>
+          <div>
+            <h3>And the other way</h3>
+            <p>Fluixi components go into React or Vue apps, or anywhere as web components.</p>
+          </div>
+        </div>
+        <div class="adopt-foot">
+          <a class="btn ghost" href={`${DOCS_URL}/v1/en/react-and-vue`}>Bring React or Vue</a>
+        </div>
+      </div>
+    </section>
   );
 }
 

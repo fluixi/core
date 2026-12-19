@@ -36,15 +36,15 @@ export function Intro() {
           <path d="M12 9v4" />
           <path d="M12 17h.01" />
         </svg>
-        Experimental: APIs may change between alpha releases
+        <a href={`${DOCS_URL}/v1/en/status`}>Alpha: APIs may change between releases</a>
       </p>
       <h1>
-        Fine-grained reactivity, with a compiler that <span>understands your code.</span>
+        Build with fine-grained reactivity. <span>Bring your React and Vue components.</span>
       </h1>
       {/* The scene animates behind the hero: the panel keeps the line readable over it. */}
       <div class="intro-lead-panel">
         <span class="intro-lead-glow" aria-hidden="true" />
-        <p class="intro-lead">Write ordinary TypeScript. Fluixi updates only the text, attribute or branch that changed; components run once.</p>
+        <p class="intro-lead">A full-stack TypeScript framework. Components run once, and only the text, attribute or branch that changed updates. Your shadcn/ui, MUI and Vuetify components render inside it.</p>
       </div>
       <div class="intro-actions">
         <a class="btn primary" href={`${DOCS_URL}/v1/en/quickstart`}>Get started</a>
