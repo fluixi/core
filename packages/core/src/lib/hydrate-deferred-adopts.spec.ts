@@ -18,7 +18,13 @@ import * as Fluixi from '@fluixi/core';
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
 beforeAll(() => ensureIntegration());
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  delete (globalThis as { __FX_DATA__?: unknown }).__FX_DATA__;
+});
+
+/** The page's data block, as the server wrote it. */
+const dataBlock = (html: string) => new DOMParser().parseFromString(html, 'text/html').getElementById('__FX_DATA__')?.textContent ?? null;
 
 function compile(src: string, extra: Record<string, unknown>): any {
   const opts = { importSource: '@fluixi/dom', signalModule: '@fluixi/dom', controlFlowModule: '@fluixi/dom' };
@@ -54,6 +60,10 @@ async function serverThenHydrate(widget: string, strategy: LoadStrategy = CLICK,
   renders = 0;
 
   document.body.innerHTML = `<div id="app">${html}</div>`;
+  // Each test is a page of its own in one document, and the data block is read once per page:
+  // the global, read every time, carries this page's.
+  const block = dataBlock(html);
+  (globalThis as { __FX_DATA__?: unknown }).__FX_DATA__ = block ? JSON.parse(block) : undefined;
   const container = document.getElementById('app')!;
   const warn = vi.spyOn(console, 'warn');
   DOM.beginAppHydration();
@@ -129,6 +139,22 @@ describe('a deferred component loaded after hydration', () => {
     expect(container.querySelectorAll('p.w').length).toBe(0);
     expect(container.querySelectorAll('section.c').length).toBe(1);
     expect(container.textContent).toBe('clientafter');
+  });
+
+  it('reads its resources from the server data instead of fetching again', async () => {
+    const fetches = { count: 0 };
+    const { container } = await serverThenHydrate(`import { createResource } from '@fluixi/reactive/signal';
+      import { fetches } from 'fetches';
+      export function Widget() {
+        const [data] = createResource(() => (fetches.count++, new Promise((r) => setTimeout(() => r('from server'), 1))));
+        return <p class="w">{data()}</p>;
+      }`, CLICK, { fetches: { fetches } });
+    expect(container.querySelector('p.w')!.textContent).toBe('from server');
+    fetches.count = 0;
+    container.querySelector('p.w')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await tick(20);
+    expect(fetches.count).toBe(0);
+    expect(container.querySelector('p.w')!.textContent).toBe('from server');
   });
 
   it('still renders fresh when the page reached it in the browser', async () => {
