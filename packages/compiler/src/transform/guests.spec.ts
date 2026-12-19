@@ -64,6 +64,14 @@ describe('a Vue component used as a tag', () => {
     expect(code).not.toContain('Panel.vue');
   });
 
+  it('ships no code for load:client in a server build, and the adapter in the browser one', () => {
+    const src = "import Panel from './Panel.vue';\nexport const A = () => <Panel load:client />;";
+    const server = run(src, { ssr: true }).code;
+    expect(server).toContain('const Panel$fx = deferred(null, { strategy: { kind: "client" }');
+    expect(server).not.toContain('Panel.vue');
+    expect(run(src, { ssr: false }).code).toContain('const Panel$fx = deferred(() => import("./Panel.vue"), { strategy: { kind: "client" }');
+  });
+
   it('does not take over a name the file declares as Panel$fx', () => {
     const out = run("import Panel from './Panel.vue';\nconst Panel$fx = 1;\nexport const A = () => <Panel />;");
     expect(out.code).toMatch(/const Panel\$fx2 = _fxFromVue\(Panel\);/);

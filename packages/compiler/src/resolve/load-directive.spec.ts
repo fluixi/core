@@ -13,6 +13,7 @@ describe('parseLoadDirective', () => {
     expect(parseLoadDirective('load:eager', null)).toEqual({ kind: 'eager' });
     expect(parseLoadDirective('load:idle', null)).toEqual({ kind: 'idle' });
     expect(parseLoadDirective('load:never', null)).toEqual({ kind: 'never' });
+    expect(parseLoadDirective('load:client', null)).toEqual({ kind: 'client' });
     expect(parseLoadDirective('load:visible', null)).toEqual({ kind: 'visible' });
   });
 

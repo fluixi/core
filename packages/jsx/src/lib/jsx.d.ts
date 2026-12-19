@@ -173,6 +173,8 @@ export interface LoadAttributes {
   'load:media'?: string;
   /** Never fetch in the browser: the server's HTML is the component. */
   'load:never'?: true;
+  /** Browser only: not rendered or imported on the server, then fetched once the page runs. */
+  'load:client'?: true;
 }
 
 

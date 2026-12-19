@@ -55,6 +55,29 @@ describe('load:never', () => {
   });
 });
 
+describe('load:client', () => {
+  const compile = (ssr: boolean | undefined, src = `import { Price } from './Price';\nexport function App() { return <Price load:client />; }`) =>
+    transformTemplates(src, 'a.tsx', { ...BASE, ssr, resolve: [{ components: { Rule: './rule' } }] } as never)!.code;
+
+  it('leaves the server build with no import of the component', () => {
+    const code = compile(true);
+    expect(code).not.toContain('./Price');
+    expect(code).toContain('const Price = deferred(null, { strategy: { kind: "client" }');
+    expect(compile(true, 'export function App() { return <Rule load:client />; }')).not.toContain('./rule');
+  });
+
+  it('loads it in the browser, and wherever the build is not known', () => {
+    for (const ssr of [false, undefined]) {
+      expect(compile(ssr)).toContain('deferred(() => import("./Price"), { strategy: { kind: "client" }');
+    }
+  });
+
+  it('agrees between a resolve rule and an import', () => {
+    const body = 'export function App() { return <Chart load:client />; }';
+    expect(viaImport(body)).toBe(viaResolve(body));
+  });
+});
+
 describe('load: diagnostics and mixed uses', () => {
   const run = (code: string) =>
     transformTemplates(code, 'a.tsx', { ...BASE, format: 'both', resolve: [{ components: { Rule: './rule' } }] } as never)!;
@@ -72,6 +95,17 @@ describe('load: diagnostics and mixed uses', () => {
     ]);
     expect(messages(`export function A() { return <div><Rule load:never /><Rule /></div>; }`)).toEqual([
       expect.stringContaining('the components from ./rule: the same module is also rendered without load:'),
+    ]);
+  });
+
+  it('reports load:client beside an eager use, imported or from a rule, and keeps it eager', () => {
+    const imported = run(`import { Heavy } from './heavy';\nexport function A() { return <div><Heavy load:client /><Heavy /></div>; }`);
+    expect(imported.code).toContain(`import { Heavy } from './heavy';`);
+    expect(messages(`import { Heavy } from './heavy';\nexport function A() { return <div><Heavy load:client /><Heavy /></div>; }`)).toEqual([
+      expect.stringContaining('so the server imports its module anyway'),
+    ]);
+    expect(messages(`export function A() { return <div><Rule load:client /><Rule /></div>; }`)).toEqual([
+      expect.stringContaining('load:client has no effect on the components from ./rule'),
     ]);
   });
 

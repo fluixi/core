@@ -336,6 +336,8 @@ interface Needs {
   expressionTags: Set<string>;
   /** Modules a `resolve` rule supplies both with `load:never` and eagerly: reported, not resolved. */
   neverConflicts: Set<string>;
+  /** Modules rendered `load:client` and eagerly in one file. */
+  clientConflicts: Set<string>;
 }
 
 function collectNeeds(node: IRNode, out: Needs): void {
@@ -626,7 +628,7 @@ export function transformTemplates(
   // the templates build rather than getting an import of its own.
   const used = new Set<string>(props.used);
   const needs: Needs = {
-    builtins: new Set(), resolved: new Map(), deferred: new Map(), delegatedEvents: new Set(), eagerTags: new Set(), expressionTags: new Set(), neverConflicts: new Set(),
+    builtins: new Set(), resolved: new Map(), deferred: new Map(), delegatedEvents: new Set(), eagerTags: new Set(), expressionTags: new Set(), neverConflicts: new Set(), clientConflicts: new Set(),
     ignoredLoad: new Map(), unresolved: new Set(),
     guests: new Map(), guestTags: new Set(), guestWraps: new Map(),
     declared: declaredNames(ast.program),
@@ -701,7 +703,7 @@ export function transformTemplates(
   // A `load:` on an import the author wrote: take the import away and let the prologue
   // emit the deferred binding, so this spelling and a `resolve` rule produce the same
   // output rather than merely equivalent output.
-  const why = new Map<string, 'value' | 'namespace' | 'local' | 'unsupplied' | 'eager-never' | 'expression-tag'>();
+  const why = new Map<string, 'value' | 'namespace' | 'local' | 'unsupplied' | 'eager-never' | 'eager-client' | 'expression-tag'>();
 
   // A guest tag compiles to its wrapper: defined here, deferred when every tag defers, or
   // wrapped once over the import. The same rules as an imported Fluixi component decide which.
@@ -718,7 +720,7 @@ export function transformTemplates(
       }
     }
     // Not deferred: reported under the tag's own name by the loop below, which says why.
-    if (strategy && (strategy.kind === 'never' || !needs.eagerTags.has(wrapper))) {
+    if (strategy && (strategy.kind === 'never' || strategy.kind === 'client' || !needs.eagerTags.has(wrapper))) {
       needs.ignoredLoad.set(name, strategy);
       if (needs.eagerTags.has(wrapper)) needs.eagerTags.add(name);
     }
@@ -741,6 +743,7 @@ export function transformTemplates(
     // contradiction, said rather than resolved.
     if (needs.eagerTags.has(name)) {
       if (strategy.kind === 'never') why.set(name, 'eager-never');
+      else if (strategy.kind === 'client') why.set(name, 'eager-client');
       else needs.ignoredLoad.delete(name);
       continue;
     }
@@ -788,6 +791,9 @@ export function transformTemplates(
     'eager-never': (name) =>
       `<${name}> is also rendered without load: in this file, so its code ships in the client ` +
       `chunk anyway. Render it server-only everywhere in the file, or drop load:never.`,
+    'eager-client': (name) =>
+      `<${name}> is also rendered without load: in this file, so the server imports its module ` +
+      `anyway. Render it with load:client everywhere in the file.`,
     'expression-tag': (name) =>
       `load: only defers a bare tag, and <\${${name}}> is an expression. Write <${name} load:...> ` +
       `instead: an html template resolves the bare name the same way.`,
@@ -811,6 +817,13 @@ export function transformTemplates(
       message:
         `load:never has no effect on the components from ${module}: the same module is also rendered ` +
         `without load: in this file, so its code ships in the client chunk anyway.`,
+    })),
+    ...[...needs.clientConflicts].map((module) => ({
+      name: module,
+      strategy: { kind: 'client' } as IRLoadStrategy,
+      message:
+        `load:client has no effect on the components from ${module}: the same module is also rendered ` +
+        `without load: in this file, so the server imports it anyway.`,
     })),
   ];
 
@@ -953,7 +966,9 @@ function compileJsx(
     strategyFor: (n) => n.load,
   });
   for (const name of report.unresolved) needs.unresolved.add(name);
-  for (const module of collapseStrategies(ir).conflicted) needs.neverConflicts.add(module);
+  const collapse = collapseStrategies(ir);
+  for (const module of collapse.conflicted) needs.neverConflicts.add(module);
+  for (const module of collapse.clientConflicted) needs.clientConflicts.add(module);
   renameGuestTags(ir, needs);
   const emitted = imperativeBackend.emit(ir, {
     templateClone: options.templateClone ?? true,
@@ -1033,7 +1048,9 @@ function buildPrologue(
     for (const [name, src] of lazy) {
       // Server output only: a browser build has no use for the code, and a literal import()
       // would still have the bundler emit it as a public chunk.
-      const loader = src.loading.kind === 'never' && options.ssr === false ? 'null' : `() => import(${JSON.stringify(src.module)})`;
+      // `load:client` is the mirror: a server build gets no import(), so the module never runs there.
+      const noCode = (src.loading.kind === 'never' && options.ssr === false) || (src.loading.kind === 'client' && options.ssr === true);
+      const loader = noCode ? 'null' : `() => import(${JSON.stringify(src.module)})`;
       lines.push(
         `const ${name} = deferred(${loader}, ` +
           `{ strategy: ${strategyLiteral(src.loading)}, export: ${JSON.stringify(src.export)}${src.adapt ? `, adapt: ${ADAPTERS[src.adapt].local}` : ''} });`,

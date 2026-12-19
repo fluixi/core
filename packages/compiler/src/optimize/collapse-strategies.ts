@@ -15,6 +15,9 @@
  * what should exist rather than about when to fetch it; an eager sibling does not make a
  * server-only component suddenly belong in the client bundle. That combination is
  * contradictory and reported instead.
+ *
+ * `client` is not collapsed either, for the mirror reason: it means "no server code", and an
+ * eager sibling puts the module in the server chunk, where it runs on import.
  */
 import type { IRNode, IRComponent } from '../ir/nodes.js';
 import { isDeferred } from '../resolve/load-directive.js';
@@ -28,6 +31,8 @@ export interface CollapseReport {
    * Contradictory rather than optimisable, so it is reported and left alone.
    */
   conflicted: string[];
+  /** Modules referenced both as `load:client` and eagerly: the server imports them anyway. */
+  clientConflicted: string[];
 }
 
 /** Demote deferred references to modules that are already in the chunk. */
@@ -39,17 +44,19 @@ export function collapseStrategies(root: IRNode | IRNode[]): CollapseReport {
 
   const eager = new Set<string>();
   const never = new Set<string>();
+  const client = new Set<string>();
   for (const node of components) {
     const { module, loading } = node.source!;
     if (loading.kind === 'eager') eager.add(module);
     if (loading.kind === 'never') never.add(module);
+    if (loading.kind === 'client') client.add(module);
   }
 
   const collapsed = new Map<string, number>();
   for (const node of components) {
     const source = node.source!;
     // `never` is not demoted: server-only next to eager is a contradiction, reported below.
-    if (!isDeferred(source.loading) || source.loading.kind === 'never') continue;
+    if (!isDeferred(source.loading) || source.loading.kind === 'never' || source.loading.kind === 'client') continue;
     if (!eager.has(source.module)) continue;
     source.loading = { kind: 'eager' };
     collapsed.set(source.module, (collapsed.get(source.module) ?? 0) + 1);
@@ -58,5 +65,6 @@ export function collapseStrategies(root: IRNode | IRNode[]): CollapseReport {
   return {
     collapsed,
     conflicted: [...never].filter((m) => eager.has(m)),
+    clientConflicted: [...client].filter((m) => eager.has(m)),
   };
 }

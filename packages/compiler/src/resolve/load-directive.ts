@@ -22,7 +22,9 @@ export type IRLoadStrategy =
   | { kind: 'visible'; rootMargin?: string }
   | { kind: 'interaction'; events: string[] }
   | { kind: 'media'; query: string }
-  | { kind: 'never' };
+  | { kind: 'never' }
+  /** Browser only: no server render and no server import, for code that reads the browser on load. */
+  | { kind: 'client' };
 
 /** Everything is eager unless a directive says otherwise. */
 export const EAGER: IRLoadStrategy = { kind: 'eager' };
@@ -30,7 +32,7 @@ export const EAGER: IRLoadStrategy = { kind: 'eager' };
 /** Events that trigger an `interaction` load when none are named. */
 export const DEFAULT_INTERACTION_EVENTS = ['pointerdown', 'focusin', 'keydown'] as const;
 
-const STRATEGIES = new Set(['eager', 'idle', 'visible', 'interaction', 'media', 'never']);
+const STRATEGIES = new Set(['eager', 'idle', 'visible', 'interaction', 'media', 'never', 'client']);
 
 export class LoadDirectiveError extends Error {}
 
@@ -62,6 +64,8 @@ export function parseLoadDirective(name: string, value: string | null): IRLoadSt
       return { kind: 'idle' };
     case 'never':
       return { kind: 'never' };
+    case 'client':
+      return { kind: 'client' };
     case 'visible':
       // `load:visible="200px"` starts the fetch before the element reaches the
       // viewport, which is usually what you want, arriving exactly on intersection
