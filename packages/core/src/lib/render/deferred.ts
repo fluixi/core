@@ -10,7 +10,7 @@
  * literal `import()`, which is what lets the bundler do chunking, hashing and
  * tree-shaking as ordinary behaviour rather than as an integration.
  */
-import { hydrateNodes, isHydrating, isServer, keepServerContent } from '@fluixi/dom';
+import { createComponent, hydrateNodes, isHydrating, isServer, keepServerContent } from '@fluixi/dom';
 import { createMemo, createSignal, untrack } from '@fluixi/reactive/signal';
 import { lazy } from './lazy.js';
 import { captureInteraction, type InteractionCapture } from './interaction-replay.js';
@@ -33,6 +33,11 @@ export interface DeferredOptions {
   export?: string;
   /** Rendered until the module arrives. */
   fallback?: unknown;
+  /**
+   * Makes the loaded export a Fluixi component, once, when the module arrives: `fromVue` for a
+   * Vue component, which is an object rather than a function.
+   */
+  adapt?: (component: never) => AnyComponent;
 }
 
 type AnyComponent = (props: any) => any;
@@ -63,7 +68,12 @@ export function deferred(
   const Lazy = lazy(
     () =>
       loader().then((mod) => {
-        const component = mod[exportName];
+        const loaded = mod[exportName];
+        const component = loaded !== undefined && options.adapt ? options.adapt(loaded as never) : loaded;
+        // A component object of another framework renders through the adapter registered for it.
+        if (component !== null && typeof component === 'object') {
+          return { default: ((props: unknown) => createComponent(component as never, props)) as AnyComponent };
+        }
         if (typeof component !== 'function') {
           throw new Error(
             `deferred(): module has no '${exportName}' export (got ${typeof component}).`,
