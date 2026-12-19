@@ -12,7 +12,10 @@ export type FrameworkName = (typeof FRAMEWORKS)[number];
 export type FrameworkPluginInstance = { name: string } | readonly { name: string }[];
 
 export interface FrameworkSetup {
-  /** The framework's files, as globs from the app root. Fluixi's compiler leaves them alone. */
+  /**
+   * The framework's files, as globs from the app root. Fluixi's compiler leaves them alone.
+   * React's default to `src/react/**`. Vue's are `.vue` files wherever they are.
+   */
   files?: string | string[];
   /**
    * Options for the framework's standard Vite plugin, which start loads (`@vitejs/plugin-react`,
@@ -26,15 +29,35 @@ export interface FrameworkSetup {
    * the framework's own files do.
    */
   packages?: string | string[];
+  /**
+   * A module, from the app root, that sets up every tree of the framework a guest creates, on the
+   * server and in the browser. React: its default export is a component placed around each root,
+   * for the app's providers (`({ children }) => <ThemeProvider theme={theme}>{children}</ThemeProvider>`);
+   * start compiles it with React's files. Vue: its default export runs on each app before it
+   * renders (`(app) => app.use(vuetify)`). Found without this option at `src/react.setup.tsx`
+   * and `src/vue.setup.ts` (or `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`); `false` turns that off.
+   */
+  setup?: string | false;
 }
 
 /**
- * React needs its files, or only packages: its files are `.jsx` / `.tsx` like Fluixi's. Vue's are
- * `.vue`, so `true` is enough.
+ * `true` takes the conventions: React's files in `src/react/`, Vue's `.vue` files anywhere, each
+ * framework's setup module at `src/<name>.setup.*`. A glob or a list of them names React's files
+ * somewhere else.
  */
 export interface FrameworksConfig {
-  react?: string | string[] | (FrameworkSetup & ({ files: string | string[] } | { packages: string | string[] }));
+  react?: true | string | string[] | FrameworkSetup;
   vue?: true | string | string[] | FrameworkSetup;
+}
+
+/** Where React's files are when the app does not say. */
+export const REACT_FILES = 'src/react/**';
+
+const SETUP_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.mjs'];
+
+/** The setup module start finds without configuration: `src/<name>.setup.*`. */
+function conventionalSetup(root: string, name: FrameworkName): string | undefined {
+  return SETUP_EXTENSIONS.map((ext) => `src/${name}.setup${ext}`).find((file) => existsSync(join(root, file)));
 }
 
 interface FrameworkFacts {
@@ -54,6 +77,7 @@ const FACTS: Record<FrameworkName, FrameworkFacts> = {
 interface Normalized {
   files: string[] | undefined;
   packages: string[];
+  setup: string | undefined;
   options: Record<string, unknown>;
   instance: FrameworkPluginInstance | undefined;
 }
@@ -63,20 +87,26 @@ function isPluginInstance(value: unknown): value is FrameworkPluginInstance {
   return typeof value === 'object' && value !== null && typeof (value as { name?: unknown }).name === 'string';
 }
 
-function normalize(name: FrameworkName, entry: NonNullable<FrameworksConfig[FrameworkName]>): Normalized {
-  const setup: FrameworkSetup = entry === true ? {} : typeof entry === 'string' || Array.isArray(entry) ? { files: entry } : entry;
-  const files = setup.files === undefined ? undefined : ([] as string[]).concat(setup.files);
-  const packages = setup.packages === undefined ? [] : ([] as string[]).concat(setup.packages);
-  if (FACTS[name].sharesExtensions && !files?.length && !packages.length) {
+function normalize(root: string, name: FrameworkName, entry: NonNullable<FrameworksConfig[FrameworkName]>): Normalized {
+  const config: FrameworkSetup = entry === true ? {} : typeof entry === 'string' || Array.isArray(entry) ? { files: entry } : entry;
+  const packages = config.packages === undefined ? [] : ([] as string[]).concat(config.packages);
+  const shares = FACTS[name].sharesExtensions;
+  let listed = config.files === undefined ? undefined : ([] as string[]).concat(config.files);
+  if (shares && listed !== undefined && !listed.length) {
     throw new Error(
-      `[fluixi] frameworks.${name} needs its files (frameworks: { ${name}: 'src/${name}/**' }): ` +
-        `they are .jsx and .tsx like Fluixi's, and the two compilers must not both take them.`,
+      `[fluixi] frameworks.${name}.files is empty: name React's files, or leave it out for ${REACT_FILES}. ` +
+        `They are .jsx and .tsx like Fluixi's, and the two compilers must not both take them.`,
     );
   }
-  const plugin = setup.plugin;
+  // An app that only lists packages and has no src/react/ has no React files to compile.
+  if (shares && listed === undefined && !(packages.length && !existsSync(join(root, 'src', name)))) listed = [REACT_FILES];
+  const setup = config.setup === false ? undefined : (config.setup ?? conventionalSetup(root, name));
+  // React's setup file is JSX for React: it goes with React's files, wherever it lives.
+  const files = setup && shares ? [...(listed ?? []), setup.replace(/^\.\//, '')] : listed;
+  const plugin = config.plugin;
   return isPluginInstance(plugin)
-    ? { files, packages, options: {}, instance: plugin }
-    : { files, packages, options: plugin ?? {}, instance: undefined };
+    ? { files, packages, setup, options: {}, instance: plugin }
+    : { files, packages, setup, options: plugin ?? {}, instance: undefined };
 }
 
 /** The plugin's entry as the app resolves it; undefined when the app does not have it. */
@@ -101,6 +131,8 @@ export interface FrameworkBuild {
    * files or packages. Absent when nothing needs telling (`.vue` files the compiler knows).
    */
   guests?: (source: string, importer: string, resolved?: string) => FrameworkName | undefined;
+  /** The setup module of each framework that has one, absolute. */
+  setups: Partial<Record<FrameworkName, string>>;
 }
 
 /** How an import that names a file without its extension can be written. */
@@ -148,14 +180,19 @@ async function guestsOf(
 }
 
 export async function frameworkBuild(root: string, frameworks: FrameworksConfig): Promise<FrameworkBuild> {
-  const build: FrameworkBuild = { plugins: [], exclude: [], dedupe: [] };
+  const build: FrameworkBuild = { plugins: [], exclude: [], dedupe: [], setups: {} };
   const named: { name: FrameworkName; files: string[] | undefined; packages: string[] }[] = [];
   for (const name of FRAMEWORKS) {
     const entry = frameworks[name];
     if (entry === undefined) continue;
     const facts = FACTS[name];
-    const { files, packages, options, instance } = normalize(name, entry);
+    const { files, packages, setup, options, instance } = normalize(root, name, entry);
     named.push({ name, files, packages });
+    if (setup) {
+      const file = resolve(root, setup);
+      if (!existsSync(file)) throw new Error(`[fluixi] frameworks.${name}.setup names ${setup}, which does not exist.`);
+      build.setups[name] = file;
+    }
     if (facts.sharesExtensions && files) build.exclude.push(...files);
     build.dedupe.push(...facts.dedupe);
     if (!installed(root, facts.adapter)) {

@@ -168,16 +168,20 @@ export interface FluixiConfig {
    * Components of other frameworks in the app, through `@fluixi/react` / `@fluixi/vue`.
    *
    * Start loads the framework's Vite plugin for its files, keeps Fluixi's compiler off them and
-   * resolves the framework once. React's files are named, since they are `.tsx` like Fluixi's;
-   * each starts with `/** @jsxImportSource react *\/` for the type checker. In a Fluixi file, a
-   * component imported from those files, from a `.vue` file or from a listed package is used as a
-   * tag with no wrapper: the compiler adds `fromReact` / `fromVue`.
+   * resolves the framework once. React's files are in `src/react/` unless `files` says otherwise,
+   * since they are `.tsx` like Fluixi's; each starts with `/** @jsxImportSource react *\/` for the
+   * type checker. Vue's are `.vue` files anywhere. In a Fluixi file, a component imported from
+   * those files or from a listed package is used as a tag with no wrapper: the compiler adds
+   * `fromReact` / `fromVue`. `src/react.setup.tsx` (providers around every React root) and
+   * `src/vue.setup.ts` (run on every Vue app) are picked up when present.
    *
    * @example
    * ```ts
-   * frameworks: { react: 'src/react/**', vue: true }
-   * frameworks: { react: { files: 'src/react/**', plugin: reactSwc({ include: ['src/react/**'] }) } }
-   * frameworks: { react: { files: 'src/react/**', packages: ['@acme/react-ui'] }, vue: { packages: ['@acme/vue-ui'] } }
+   * frameworks: { react: true, vue: true }
+   * frameworks: { react: { files: 'app/widgets/**' } }
+   * frameworks: { react: { plugin: reactSwc({ include: ['src/react/**', 'src/react.setup.tsx'] }) } }
+   * frameworks: { react: { packages: ['@acme/react-ui'] }, vue: { packages: ['@acme/vue-ui'] } }
+   * frameworks: { vue: { setup: 'src/plugins/vue.ts' } }
    * ```
    */
   frameworks?: FrameworksConfig;

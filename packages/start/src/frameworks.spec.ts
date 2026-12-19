@@ -21,7 +21,7 @@ const all = ['@fluixi/react', '@fluixi/vue', '@vitejs/plugin-react', '@vitejs/pl
 
 describe('frameworks', () => {
   it('adds nothing when no framework is named', async () => {
-    expect(await frameworkBuild(app([]), {})).toEqual({ plugins: [], exclude: [], dedupe: [] });
+    expect(await frameworkBuild(app([]), {})).toEqual({ plugins: [], exclude: [], dedupe: [], setups: {} });
   });
 
   it('loads the standard plugins, limits React to its files and keeps them from Fluixi', async () => {
@@ -46,9 +46,20 @@ describe('frameworks', () => {
     expect((await frameworkBuild(app(['@fluixi/vue']), { vue: { plugin: pair } })).plugins).toEqual([pair]);
   });
 
-  it('refuses React without its files', async () => {
-    await expect(frameworkBuild(app(all), { react: { files: [] } })).rejects.toThrow(/frameworks\.react needs its files/);
-    await expect(frameworkBuild(app(all), { react: true as never })).rejects.toThrow(/needs its files/);
+  it('takes src/react/ for React when the app names no files, and refuses an empty list', async () => {
+    const build = await frameworkBuild(app(all), { react: true });
+    expect(build.exclude).toEqual(['src/react/**']);
+    expect((build.plugins[0] as { options: { include: string[] } }).options.include).toEqual(['src/react/**']);
+    await expect(frameworkBuild(app(all), { react: { files: [] } })).rejects.toThrow(/frameworks\.react\.files is empty/);
+  });
+
+  it('compiles no React files for an app with only packages and no src/react/', async () => {
+    const without = await frameworkBuild(app(all), { react: { packages: ['@acme/ui'] } });
+    expect(without.exclude).toEqual([]);
+    expect(without.plugins).toEqual([]);
+    const root = app(all);
+    mkdirSync(join(root, 'src/react'), { recursive: true });
+    expect((await frameworkBuild(root, { react: { packages: ['@acme/ui'] } })).exclude).toEqual(['src/react/**']);
   });
 
   it('names the plugin to install when it is missing', async () => {
@@ -62,6 +73,52 @@ describe('frameworks', () => {
     await frameworkBuild(app(['@vitejs/plugin-react']), { react: 'src/react/**' });
     expect(String(warn.mock.calls[0]?.[0])).toContain('@fluixi/react is not installed: fromReact / toReact');
     warn.mockRestore();
+  });
+});
+
+describe('frameworks: setup modules', () => {
+  it('compiles React\'s setup file with React\'s files and reports both setups', async () => {
+    const root = app(all);
+    mkdirSync(join(root, 'src'), { recursive: true });
+    writeFileSync(join(root, 'src/react-setup.tsx'), 'export default () => null;');
+    writeFileSync(join(root, 'src/vue-app.ts'), 'export default () => {};');
+    const build = await frameworkBuild(root, {
+      react: { files: 'src/react/**', setup: './src/react-setup.tsx' },
+      vue: { setup: 'src/vue-app.ts' },
+    });
+    expect(build.exclude).toEqual(['src/react/**', 'src/react-setup.tsx']);
+    expect((build.plugins[0] as { options: { include: string[] } }).options.include).toEqual(['src/react/**', 'src/react-setup.tsx']);
+    expect(build.setups).toEqual({ react: join(root, 'src/react-setup.tsx'), vue: join(root, 'src/vue-app.ts') });
+  });
+
+  it('finds src/<name>.setup.* without the option, unless it is false', async () => {
+    const root = app(all);
+    mkdirSync(join(root, 'src'), { recursive: true });
+    writeFileSync(join(root, 'src/react.setup.tsx'), 'export default () => null;');
+    writeFileSync(join(root, 'src/vue.setup.ts'), 'export default () => {};');
+    const found = await frameworkBuild(root, { react: true, vue: true });
+    expect(found.setups).toEqual({ react: join(root, 'src/react.setup.tsx'), vue: join(root, 'src/vue.setup.ts') });
+    expect(found.exclude).toEqual(['src/react/**', 'src/react.setup.tsx']);
+    const off = await frameworkBuild(root, { react: { setup: false }, vue: { setup: false } });
+    expect(off.setups).toEqual({});
+    expect(off.exclude).toEqual(['src/react/**']);
+  });
+
+  it('refuses a setup module that does not exist', async () => {
+    await expect(frameworkBuild(app(all), { vue: { setup: 'src/missing.ts' } })).rejects.toThrow(/frameworks\.vue\.setup names src\/missing\.ts/);
+  });
+
+  it('registers each setup with its adapter, and only in the app entries', async () => {
+    const { frameworkSetupSource, frameworkSetupVitePlugin } = await import('./app-plugin.js');
+    expect(frameworkSetupSource({ vue: '/app/src/vue-app.ts' })).toBe(
+      "import { setupVueApps } from '@fluixi/vue';\nimport vueSetup from \"/app/src/vue-app.ts\";\nsetupVueApps(vueSetup);\n",
+    );
+    expect(frameworkSetupSource({ react: '/app/src/r.tsx' })).toContain('setupReactRoots(reactSetup);');
+    const plugin = frameworkSetupVitePlugin({ root: '/app', clientEntry: 'src/entry-client.tsx', serverEntry: 'src/entry-server.ts' }, { vue: '/app/src/vue-app.ts' });
+    expect(plugin.transform('x', '/app/src/entry-client.tsx', {}).code).toBe("import 'virtual:fluixi-framework-setup';x");
+    expect(plugin.transform('x', '/app/src/entry-server.ts', { ssr: true }).code).toBe("import 'virtual:fluixi-framework-setup';x");
+    expect(plugin.transform('x', '/app/src/entry-server.ts', {})).toBeNull();
+    expect(plugin.transform('x', '/app/src/routes/index.tsx', {})).toBeNull();
   });
 });
 

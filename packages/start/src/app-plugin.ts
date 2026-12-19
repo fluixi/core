@@ -98,6 +98,50 @@ export function appConfigVitePlugin(cfg: Pick<ResolvedConfig, 'root' | 'clientEn
   };
 }
 
+export const FRAMEWORK_SETUP_VMOD = 'virtual:fluixi-framework-setup';
+const FRAMEWORK_SETUP_RESOLVED = '\0' + FRAMEWORK_SETUP_VMOD;
+
+/** The module that hands each framework's setup to its adapter, before any guest renders. */
+export function frameworkSetupSource(setups: { react?: string; vue?: string }): string {
+  const lines: string[] = [];
+  if (setups.react) {
+    lines.push(`import { setupReactRoots } from '@fluixi/react';`, `import reactSetup from ${JSON.stringify(setups.react)};`, `setupReactRoots(reactSetup);`);
+  }
+  if (setups.vue) {
+    lines.push(`import { setupVueApps } from '@fluixi/vue';`, `import vueSetup from ${JSON.stringify(setups.vue)};`, `setupVueApps(vueSetup);`);
+  }
+  return lines.join('\n') + '\n';
+}
+
+/**
+ * `frameworks.<name>.setup`: both entries import the module that registers it, first, so it is in
+ * place before the server renders a guest and before the client hydrates one.
+ */
+export function frameworkSetupVitePlugin(
+  cfg: Pick<ResolvedConfig, 'root' | 'clientEntry' | 'serverEntry'>,
+  setups: { react?: string; vue?: string },
+): any {
+  const clientEntry = stripExt(resolve(cfg.root, cfg.clientEntry));
+  const serverEntry = stripExt(resolve(cfg.root, cfg.serverEntry));
+  return {
+    name: 'fluixi-framework-setup',
+    enforce: 'pre',
+    resolveId(source: string) {
+      return source === FRAMEWORK_SETUP_VMOD ? FRAMEWORK_SETUP_RESOLVED : null;
+    },
+    load(id: string) {
+      return id === FRAMEWORK_SETUP_RESOLVED ? frameworkSetupSource(setups) : null;
+    },
+    transform(code: string, id: string, options?: { ssr?: boolean }) {
+      if (!SOURCE.test(id.replace(/\?.*$/, ''))) return null;
+      const entry = options?.ssr ? serverEntry : clientEntry;
+      if (stripExt(id) !== entry) return null;
+      // On line 1 without a newline, as the app config import: no later line moves.
+      return { code: `import '${FRAMEWORK_SETUP_VMOD}';` + code, map: null };
+    },
+  };
+}
+
 export const ELEMENT_HYDRATION = '@fluixi/web-components/hydrate';
 const ELEMENT_SERVER = '@fluixi/web-components/server';
 
