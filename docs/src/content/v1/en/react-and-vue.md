@@ -51,6 +51,17 @@ To use another plugin, `@vitejs/plugin-react-swc` or the React Compiler's setup,
 frameworks: { react: { files: 'src/react/**', plugin: reactSwc({ include: ['src/react/**'] }) } },
 ```
 
+Components from a package are the framework's too when you list the package:
+
+```ts
+frameworks: {
+  react: { files: 'src/react/**', packages: ['@acme/react-ui'] },
+  vue: { packages: ['@acme/vue-ui'] },
+},
+```
+
+With only `packages`, React's plugin is not loaded: the packages are already built.
+
 ## React or Vue components in Fluixi pages
 
 Wrap each component once, at module scope:
@@ -109,10 +120,10 @@ The server sends the component's markup. `hydrate` says when the browser takes i
 
 Until then the markup is there to read, and the component has not run in the browser.
 
-### Vue components without a wrapper
+### Without a wrapper
 
-A Vue component imported from a `.vue` file can be used as a tag in a Fluixi file. The compiler
-wraps it in `fromVue`:
+A component imported from a `.vue` file, from one of the `frameworks.react` files or from a listed
+package can be used as a tag in a Fluixi file. The compiler wraps it in `fromVue` or `fromReact`:
 
 ```tsx
 import Panel from '../vue/Panel.vue';
@@ -133,8 +144,12 @@ export default function Settings() {
 - Only tags are wrapped. `Panel` used as a value stays the Vue component. Passed to `Dynamic` or
   through a prop, it still renders, through `@fluixi/vue`.
 - Props are typed from the component, under `vue-tsc`, as with `fromVue`.
-- React components still need `fromReact`: their files are `.tsx` like Fluixi's, and nothing
-  tells them apart.
+- A React component is wrapped when its import names one of the `frameworks.react` files (by a
+  relative path, from the root, or through a workspace package) or a listed package. An import
+  through an alias (`resolve.alias`, tsconfig `paths`) is not recognised: use a relative path or
+  the package name.
+- A React component imported from anywhere else fails in the browser with an error that names
+  the fix. `@fluixi/ts-plugin` marks it in the editor and offers to wrap it with `fromReact`.
 
 ## Fluixi components in a React or Vue app
 

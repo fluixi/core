@@ -53,6 +53,17 @@ passez-le dans `plugin` avec les mêmes fichiers en `include` :
 frameworks: { react: { files: 'src/react/**', plugin: reactSwc({ include: ['src/react/**'] }) } },
 ```
 
+Les composants d'un paquet sont aussi ceux du framework quand vous listez le paquet :
+
+```ts
+frameworks: {
+  react: { files: 'src/react/**', packages: ['@acme/react-ui'] },
+  vue: { packages: ['@acme/vue-ui'] },
+},
+```
+
+Avec seulement `packages`, le plugin de React n'est pas chargé : les paquets sont déjà construits.
+
 ## Des composants React ou Vue dans les pages Fluixi
 
 Enveloppez chaque composant une fois, au niveau du module :
@@ -111,10 +122,11 @@ Le serveur envoie le balisage du composant. `hydrate` dit quand le navigateur le
 
 D'ici là, le balisage est lisible et le composant n'a pas tourné dans le navigateur.
 
-### Des composants Vue sans enveloppe
+### Sans enveloppe
 
-Un composant Vue importé d'un fichier `.vue` s'utilise comme balise dans un fichier Fluixi. Le
-compilateur l'enveloppe dans `fromVue` :
+Un composant importé d'un fichier `.vue`, d'un des fichiers de `frameworks.react` ou d'un paquet
+listé s'utilise comme balise dans un fichier Fluixi. Le compilateur l'enveloppe dans `fromVue` ou
+`fromReact` :
 
 ```tsx
 import Panel from '../vue/Panel.vue';
@@ -135,8 +147,13 @@ export default function Settings() {
 - Seules les balises sont enveloppées. `Panel` utilisé comme valeur reste le composant Vue.
   Passé à `Dynamic` ou par une prop, il s'affiche quand même, à travers `@fluixi/vue`.
 - Les props sont typées d'après le composant, sous `vue-tsc`, comme avec `fromVue`.
-- Les composants React demandent toujours `fromReact` : leurs fichiers sont des `.tsx` comme
-  ceux de Fluixi, et rien ne les distingue.
+- Un composant React est enveloppé quand son import nomme un des fichiers de `frameworks.react`
+  (par un chemin relatif, depuis la racine ou à travers un paquet du workspace) ou un paquet
+  listé. Un import à travers un alias (`resolve.alias`, `paths` du tsconfig) n'est pas reconnu :
+  utilisez un chemin relatif ou le nom du paquet.
+- Un composant React importé d'ailleurs échoue dans le navigateur avec une erreur qui nomme la
+  correction. `@fluixi/ts-plugin` le signale dans l'éditeur et propose de l'envelopper avec
+  `fromReact`.
 
 ## Des composants Fluixi dans une application React ou Vue
 

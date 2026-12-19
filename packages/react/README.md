@@ -46,6 +46,15 @@ its own.
 Selectors that count elements (`>`, `+`, `:first-child`) see the boundary. Fluixi UI's
 stylesheets look through it; in your own CSS, reach across it with a descendant selector.
 
+In a `@fluixi/start` app, a component imported from the `frameworks.react` files, or from a
+package listed in `frameworks.react.packages`, also works as a tag with no wrapper: the compiler
+adds the `fromReact`, and `load:` on the tag says when its code is fetched.
+
+```tsx
+import { Chart } from '../react/chart.js';
+<Chart load:visible points={points()} />
+```
+
 ## A Fluixi component in a React app
 
 ```tsx
