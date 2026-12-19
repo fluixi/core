@@ -14,7 +14,7 @@ Fluixi is in alpha. Every package is released at `1.0.0-alpha.N`, and the
 ## What is settled
 
 The model these pages describe is the one Fluixi keeps: signals read by calling them and written
-with `.set()`, components that run once, route data through `routeData`, server functions, file
+with `.set()`, components that run once, control flow with `Show`, `For` and `Switch`, route data through `routeData`, server functions, file
 routing and one `fluixi.config.ts`. Names and options around it can still change before 1.0.
 
 ## Known limits

@@ -15,7 +15,7 @@ Fluixi est en alpha. Chaque paquet sort en `1.0.0-alpha.N`, et le
 ## Ce qui est acquis
 
 Le modèle décrit dans ces pages est celui que Fluixi garde : des signaux qu'on lit en les appelant
-et qu'on écrit avec `.set()`, des composants qui s'exécutent une fois, les données de route par
+et qu'on écrit avec `.set()`, des composants qui s'exécutent une fois, le contrôle de flux avec `Show`, `For` et `Switch`, les données de route par
 `routeData`, les fonctions serveur, le routage par fichiers et un seul `fluixi.config.ts`. Les noms
 et les options autour peuvent encore changer avant la 1.0.
 
