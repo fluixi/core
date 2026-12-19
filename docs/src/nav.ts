@@ -4,31 +4,40 @@ import { VERSION } from '@fluixi/core';
 import { has, VERSIONS, type Lang } from './content.js';
 
 export const NAV: { group: Record<Lang, string>; slugs: string[] }[] = [
-  { group: { en: 'Getting started', fr: 'Premiers pas' }, slugs: ['introduction', 'quickstart', 'coming-from', 'cdn', 'changelog'] },
+  { group: { en: 'Getting started', fr: 'Premiers pas' }, slugs: ['introduction', 'quickstart', 'coming-from', 'cdn'] },
   {
     group: { en: 'Reactivity', fr: 'Réactivité' },
     slugs: ['signals', 'derived-values', 'effects', 'stores', 'async', 'tc39-signals'],
   },
   {
     group: { en: 'Components', fr: 'Composants' },
-    slugs: ['components', 'control-flow', 'lifecycle', 'context', 'web-components', 'react-and-vue', 'component-resolution', 'load-strategies'],
+    slugs: ['components', 'control-flow', 'lifecycle', 'context', 'load-strategies', 'component-resolution', 'html-templates', 'directives'],
   },
   {
-    group: { en: 'Templates', fr: 'Templates' },
-    slugs: ['html-templates', 'directives'],
+    group: { en: 'Routing and data', fr: 'Routage et données' },
+    slugs: ['routing', 'caching', 'storage', 'app-storage', 'realtime'],
   },
   {
-    group: { en: 'Data', fr: 'Données' },
-    slugs: ['caching', 'storage', 'app-storage', 'realtime'],
+    group: { en: 'Server', fr: 'Serveur' },
+    slugs: ['server-functions', 'api-routes', 'api-contracts', 'openapi', 'middleware', 'environment', 'app-modules', 'dependency-injection'],
   },
   {
     group: { en: 'Authentication', fr: 'Authentification' },
     slugs: ['authentication', 'session', 'oauth2', 'better-auth', 'service-to-service', 'token-verification'],
   },
   {
-    group: { en: 'Building with Fluixi', fr: 'Construire avec Fluixi' },
-    slugs: ['routing', 'server-functions', 'api-routes', 'api-contracts', 'openapi', 'middleware', 'app-modules', 'environment', 'seo', 'document', 'styling', 'theming', 'images', 'static-generation', 'deployment', 'dependency-injection', 'i18n', 'compiler', 'hot-reload', 'troubleshooting'],
+    group: { en: 'Styling and content', fr: 'Styles et contenu' },
+    slugs: ['styling', 'theming', 'images', 'i18n', 'seo', 'document'],
   },
+  {
+    group: { en: 'React, Vue and web components', fr: 'React, Vue et web components' },
+    slugs: ['react-and-vue', 'web-components'],
+  },
+  {
+    group: { en: 'Build and deploy', fr: 'Build et déploiement' },
+    slugs: ['compiler', 'hot-reload', 'static-generation', 'deployment', 'troubleshooting'],
+  },
+  { group: { en: 'Project', fr: 'Projet' }, slugs: ['how-it-works', 'changelog'] },
 ];
 
 /** Flat reading order across all groups (for prev/next). */

@@ -1,95 +1,84 @@
-# Introduction
+# Pourquoi Fluixi
 
-Fluixi est un **framework réactif natif au compilateur**. Son compilateur comprend les valeurs
-réactives en tant que valeurs, pas via une convention de nommage, et porte cette compréhension à
-travers JSX et les gabarits `` html`` ``, la génération DOM, le rendu serveur, l'hydratation, le
-routage et le méta-framework, comme un seul modèle.
+**Construisez avec une réactivité fine, ou apportez vos composants React et Vue existants.**
 
-Ce modèle appartenant au compilateur, et non à un débogueur greffé à côté, il peut être relu :
-depuis les sources avant toute exécution, et depuis une application en cours dans l'éditeur, le
-navigateur et le playground.
-
-C'est toute l'idée, et il vaut la peine d'être précis sur ce qu'elle apporte : « réactivité fine »
-et « pas de DOM virtuel » décrivent plusieurs frameworks, et Fluixi ne cherche pas à en être une
-autre orthographe.
-
-## Le problème visé
-
-Tout framework réactif vous demande de garder en tête un modèle que le langage, lui, ignore. Vous
-apprenez quelles lectures sont suivies, quelles valeurs peuvent être déstructurées, où une valeur
-doit rester une fonction, et lesquelles de vos habitudes JavaScript vont silencieusement couper une
-dépendance. Le compilateur ne peut pas aider, puisqu'il ne sait pas ce que sont vos valeurs : la
-charge retombe sur vous, et les échecs sont muets, un libellé figé, une liste qui cesse de se
-mettre à jour, aucune erreur.
-
-La réponse de Fluixi : faire en sorte que le compilateur sache. Il résout une primitive réactive par
-la liaison dont elle vient, pas par la façon dont le nom se lit :
-
-```ts
-import { signal as state } from '@fluixi/reactive/signal';
-const count = state(0);        // un signal, résolu via l'import
-
-function signal() { return 42; }
-const value = signal();        // pas un signal, une fonction locale
-```
-
-De là, il peut faire ce qu'un runtime seul ne peut pas. Déstructurez les props d'un composant et le
-compilateur réécrit les liaisons en lectures vivantes : la syntaxe simple continue de fonctionner.
+Fluixi est un framework TypeScript full-stack. Vos pages se mettent à jour par des signaux, sans
+DOM virtuel ni réaffichage, et la même application contient ses routes, son code serveur, son
+authentification et son déploiement. Les composants React et Vue que vous avez déjà, et les
+bibliothèques dont ils viennent, s'affichent dedans, sur le serveur comme dans le navigateur.
 
 ```tsx
-function Card({ title, ...rest }) {
-  return <h2 {...rest}>{title}</h2>;
+// src/routes/index.tsx
+import { Button } from '~/react/ui/button'; // un composant shadcn/ui, écrit pour React
+
+export default function Home() {
+  const count = $signal(0);
+
+  return (
+    <main>
+      <p>Cliqué {count()} fois</p>
+      <Button onClick={() => count.set(count() + 1)}>Ajouter un</Button>
+    </main>
+  );
 }
 ```
 
-Là où il ne peut pas prouver que la réécriture est sûre, il laisse votre code tel quel et explique
-pourquoi. C'est le contrat : **du TypeScript normal, la réactivité portée par le compilateur, qui
-vous dit quand il n'y arrive pas.**
+La page est en Fluixi. Le bouton est en React. Un clic change un seul nœud de texte.
 
-## Ce qui en découle
+## Rapide par construction
 
-- **Un modèle, deux syntaxes.** JSX et les gabarits `` html`` `` compilent vers la même
-  représentation réactive. Aucun n'est un portage de l'autre.
-- **DOM direct.** Un changement exécute la liaison précise qui en dépend. Pas de réaffichage de
-  composant, pas de diff, pas d'arbre virtuel.
-- **Le même modèle de bout en bout.** Rendu client, rendu serveur, hydratation, routeur
-  et méta-framework partagent un seul graphe réactif au lieu de s'accorder aux frontières.
-- **Deux écritures, une primitive.** `signal(0)` et `$signal(0)` compilent vers le même appel. La
-  forme `$` évite l'import ; l'API explicite reste publique, car une bibliothèque qui n'exécute
-  jamais ce compilateur doit pouvoir écrire du code réactif.
+Les composants s'exécutent une fois. Un signal sait quelles parties de la page le lisent, et un
+changement met ces parties à jour directement : pas d'arbre à comparer, pas de composant à
+réexécuter.
 
-## Les primitives
+- [Signaux](/v1/fr/signals), [valeurs dérivées](/v1/fr/derived-values) et
+  [stores](/v1/fr/stores) sur le modèle TC39 Signals.
+- Rendu serveur en streaming et hydratation.
+- [Stratégies de chargement](/v1/fr/load-strategies) : le code d'un composant arrive quand il
+  devient visible, quand le navigateur est inactif, à la première interaction, ou seulement dans
+  le navigateur.
 
-```ts
-import { signal, memo, effect } from '@fluixi/reactive/signal';
+## Tout ce qu'une application demande
 
-const count = signal(0);                   // état
-const doubled = memo(() => count() * 2);   // dérivée
-effect(() => console.log(doubled()));      // effet de bord
-```
+Un projet et un `fluixi.config.ts`, de la première page à la production.
 
-Dans une application compilée, laissez tomber l'import : `$signal`, `$memo` et `$effect` sont les
-mêmes primitives, résolues par le compilateur.
+- [Routage par fichiers](/v1/fr/routing) avec données de route et [cache](/v1/fr/caching).
+- [Fonctions serveur](/v1/fr/server-functions), [routes d'API](/v1/fr/api-routes),
+  [contrats d'API](/v1/fr/api-contracts) typés et [OpenAPI](/v1/fr/openapi).
+- [Authentification](/v1/fr/authentication) : sessions, OAuth2 et OpenID Connect, vérification
+  de jetons.
+- [Styles](/v1/fr/styling) en CSS scopé, [thèmes](/v1/fr/theming), [i18n](/v1/fr/i18n),
+  [images](/v1/fr/images), [SEO](/v1/fr/seo).
+- [Génération statique](/v1/fr/static-generation) et [déploiement](/v1/fr/deployment).
+- Les composants Fluixi UI aux skins interchangeables, et `@fluixi/forms`.
 
-- Un **signal** contient une valeur et suit qui la lit. Appelez-le pour lire, `.set()` pour écrire.
-- Un **mémo** dérive une valeur et ne recalcule que quand ses dépendances changent.
-- Un **effet** exécute un effet de bord et se ré-exécute quand ses lectures réactives changent.
+## Adopter sans tout réécrire
 
-Le cœur réactif, `@fluixi/reactive`, est une bibliothèque autonome qui implémente le modèle
-**TC39 Signals** : un graphe de dépendances paresseux et sans incohérence (« glitch-free »),
-utilisable dans le navigateur, sur le serveur, ou seul.
+La plupart des équipes ont déjà des composants auxquels elles tiennent. Fluixi les utilise tels
+quels.
 
-## Où se situe Fluixi
+- Les [composants React et Vue](/v1/fr/react-and-vue) s'utilisent comme balises dans les pages
+  Fluixi, s'affichent sur le serveur et s'hydratent. Les signaux se partagent dans les deux sens.
+- Les bibliothèques d'interface suivent : shadcn/ui (`fluixi add shadcn`), MUI, Vuetify, et toute
+  autre bibliothèque qui respecte les mêmes règles.
+- Les composants Fluixi vont aussi dans l'autre sens : dans une application React ou Vue, ou
+  partout sous forme de [web components](/v1/fr/web-components).
 
-Il emprunte ouvertement. Les signaux et le suivi fin sont des idées éprouvées ; compiler des
-gabarits en appels DOM impératifs aussi, tout comme un méta-framework au-dessus du rendu serveur et
-du routage. Rien de tout cela n'a été inventé ici, et prétendre le contraire serait ridicule.
+Une équipe peut donc commencer une nouvelle partie en Fluixi, garder le reste, et le migrer quand
+cela en vaut la peine.
 
-Ce qui appartient à Fluixi, c'est le **contrat entre le compilateur et le graphe réactif**, et sa
-portée : un seul modèle sémantique depuis la création d'une valeur, à travers l'aliasing, la
-déstructuration et les valeurs dérivées, jusqu'aux liaisons DOM générées, au rendu serveur, à
-l'hydratation et à la libération. Jugez-le sur un point : écrire du TypeScript ordinaire
-continue-t-il de fonctionner ?
+## Fait pour être vérifié
+
+Le compilateur de Fluixi sait quelles valeurs sont réactives : il peut donc vous signaler du code
+qui ne se mettra pas à jour, dans le terminal avec `fluixi check`, dans l'éditeur avec
+`@fluixi/ts-plugin`, et à l'exécution dans les devtools.
+[Comment fonctionne Fluixi](/v1/fr/how-it-works) explique le modèle qui le permet.
+
+## Statut
+
+Fluixi est en alpha. Les API décrites ici sont celles que nous comptons garder, et chaque version
+figure dans le [journal des modifications](/v1/fr/changelog), mais une alpha peut encore renommer
+ou retirer une API sans période de dépréciation.
 
 ## Avec un assistant de code
 
@@ -98,6 +87,6 @@ mais ne se mettent pas à jour. Donnez au vôtre les règles et le guide avant q
 
 - [`/llms.txt`](https://docs.fluixi.com/llms.txt) : les règles, puis chaque page avec un résumé d'une ligne ;
 - [`/llms-full.txt`](https://docs.fluixi.com/llms-full.txt) : les règles et tout le guide en un fichier ;
-- n'importe quelle page en Markdown : ajoutez `.md` à son adresse (en anglais).
+- n'importe quelle page en Markdown : ajoutez `.md` à son adresse.
 
-Suivant : **[Démarrage rapide](/v1/fr/quickstart)**.
+Suite : **[Démarrage rapide](/v1/fr/quickstart)**, une application qui tourne en quelques minutes.

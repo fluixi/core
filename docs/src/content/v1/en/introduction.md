@@ -1,92 +1,79 @@
-# Introduction
+# Why Fluixi
 
-Fluixi is a **compiler-native reactive framework**. Its compiler understands reactive values as
-values, not as a naming convention, and carries that understanding through JSX and `` html`` ``
-templates, DOM generation, SSR, hydration, routing and the meta-framework as one model.
+**Build with fine-grained reactivity, or bring your existing React and Vue components.**
 
-Because that model belongs to the compiler rather than to a debugger bolted on beside it, it can
-be read back: from source before anything runs, and from a running application in the editor, the
-browser and the playground.
-
-That is the whole idea, and it is worth being precise about what it buys, because "fine-grained
-reactivity" and "no virtual DOM" describe several frameworks and Fluixi is not trying to be a
-different spelling of any of them.
-
-## The problem it goes after
-
-Every reactive framework asks you to keep a model in your head that the language does not share.
-You learn which reads are tracked, which values may be destructured, where a value has to stay a
-function, and which of your ordinary JavaScript habits will silently sever a dependency. The
-compiler cannot help, because it does not know what any of your values are, so the burden lands on
-you, and the failures are quiet: a stale label, a list that stops updating, nothing thrown.
-
-Fluixi's answer is to make the compiler know. It resolves a reactive primitive by the binding it
-came from, not by how the name reads:
-
-```ts
-import { signal as state } from '@fluixi/reactive/signal';
-const count = state(0);        // a signal, resolved through the import
-
-function signal() { return 42; }
-const value = signal();        // not a signal, a local function
-```
-
-From there it can do things a runtime alone cannot. Destructure a component's props and the
-compiler rewrites the bindings into live reads, so the plain syntax keeps working:
+Fluixi is a full-stack TypeScript framework. Your pages update through signals, with no virtual
+DOM and no re-renders, and the same app holds its routes, server code, authentication and
+deployment. The React and Vue components you already have, and the libraries they come from,
+render inside it, on the server and in the browser.
 
 ```tsx
-function Card({ title, ...rest }) {
-  return <h2 {...rest}>{title}</h2>;
+// src/routes/index.tsx
+import { Button } from '~/react/ui/button'; // a shadcn/ui component, written for React
+
+export default function Home() {
+  const count = $signal(0);
+
+  return (
+    <main>
+      <p>Clicked {count()} times</p>
+      <Button onClick={() => count.set(count() + 1)}>Add one</Button>
+    </main>
+  );
 }
 ```
 
-Where it cannot prove a rewrite is safe, it leaves your code exactly as written and says why. That
-is the contract: **normal TypeScript, with the compiler carrying the reactivity, and telling you
-when it can't.**
+The page is Fluixi. The button is React. A click changes one text node.
 
-## What follows from that
+## Fast by design
 
-- **One model, two syntaxes.** JSX and `` html`` `` templates compile to the same reactive
-  representation. Neither is a port of the other.
-- **Direct DOM.** A change runs the specific binding that depends on it. There is no component
-  re-render, no diff, no virtual tree.
-- **The same model end to end.** Client rendering, SSR, hydration, the router and the
-  meta-framework share one reactive graph rather than agreeing at the edges.
-- **Two ways to write a primitive, one primitive.** `signal(0)` and `$signal(0)` compile to the
-  same call. The `$` form skips the import; the explicit API stays public, because a library that
-  never runs this compiler still has to be able to write reactive code.
+Components run once. A signal knows which parts of the page read it, and a change updates those
+parts directly, so there is no tree to compare and no component to run again.
 
-## The primitives
+- [Signals](/v1/en/signals), [derived values](/v1/en/derived-values) and
+  [stores](/v1/en/stores) on the TC39 Signals model.
+- Streaming server rendering and hydration.
+- [Load strategies](/v1/en/load-strategies): a component's code arrives when it becomes visible,
+  when the browser is idle, on interaction, or only in the browser.
 
-```ts
-import { signal, memo, effect } from '@fluixi/reactive/signal';
+## Everything an app needs
 
-const count = signal(0);                          // state
-const doubled = memo(() => count() * 2);          // derived
-effect(() => console.log(doubled()));             // side effect
-```
+One project and one `fluixi.config.ts` from the first page to production.
 
-Inside a compiled app, drop the import: `$signal`, `$memo` and `$effect` are the same primitives,
-resolved by the compiler.
+- [File routing](/v1/en/routing) with route data and [caching](/v1/en/caching).
+- [Server functions](/v1/en/server-functions), [API routes](/v1/en/api-routes), typed
+  [API contracts](/v1/en/api-contracts) and [OpenAPI](/v1/en/openapi).
+- [Authentication](/v1/en/authentication): sessions, OAuth2 and OpenID Connect, token
+  verification.
+- [Styling](/v1/en/styling) with scoped CSS, [theming](/v1/en/theming), [i18n](/v1/en/i18n),
+  [images](/v1/en/images), [SEO](/v1/en/seo).
+- [Static generation](/v1/en/static-generation) and [deployment](/v1/en/deployment).
+- Fluixi UI components with switchable skins, and `@fluixi/forms`.
 
-- A **signal** holds a value and tracks who reads it. Call it to read, `.set()` to write.
-- A **memo** derives a value and recomputes only when its dependencies change.
-- An **effect** runs a side effect and re-runs when its reactive reads change.
+## Adopt without a rewrite
 
-The reactive core, `@fluixi/reactive`, is a standalone library implementing the **TC39 Signals**
-model: a glitch-free, lazy, push-pull dependency graph you can use in the browser, on the server,
-or entirely on its own.
+Most teams already have components they trust. Fluixi uses them as they are.
 
-## Where Fluixi sits
+- [React and Vue components](/v1/en/react-and-vue) work as tags in Fluixi pages, render on the
+  server and hydrate. Signals can be shared both ways.
+- UI libraries come with them: shadcn/ui (`fluixi add shadcn`), MUI, Vuetify, and any other
+  library that follows the same rules.
+- Fluixi components go the other way too: into a React or Vue app, or anywhere as
+  [web components](/v1/en/web-components).
 
-It borrows openly. Signals and fine-grained tracking are proven ideas; so is compiling templates
-to imperative DOM calls, and so is a meta-framework over SSR and routing. None of that was invented
-here, and pretending otherwise would be silly.
+So a team can start a new section in Fluixi, keep the rest, and move the rest when it pays off.
 
-What is Fluixi's own is the **contract between compiler and reactive graph**, and how far it
-reaches: one semantic model from a value's creation, through aliasing and destructuring and derived
-computations, into generated DOM bindings, across SSR and hydration, and out to disposal. Judge it
-on whether writing ordinary TypeScript keeps working, not on the feature list.
+## Made to be checked
+
+Fluixi's compiler knows which values are reactive, so it can tell you when code will not update,
+in the terminal with `fluixi check`, in the editor through `@fluixi/ts-plugin`, and at run time in
+the devtools. [How Fluixi works](/v1/en/how-it-works) explains the model behind it.
+
+## Status
+
+Fluixi is in alpha. The APIs these pages describe are the ones we intend to keep, and each release
+is listed in the [changelog](/v1/en/changelog), but an alpha can still change a name or remove an
+API without a deprecation period.
 
 ## With a coding assistant
 
@@ -97,4 +84,4 @@ update. Give yours the rules and the guide before it writes code:
 - [`/llms-full.txt`](https://docs.fluixi.com/llms-full.txt): the rules and the whole guide in one file;
 - any page as Markdown: add `.md` to its address.
 
-Next: **[Quickstart](/v1/en/quickstart)**.
+Next: **[Quickstart](/v1/en/quickstart)**, a running app in a few minutes.
