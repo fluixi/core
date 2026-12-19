@@ -40,6 +40,10 @@ emits (`emit('save')` calls `onSave`). Later changes update it in place. Fluixi 
 as its default slot. An error its own `onErrorCaptured` hooks let through reaches the nearest
 Fluixi `ErrorBoundary`.
 
+`FxPanel` takes the props `Panel`'s type declares, emits as `on` props. Plain `tsc` reads a
+`.vue` file through a shim with no props, and `FxPanel` then accepts any: check with
+`vue-tsc`, or import the component as `Panel as DefineComponent<PanelProps>`.
+
 It renders in a `<fluixi-boundary>` element styled `display: contents`, so it takes no box of
 its own.
 

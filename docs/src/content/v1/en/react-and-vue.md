@@ -84,6 +84,20 @@ export default function Home() {
 - Fluixi children arrive as React children or as Vue's default slot.
 - An error the component does not handle reaches the nearest `ErrorBoundary`.
 - The component sits in a `<fluixi-boundary>` styled `display: contents`.
+- The wrapper takes the component's own props: `fromReact` reads them from the React type,
+  `fromVue` from the Vue one, emits included as `on` props.
+
+Plain `tsc` reads a `.vue` file through a shim that declares no props, so `FxPanel` then
+accepts any props. Check the app with `vue-tsc`, which reads the real ones, or give the
+component its type where you import it:
+
+```ts
+import type { DefineComponent } from 'vue';
+import PanelComponent from '../vue/Panel.vue';
+import type { PanelProps } from '../vue/panel.js';
+
+export const FxPanel = fromVue(PanelComponent as DefineComponent<PanelProps>);
+```
 
 The server sends the component's markup. `hydrate` says when the browser takes it over:
 

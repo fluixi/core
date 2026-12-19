@@ -86,6 +86,20 @@ export default function Home() {
 - Les enfants Fluixi arrivent comme enfants React ou comme slot par défaut de Vue.
 - Une erreur que le composant ne traite pas atteint l'`ErrorBoundary` le plus proche.
 - Le composant se place dans un `<fluixi-boundary>` en `display: contents`.
+- L'enveloppe prend les props du composant : `fromReact` les lit dans le type React, `fromVue`
+  dans le type Vue, émissions comprises en props `on`.
+
+`tsc` seul lit un fichier `.vue` à travers un shim qui ne déclare aucune prop : `FxPanel`
+accepte alors n'importe quelles props. Vérifiez l'app avec `vue-tsc`, qui lit les vraies, ou
+donnez au composant son type là où vous l'importez :
+
+```ts
+import type { DefineComponent } from 'vue';
+import PanelComponent from '../vue/Panel.vue';
+import type { PanelProps } from '../vue/panel.js';
+
+export const FxPanel = fromVue(PanelComponent as DefineComponent<PanelProps>);
+```
 
 Le serveur envoie le balisage du composant. `hydrate` dit quand le navigateur le reprend :
 
