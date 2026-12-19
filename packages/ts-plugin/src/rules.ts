@@ -407,7 +407,7 @@ export function envAuthDiagnostics(
 const CONFIG_NAMES = ['fluixi.config.ts', 'fluixi.config.mts', 'fluixi.config.js', 'fluixi.config.mjs'];
 
 /** The nearest `fluixi.config.*` above a file. */
-function findConfig(fileName: string, host: TS.ModuleResolutionHost): string | null {
+export function findConfig(fileName: string, host: TS.ModuleResolutionHost): string | null {
   let dir = fileName.replace(/\\/g, '/').replace(/\/[^/]*$/, '');
   for (;;) {
     for (const name of CONFIG_NAMES) if (host.fileExists(`${dir}/${name}`)) return `${dir}/${name}`;

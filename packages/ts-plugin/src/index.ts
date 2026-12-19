@@ -31,6 +31,7 @@ import { templateDiagnostics } from './diagnostics.js';
 import { ACCESSOR_NOT_CALLED } from './diagnostics.js';
 import { templateCodeFixes, templateFixAll } from './fixes.js';
 import { envAuthDiagnostics, envPublicFix, RULE } from './rules.js';
+import { GUEST_UNWRAPPED, unwrappedGuestDiagnostics, wrapGuestFix } from './guests.js';
 import { tagAt, templateDefinition, templateReferences, templateRenameLocations } from './navigation.js';
 
 interface PluginCreateInfo {
@@ -132,6 +133,10 @@ function init(modules: { typescript: typeof import('typescript') }): PluginModul
         return base.concat(
           guarded('template diagnostics', () => templateDiagnostics(ts, ls, fileName)) as never[],
           guarded('env and auth rules', () => rulesFor(fileName, false)) as never[],
+          guarded('unwrapped React tags', () => {
+            const program = ls.getProgram();
+            return program ? unwrappedGuestDiagnostics(ts, program, fileName, host) : [];
+          }) as never[],
         );
       };
       proxy.getSuggestionDiagnostics = (fileName: string) =>
@@ -257,6 +262,10 @@ function init(modules: { typescript: typeof import('typescript') }): PluginModul
           const program = ls.getProgram();
           if (program && errorCodes.includes(RULE.envNotPublic)) {
             const fix = envPublicFix(ts, program, fileName, start, host);
+            if (fix) own.push(fix as never);
+          }
+          if (program && errorCodes.includes(GUEST_UNWRAPPED)) {
+            const fix = wrapGuestFix(ts, program, fileName, start, host);
             if (fix) own.push(fix as never);
           }
           return own.length ? [...base, ...own] : base;
