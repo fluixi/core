@@ -12,7 +12,7 @@ export default defineConfig({
   // and `<Card />` just works. Delete this if you'd rather import every component.
   resolve: [{ match: /^([A-Z]\w+)$/, module: '/src/components/$1.ts' }],
   // `pnpm start` runs a Node process from this directory, so the framework stays an
-  // import rather than being copied into dist/server. Swap in a deploy adapter , 
-  // cloudflare, netlify, vercel: to get the layout that platform expects.
+  // import rather than being copied into dist/server. Swap in a deploy adapter
+  // (cloudflare, netlify, vercel) to get the layout that platform expects.
   adapter: nodeAdapter,
 });
