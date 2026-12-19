@@ -2,7 +2,7 @@ import { createServer as createHttp } from 'node:http';
 import { readFileSync, existsSync, realpathSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { createRequire } from 'node:module';
-import { aliasesFromTsconfig } from '../tsconfig-paths.js';
+import { appAliases } from '../tsconfig-paths.js';
 import { SERVER_BUNDLED } from '../adapter.js';
 import type { FluixiConfig, ResolvedConfig } from '../config.js';
 import { takeResponseStatus } from '@fluixi/dom';
@@ -302,7 +302,7 @@ export async function dev(config: FluixiConfig = {}): Promise<void> {
     // The app's tsconfig paths, so an import the type checker accepts is one the
     // bundler can resolve. Without this the two disagree and the build fails on an
     // alias that typechecked cleanly.
-    resolve: { alias: aliasesFromTsconfig(cfg.root) },
+    resolve: { alias: appAliases(cfg.root) },
   });
 
   exitOnListenError(http, cfg.port);

@@ -271,7 +271,7 @@ function addGuests(target: string, pkg: Record<string, any>, guests: Guests, for
   const names = [...(react ? ['ReactWave'] : []), ...(vue ? ['VueWave'] : [])];
   const home = join(target, 'src', 'routes', format === 'html' ? 'index.ts' : 'index.tsx');
   let src = readFileSync(home, 'utf8');
-  src = `import { ${names.join(', ')} } from '../lib/guests.js';\n` + src;
+  src = `import { ${names.join(', ')} } from '~/lib/guests.js';\n` + src;
   src = src.replace(
     '  const data = $resource(',
     '  // Written by the React and Vue buttons below, read by this Fluixi page.\n  const waves = $signal(0);\n  const data = $resource(',

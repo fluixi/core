@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { MODULE_ASSETS_FILE, readStylesheets } from '../stylesheets.js';
-import { aliasesFromTsconfig } from '../tsconfig-paths.js';
+import { appAliases } from '../tsconfig-paths.js';
 import { mkdir, writeFile, rm, copyFile, readFile } from 'node:fs/promises';
 import { resolve, dirname, join, basename } from 'node:path';
 import type { FluixiConfig, ResolvedConfig } from '../config.js';
@@ -75,7 +75,7 @@ export async function build(
   step('client bundle');
   await viteBuild({
     root: cfg.root,
-    resolve: { alias: aliasesFromTsconfig(cfg.root) },
+    resolve: { alias: appAliases(cfg.root) },
     plugins,
     logLevel: 'warn',
     build: {
@@ -105,7 +105,7 @@ export async function build(
     step(`server bundle${bundleNote(cfg)}`);
     await viteBuild({
       root: cfg.root,
-    resolve: { alias: aliasesFromTsconfig(cfg.root) },
+    resolve: { alias: appAliases(cfg.root) },
       plugins,
       ssr,
       build: {
@@ -124,7 +124,7 @@ export async function build(
     step('middleware');
     await viteBuild({
       root: cfg.root,
-    resolve: { alias: aliasesFromTsconfig(cfg.root) },
+    resolve: { alias: appAliases(cfg.root) },
       plugins,
       logLevel: 'warn',
       ssr,
@@ -273,7 +273,7 @@ async function bundleEntry(
   try {
     await viteBuild({
       root: cfg.root,
-    resolve: { alias: aliasesFromTsconfig(cfg.root) },
+    resolve: { alias: appAliases(cfg.root) },
       plugins: plugins as never,
       logLevel: 'warn',
       // Nothing may be left to resolve: these run as an uploaded file, not an install.
@@ -325,7 +325,7 @@ async function buildApi(cfg: ResolvedConfig, ssr: unknown): Promise<void> {
   step(`api server bundle${bundleNote(cfg)}`);
   await viteBuild({
     root: cfg.root,
-    resolve: { alias: aliasesFromTsconfig(cfg.root) },
+    resolve: { alias: appAliases(cfg.root) },
     plugins: apiPlugins,
     logLevel: 'warn',
     ssr: ssr as never,
@@ -387,7 +387,7 @@ async function buildServerModule(cfg: ResolvedConfig, ssr: unknown, plugins: unk
   step(name);
   await viteBuild({
     root: cfg.root,
-    resolve: { alias: aliasesFromTsconfig(cfg.root) },
+    resolve: { alias: appAliases(cfg.root) },
     plugins: plugins as never,
     logLevel: 'warn',
     ssr: ssr as never,
@@ -472,7 +472,7 @@ async function renderSpaShell(cfg: ResolvedConfig, plugins: unknown[]): Promise<
   const outDir = resolve(cfg.root, 'dist/.document');
   await viteBuild({
     root: cfg.root,
-    resolve: { alias: aliasesFromTsconfig(cfg.root) },
+    resolve: { alias: appAliases(cfg.root) },
     plugins: plugins as never,
     logLevel: 'warn',
     build: { outDir, emptyOutDir: true, ssr: true, rollupOptions: { input: DOCUMENT_VMOD, output: { entryFileNames: 'document.mjs' } } },

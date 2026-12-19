@@ -130,3 +130,14 @@ export function aliasesFromTsconfig(root: string, configName = 'tsconfig.json'):
   // longer one would swallow it: `@/` would capture `@/components/*`.
   return entries.sort((a, b) => String(b.find).length - String(a.find).length);
 }
+
+/**
+ * The aliases every dev and build step applies: tsconfig `paths`, and `~/` for `src/`, the
+ * convention a start app gets with no configuration. A `~/*` entry in `paths` replaces it.
+ */
+export function appAliases(root: string, configName = 'tsconfig.json'): AliasEntry[] {
+  const entries = aliasesFromTsconfig(root, configName);
+  if (entries.some((entry) => entry.find === '~/')) return entries;
+  // Last: the list runs longest first, and nothing an app declares is shorter.
+  return [...entries, { find: '~/', replacement: `${resolve(root, 'src')}/` }];
+}

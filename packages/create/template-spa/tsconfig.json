@@ -8,8 +8,24 @@
     "strict": false,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["node", "vite/client"],
-    "plugins": [{ "name": "@fluixi/ts-plugin" }]
+    "types": [
+      "node",
+      "vite/client"
+    ],
+    "plugins": [
+      {
+        "name": "@fluixi/ts-plugin"
+      }
+    ],
+    "paths": {
+      "~/*": [
+        "./src/*"
+      ]
+    }
   },
-  "include": ["src", "fluixi.d.ts", "fluixi.config.ts"]
+  "include": [
+    "src",
+    "fluixi.d.ts",
+    "fluixi.config.ts"
+  ]
 }

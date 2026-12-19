@@ -156,7 +156,7 @@ describe('create-fluixi --react / --vue', () => {
     expect(read('src/react/wave-button.tsx')).toMatch(/^\/\*\* @jsxImportSource react \*\//);
     expect(read('src/lib/guests.ts')).toContain(`export const ReactWave = fromReact(WaveButton);`);
     const home = read('src/routes/index.tsx');
-    expect(home).toMatch(/^import \{ ReactWave \} from '..\/lib\/guests.js';/);
+    expect(home).toMatch(/^import \{ ReactWave \} from '~\/lib\/guests.js';/);
     expect(home).toContain('const waves = $signal(0);');
     expect(home).toContain('<ReactWave load:visible name="React" onWave={() => waves.set(waves() + 1)} />\n    </section>');
     expect(existsSync(join(cwd, 'app/src/vue'))).toBe(false);

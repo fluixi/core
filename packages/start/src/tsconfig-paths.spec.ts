@@ -10,7 +10,7 @@ import { describe, expect, it, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { aliasesFromTsconfig } from './tsconfig-paths.js';
+import { aliasesFromTsconfig, appAliases } from './tsconfig-paths.js';
 
 let root: string;
 
@@ -178,5 +178,26 @@ describe('a nested app inside a workspace', () => {
       JSON.stringify({ compilerOptions: { paths: { '@/*': ['./src/*'] } } }),
     );
     expect(find(aliasesFromTsconfig(app), '@/')).toBe(`${resolve(app, 'src')}/`);
+  });
+});
+
+describe('the ~/ convention', () => {
+  it('maps ~/ to src/ with no paths at all', () => {
+    expect(find(appAliases(root), '~/')).toBe(`${resolve(root, 'src')}/`);
+  });
+
+  it('keeps the app paths, longest first, with ~/ after them', () => {
+    mkdirSync(join(root, 'src'), { recursive: true });
+    write('tsconfig.json', { compilerOptions: { paths: { '@/*': ['./src/*'] } } });
+    const list = appAliases(root);
+    expect(list.map((entry) => String(entry.find))).toEqual(['@/', '~/']);
+  });
+
+  it('gives way to a ~/* the app declares', () => {
+    mkdirSync(join(root, 'app'), { recursive: true });
+    write('tsconfig.json', { compilerOptions: { paths: { '~/*': ['./app/*'] } } });
+    const list = appAliases(root);
+    expect(list.filter((entry) => entry.find === '~/')).toHaveLength(1);
+    expect(find(list, '~/')).toBe(`${resolve(root, 'app')}/`);
   });
 });
