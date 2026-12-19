@@ -1,10 +1,21 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
-import { tmpdir } from 'node:os';
+import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+
+/**
+ * The loopback address the server under test is reached on. It listens on every interface (`::`),
+ * and on macOS another process may hold 127.0.0.1 on the same port on its own: a connection to
+ * 127.0.0.1 would then reach that process. ::1 is ours whenever the machine has it.
+ */
+const LOOPBACK = Object.values(networkInterfaces())
+  .flat()
+  .some((i) => i?.internal && i.address === '::1')
+  ? '::1'
+  : '127.0.0.1';
 
 const jiti = fileURLToPath(new URL('../../../node_modules/jiti/lib/jiti-cli.mjs', import.meta.url));
 const startModule = fileURLToPath(new URL('./commands/start.ts', import.meta.url));
@@ -53,7 +64,7 @@ function run(runner: string) {
 
 function upgrade(port: number, path: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    const socket = connect(port, '127.0.0.1', () => socket.write(`GET ${path} HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`));
+    const socket = connect(port, LOOPBACK, () => socket.write(`GET ${path} HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`));
     socket.once('data', (chunk) => (resolve(chunk.toString().split('\r\n')[0]!), socket.destroy()));
     socket.once('error', reject);
   });

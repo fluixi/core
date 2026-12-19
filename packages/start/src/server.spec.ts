@@ -1,6 +1,6 @@
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { connect, type AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
+import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { nodeAdapter, webAdapter, type RunningServer } from './adapter.js';
@@ -10,10 +10,21 @@ import { resolveConfig } from './config.js';
 import { defineServer, forwardUpgrade, isServerHooks, type ServerHooks } from './server.js';
 import { withDeadline } from './worker.js';
 
+/**
+ * The loopback address the server under test is reached on. It listens on every interface (`::`),
+ * and on macOS another process may hold 127.0.0.1 on the same port on its own: a connection to
+ * 127.0.0.1 would then reach that process. ::1 is ours whenever the machine has it.
+ */
+const LOOPBACK = Object.values(networkInterfaces())
+  .flat()
+  .some((i) => i?.internal && i.address === '::1')
+  ? '::1'
+  : '127.0.0.1';
+
 /** Sends a raw upgrade request and returns the first chunk of the answer. */
 function upgrade(port: number, path: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    const socket = connect(port, '127.0.0.1', () => {
+    const socket = connect(port, LOOPBACK, () => {
       socket.write(`GET ${path} HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`);
     });
     socket.once('data', (chunk) => {
@@ -138,7 +149,7 @@ describe('forwardUpgrade', () => {
   function exchange(port: number, path: string, payload?: string): Promise<string> {
     return new Promise((resolve, reject) => {
       let text = '';
-      const socket = connect(port, '127.0.0.1', () => {
+      const socket = connect(port, LOOPBACK, () => {
         socket.write(`GET ${path} HTTP/1.1\r\nHost: app.example.test\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nX-Forwarded-For: 6.6.6.6\r\n\r\n`);
       });
       socket.on('data', (chunk) => {
@@ -161,7 +172,7 @@ describe('forwardUpgrade', () => {
     expect(text).toMatch(/^HTTP\/1.1 101/);
     expect(text).toContain('echo:hello');
     expect(far.seen[0]!.host).toBe(new URL(far.url).host);
-    expect(far.seen[0]!['x-forwarded-for']).toBe('127.0.0.1');
+    expect(far.seen[0]!['x-forwarded-for']).toBe(LOOPBACK);
     await running.close();
     far.server.close();
   });
