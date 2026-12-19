@@ -22,7 +22,7 @@ const all = ['@fluixi/react', '@fluixi/vue', '@vitejs/plugin-react', '@vitejs/pl
 
 describe('frameworks', () => {
   it('adds nothing when no framework is named', async () => {
-    expect(await frameworkBuild(app([]), {})).toEqual({ plugins: [], exclude: [], dedupe: [], setups: {} });
+    expect(await frameworkBuild(app([]), {})).toEqual({ plugins: [], exclude: [], reactFiles: [], dedupe: [], setups: {} });
   });
 
   it('loads the standard plugins, limits React to its files and keeps them from Fluixi', async () => {
