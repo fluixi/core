@@ -152,9 +152,9 @@ CSS is not: where a rule has to reach across, use a descendant selector (`.list 
 
 ## Limits
 
-- A React or Vue component given Fluixi children, and a Fluixi component given a Vue slot,
-  render in the browser only, for now. React children of a Fluixi component render on the
-  server.
+- A React or Vue component given Fluixi children renders in the browser only, for now. React
+  children and a Vue default slot of a Fluixi component render on the server, inside its
+  markup; when it hydrates, React or Vue renders them again in place.
 - Under the sync `renderToString`, a React or Vue component renders in the browser:
   `renderToStringAsync`, which `@fluixi/start` uses, waits for it.
 - The props must give the same markup on the server and in the browser: no random values or

@@ -1,4 +1,5 @@
 import {
+  createStaticVNode,
   defineComponent,
   getCurrentInstance,
   inject,
@@ -15,6 +16,7 @@ import {
 } from 'vue';
 import {
   BOUNDARY_TAG,
+  createServerSlot,
   createSlot,
   ChildrenScope,
   type Container,
@@ -22,15 +24,18 @@ import {
   propsBridge,
   renderForHost,
   SERVER_RENDERED_ATTRIBUTE,
+  serverOwner,
+  SLOT_ATTRIBUTE,
+  splitAtSlot,
   styleBoundaries,
   underOwner,
   whenTriggered,
   withGuestHost,
 } from '@fluixi/core/interop';
-import { hydrate, hydrateRange, isServer, mount } from '@fluixi/dom';
+import { FOREIGN_ATTRIBUTE, hydrate, hydrateRange, isServer, mount } from '@fluixi/dom';
 import { TeleportHost } from './teleport-host.js';
 import { vueRenderer } from './renderer.js';
-import { hydratingRangeVNode, opensRange, rangeEnd, rangeVNode, serverRangeVNode } from './range.js';
+import { hydratingRangeVNode, opensRange, rangeEnd, rangeVNode, serverRangeAround, serverRangeVNode } from './range.js';
 
 export interface ToVueOptions {
   /** `auto` places the component's nodes among its Vue siblings; `boundary` wraps them in `<fluixi-boundary>`. */
@@ -62,7 +67,10 @@ const SCOPE: InjectionKey<ChildrenScope> = Symbol('fluixi children scope');
  * In a Vue server render the component's markup goes out among its Vue siblings too, opened by a
  * `<template data-fx>` and closed by a comment. The server entry calls `installServerRenderer()`
  * from `@fluixi/dom/server` once. The client hydrates that markup when `options.hydrate` fires.
- * A component with a default slot renders on the client only, for now.
+ *
+ * The default slot renders on the server too, with Vue's context, inside the Fluixi markup.
+ * Until the component hydrates, the slot shows the server's HTML; then Vue renders it where it
+ * stands.
  */
 export function toVue<C extends FluixiComponent<any>>(component: C, options: ToVueOptions = {}) {
   type P = PropsOf<C>;
@@ -114,7 +122,10 @@ export function toVue<C extends FluixiComponent<any>>(component: C, options: ToV
           const el = host.value;
           if (el?.hasAttribute(SERVER_RENDERED_ATTRIBUTE)) {
             el.removeAttribute(SERVER_RENDERED_ATTRIBUTE);
+            const server = slot ? ownSlot([...el.childNodes]) : undefined;
             cancel = whenTriggered(options.hydrate ?? 'idle', el, () => {
+              // The client's slot, which the teleport fills, takes the server's place.
+              if (server && slot) server.replaceWith(slot);
               // Its own resource ids: the page's server data belongs to the page's root.
               dispose = hydrate(code, el, { resourceNamespace: `fx-vue${id}`, scope: true });
             });
@@ -128,7 +139,9 @@ export function toVue<C extends FluixiComponent<any>>(component: C, options: ToV
               start.removeAttribute(SERVER_RENDERED_ATTRIBUTE);
               const nodes: Node[] = [];
               for (let node = start.nextSibling; node && node !== end; node = node.nextSibling) nodes.push(node);
+              const server = slot ? ownSlot(nodes) : undefined;
               cancel = whenTriggered(options.hydrate ?? 'idle', nodes, () => {
+                if (server && slot) server.replaceWith(slot);
                 dispose = hydrateRange(code, { start, end, resourceNamespace: `fx-vue${id}` });
               });
             } else dispose = mount(code, { parent: end.parentNode!, before: end });
@@ -142,22 +155,56 @@ export function toVue<C extends FluixiComponent<any>>(component: C, options: ToV
         stop();
       });
 
-      return () => {
-        let anchor: VNode;
-        const html = () => (slots.default ? undefined : renderForHost('Vue', () => component(bridge.props)));
-        if (!wrapped) anchor = isServer() ? serverRangeVNode(html()) : (hydrating ?? rangeVNode());
-        else if (isServer()) {
-          const markup = html();
-          anchor = h(BOUNDARY_TAG, {
-            style: 'display:contents',
-            ...(markup === undefined ? {} : { [SERVER_RENDERED_ATTRIBUTE]: '', innerHTML: markup }),
-          });
-        } else {
-          // No children and no innerHTML: Vue then leaves the server's content to Fluixi.
-          anchor = h(BOUNDARY_TAG, { ref: host, style: 'display:contents' });
+      // The markup, with an empty slot where the component places the default slot, if it has one.
+      const serverHtml = () =>
+        renderForHost('Vue', () =>
+          underOwner(serverOwner(outer, !!slots.default), () => {
+            if (slots.default) bridge.write({ ...read(), children: createServerSlot() });
+            return component(bridge.props);
+          }),
+        );
+      // On the server, Vue renders the default slot into the markup's slot: the halves go around it.
+      const serverAnchor = (): VNode[] => {
+        const markup = serverHtml();
+        const parts = markup !== undefined && slots.default ? splitAtSlot(markup) : undefined;
+        const inner = parts ? slots.default!() : [];
+        if (!wrapped) {
+          if (!parts) return [serverRangeVNode(markup)];
+          const [open, close] = serverRangeAround(parts.before, parts.after);
+          return [open, ...inner, close];
         }
-        return [anchor, slots.default && slot && teleport.value ? h(Teleport, { to: slot }, slots.default()) : null, ...guests.render()];
+        const own = { style: 'display:contents', ...(markup === undefined ? {} : { [SERVER_RENDERED_ATTRIBUTE]: '' }) };
+        if (!parts) return [h(BOUNDARY_TAG, markup === undefined ? own : { ...own, innerHTML: markup })];
+        return [h(BOUNDARY_TAG, own, [createStaticVNode(parts.before, 1), ...inner, createStaticVNode(parts.after, 1)])];
+      };
+
+      return () => {
+        let anchor: VNode[];
+        if (isServer()) anchor = serverAnchor();
+        else if (!wrapped) anchor = [hydrating ?? rangeVNode()];
+        // No children and no innerHTML: Vue then leaves the server's content to Fluixi.
+        else anchor = [h(BOUNDARY_TAG, { ref: host, style: 'display:contents' })];
+        return [...anchor, slots.default && slot && teleport.value ? h(Teleport, { to: slot }, slots.default()) : null, ...guests.render()];
       };
     },
   });
+}
+
+/**
+ * The slot the server rendered for this component's default slot, among its top nodes: not one
+ * inside another slot, nor inside a guest's markup, which belong to components within.
+ */
+function ownSlot(roots: readonly Node[]): Element | undefined {
+  const other = `[${SLOT_ATTRIBUTE}], ${BOUNDARY_TAG}[${FOREIGN_ATTRIBUTE}]`;
+  for (const root of roots) {
+    if (root.nodeType !== 1) continue;
+    const top = root as Element;
+    const found = top.matches(`[${SLOT_ATTRIBUTE}]`) ? [top] : [...top.querySelectorAll(`[${SLOT_ATTRIBUTE}]`)];
+    for (const slot of found) {
+      let nested = false;
+      for (let at = slot.parentElement; at && !nested && at !== top.parentElement; at = at.parentElement) nested = at.matches(other);
+      if (!nested) return slot;
+    }
+  }
+  return undefined;
 }

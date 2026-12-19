@@ -37,6 +37,18 @@ describe('toVue in a Node server render', () => {
     expect(html).toMatch(/<template data-fx data-fx-ssr><\/template><span[^>]*>&lt;i&gt;&amp;<\/span><!--fx\]-->/);
   });
 
+  it('renders the default slot inside the markup, escaped by Vue', async () => {
+    installServerRenderer();
+    const Box = (props: { children?: unknown }) => {
+      const div = createNativeElement('div');
+      insert(div, () => props.children);
+      return div;
+    };
+    const FxBox = toVue(Box);
+    const html = await renderToString(createSSRApp({ render: () => h(FxBox, null, { default: () => h('b', '<i>&') }) }));
+    expect(html).toMatch(/<template data-fx data-fx-ssr><\/template><div[^>]*><fluixi-boundary[^>]* data-fx-slot[^>]*><b>&lt;i&gt;&amp;<\/b><\/fluixi-boundary><\/div><!--fx\]-->/);
+  });
+
   it('renders Fluixi inside Vue inside a Fluixi page', async () => {
     const FxLabel = toVue(Label);
     const Inner = fromVue(defineComponent({ props: { text: String }, setup: (props) => () => h('p', [h(FxLabel, { text: props.text })]) }));

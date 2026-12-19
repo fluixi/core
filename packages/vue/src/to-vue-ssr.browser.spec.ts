@@ -1,4 +1,4 @@
-import { createSSRApp, defineComponent, h, nextTick, ref } from 'vue';
+import { createSSRApp, defineComponent, h, inject, nextTick, provide, ref } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { addDelegatedEventListener, createNativeElement, insert, setServerMode } from '@fluixi/dom';
 import { installServerRenderer } from '@fluixi/dom/server';
@@ -103,12 +103,63 @@ describe('toVue in a Vue server render', () => {
     expect(fluixi.mounts).toBe(0);
   });
 
-  it('renders a component with a default slot on the client', async () => {
+  it('sends a default slot inside the markup and renders it there once hydrated', async () => {
     const FxBox = toVue(Box, { hydrate: 'load' });
-    const App = defineComponent({ setup: () => () => h(FxBox, null, { default: () => h('b', 'child') }) });
+    const count = ref(0);
+    const App = defineComponent({
+      setup: () => () => h('section', [h(FxBox, null, { default: () => h('b', { onClick: () => count.value++ }, `child ${count.value}`) })]),
+    });
     const html = await serverRender(App);
-    expect(html).not.toContain('data-fx-ssr');
-    expect(html).not.toContain('child');
+    expect(html).toMatch(/<template data-fx data-fx-ssr><\/template><div[^>]*><fluixi-boundary[^>]* data-fx-slot[^>]*><b>child 0<\/b><\/fluixi-boundary><\/div><!--fx\]-->/);
+    const el = container();
+    el.innerHTML = html;
+    const div = el.querySelector('div')!;
+    fluixi.mounts = 0;
+    const warnings = captureWarnings();
+    const app = createSSRApp(App);
+    app.mount(el);
+    await settle();
+    warnings.restore();
+    expect(warnings.messages).toEqual([]);
+    expect(fluixi.mounts).toBe(1);
+    expect(el.querySelector('div')).toBe(div);
+    expect(el.querySelectorAll('b')).toHaveLength(1);
+    expect(el.querySelector('div > fluixi-boundary[data-fx-slot] > b')!.textContent).toBe('child 0');
+    el.querySelector('b')!.click();
+    await nextTick();
+    expect(el.querySelector('b')!.textContent).toBe('child 1');
+    app.unmount();
+    expect(el.querySelector('b')).toBeNull();
+  });
+
+  it('keeps the server slot content until the component hydrates', async () => {
+    const FxBox = toVue(Box, { hydrate: 'visible' });
+    const App = defineComponent({ setup: () => () => h('div', { style: 'margin-top:200vh' }, [h(FxBox, null, { default: () => h('b', 'child') })]) });
+    const el = container();
+    el.innerHTML = await serverRender(App);
+    fluixi.mounts = 0;
+    const app = createSSRApp(App);
+    app.mount(el);
+    await settle();
+    expect(fluixi.mounts).toBe(0);
+    expect(el.querySelectorAll('b')).toHaveLength(1);
+    expect(el.querySelector('b')!.textContent).toBe('child');
+    app.unmount();
+  });
+
+  it('renders the slot with Vue context, and Fluixi inside it, on the server', async () => {
+    const FxBox = toVue(Box, { hydrate: 'load' });
+    const FxCounter = toVue(Counter, { hydrate: 'load' });
+    const Named = defineComponent({ setup: () => () => h('i', String(inject('name'))) });
+    const App = defineComponent({
+      setup() {
+        provide('name', 'from vue');
+        return () => h('section', [h(FxBox, null, { default: () => [h(Named), h(FxCounter, { label: 'in' })] })]);
+      },
+    });
+    const html = await serverRender(App);
+    expect(html).toContain('<i>from vue</i>');
+    expect(html).toMatch(/<fluixi-boundary[^>]* data-fx-slot[^>]*>.*<button[^>]*>in:0<\/button>.*<\/fluixi-boundary><\/div>/);
     const el = container();
     el.innerHTML = html;
     fluixi.mounts = 0;
@@ -118,8 +169,55 @@ describe('toVue in a Vue server render', () => {
     await settle();
     warnings.restore();
     expect(warnings.messages).toEqual([]);
-    expect(fluixi.mounts).toBe(1);
-    expect(el.querySelector(':scope > div > fluixi-boundary > b')!.textContent).toBe('child');
+    expect(fluixi.mounts).toBe(2);
+    expect(el.querySelectorAll('button')).toHaveLength(1);
+    el.querySelector('button')!.click();
+    expect(el.querySelector('button')!.textContent).toBe('in:1');
+    app.unmount();
+  });
+
+  it('gives each component its own slot when one with a slot sits in the slot of another', async () => {
+    const FxBox = toVue(Box, { hydrate: 'load' });
+    const App = defineComponent({
+      setup: () => () => h('section', [h(FxBox, null, { default: () => [h('b', 'outer'), h(FxBox, null, { default: () => h('i', 'inner') })] })]),
+    });
+    const html = await serverRender(App);
+    expect(html).toContain('<i>inner</i>');
+    const el = container();
+    el.innerHTML = html;
+    const outer = el.querySelector('div')!;
+    fluixi.mounts = 0;
+    const warnings = captureWarnings();
+    const app = createSSRApp(App);
+    app.mount(el);
+    await settle();
+    warnings.restore();
+    expect(warnings.messages).toEqual([]);
+    expect(fluixi.mounts).toBe(2);
+    // The outer markup is adopted; the slot's content, the inner component with it, renders anew.
+    expect(el.querySelector('div')).toBe(outer);
+    expect(el.querySelectorAll('div')).toHaveLength(2);
+    expect(el.querySelectorAll('b')).toHaveLength(1);
+    expect(el.querySelectorAll('i')).toHaveLength(1);
+    expect(el.querySelector('div > fluixi-boundary[data-fx-slot] > div > fluixi-boundary[data-fx-slot] > i')!.textContent).toBe('inner');
+    app.unmount();
+  });
+
+  it("sends a default slot inside a boundary's markup with container: 'boundary'", async () => {
+    const FxBox = toVue(Box, { hydrate: 'load', container: 'boundary' });
+    const App = defineComponent({ setup: () => () => h('section', [h(FxBox, null, { default: () => h('b', 'child') })]) });
+    const html = await serverRender(App);
+    expect(html).toMatch(/<fluixi-boundary [^>]*data-fx-ssr[^>]*><div[^>]*><fluixi-boundary[^>]* data-fx-slot[^>]*><b>child<\/b>/);
+    const el = container();
+    el.innerHTML = html;
+    const warnings = captureWarnings();
+    const app = createSSRApp(App);
+    app.mount(el);
+    await settle();
+    warnings.restore();
+    expect(warnings.messages).toEqual([]);
+    expect(el.querySelectorAll('b')).toHaveLength(1);
+    expect(el.querySelector('div > fluixi-boundary[data-fx-slot] > b')!.textContent).toBe('child');
     app.unmount();
   });
 

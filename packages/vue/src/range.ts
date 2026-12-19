@@ -22,9 +22,18 @@ const RANGE_CLOSE = 'fx]';
  * `data-fx-ssr` on the template when the markup is there to hydrate.
  */
 export function serverRangeVNode(html: string | undefined): VNode {
-  const open = `<${RANGE_OPEN} data-fx${html === undefined ? '' : ' data-fx-ssr'}></${RANGE_OPEN}>`;
-  return createStaticVNode(`${open}${html ?? ''}<!--${RANGE_CLOSE}-->`, 2);
+  return createStaticVNode(`${rangeOpen(html !== undefined)}${html ?? ''}<!--${RANGE_CLOSE}-->`, 2);
 }
+
+/**
+ * A server range whose markup holds Vue content: the two halves go on either side of it. Each
+ * half alone is not balanced HTML, which a server render writes as it is.
+ */
+export function serverRangeAround(before: string, after: string): [VNode, VNode] {
+  return [createStaticVNode(`${rangeOpen(true)}${before}`, 1), createStaticVNode(`${after}<!--${RANGE_CLOSE}-->`, 1)];
+}
+
+const rangeOpen = (sent: boolean) => `<${RANGE_OPEN} data-fx${sent ? ' data-fx-ssr' : ''}></${RANGE_OPEN}>`;
 
 /** Whether `node` opens a server range. */
 export function opensRange(node: Node | null): node is Element {

@@ -74,7 +74,9 @@ The default slot arrives in `props.children` as a node the component places.
 No element is added by default: the component's nodes sit between two comments among their Vue
 siblings, and Vue moves or removes them as one piece. Pass `{ container: 'boundary' }` to wrap
 them in `<fluixi-boundary>` instead. The default slot renders in a
-`<fluixi-boundary data-fx-slot>` where the component places `props.children`.
+`<fluixi-boundary data-fx-slot>` where the component places `props.children`. In a server
+render it goes out inside the component's markup; when the component hydrates, Vue renders it
+again in place.
 
 `useSignal(source)` reads a Fluixi signal or memo as a read-only Vue ref. Keep a signal shared
 with Vue in its own module: a module that creates state at its top level is reloaded in full
@@ -108,8 +110,7 @@ a `<fluixi-boundary>`.
 The props must give the same markup on the server and in the browser. These render in the
 browser only, for now:
 
-- a Fluixi component given a default slot, and a Vue component in a Fluixi page given Fluixi
-  children;
+- a Vue component in a Fluixi page given Fluixi children;
 - a Vue component in a page rendered with Fluixi's sync `renderToString`
   (`renderToStringAsync` waits for it).
 

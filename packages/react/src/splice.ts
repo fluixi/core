@@ -93,13 +93,3 @@ export function serverHtmlSpliceStream(): TransformStream<Uint8Array | string, U
     },
   });
 }
-
-/** Splits the Fluixi markup around the slot element where the component placed its children. */
-export function splitAtSlot(html: string): { before: string; after: string } | undefined {
-  const open = new RegExp(`<fluixi-boundary[^>]*\\s${SLOT_ATTRIBUTE}(?:=""|\\b)[^>]*>`).exec(html);
-  if (!open) return undefined;
-  const at = open.index + open[0].length;
-  const close = '</fluixi-boundary>';
-  if (!html.startsWith(close, at)) return undefined;
-  return { before: html.slice(0, at), after: html.slice(at) };
-}

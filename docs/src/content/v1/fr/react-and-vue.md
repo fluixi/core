@@ -156,9 +156,9 @@ Votre propre CSS ne l'est pas : là où une règle doit traverser, utilisez un s
 
 ## Limites
 
-- Un composant React ou Vue qui reçoit des enfants Fluixi, et un composant Fluixi qui reçoit un
-  slot Vue, se rendent dans le navigateur seulement, pour l'instant. Les enfants React d'un
-  composant Fluixi se rendent sur le serveur.
+- Un composant React ou Vue qui reçoit des enfants Fluixi se rend dans le navigateur seulement,
+  pour l'instant. Les enfants React et le slot par défaut Vue d'un composant Fluixi se rendent
+  sur le serveur, dans son balisage ; à l'hydratation, React ou Vue les rend à nouveau sur place.
 - Avec le `renderToString` synchrone, un composant React ou Vue se rend dans le navigateur :
   `renderToStringAsync`, qu'utilise `@fluixi/start`, l'attend.
 - Les props doivent donner le même balisage sur le serveur et dans le navigateur : pas de valeur

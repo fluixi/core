@@ -1,6 +1,6 @@
 import { createNativeElement, FOREIGN_ATTRIBUTE, type ComponentChild, getServerRender, getServerRenderForHost, insert, isHydrating, isServer, runWithoutHydration, scopeEvents, spread, waitForServer } from '@fluixi/dom';
 import { batch, effect, onCleanup, signal, untrack, type SignalHandle } from '@fluixi/reactive';
-import { createChildOwner, createContext as createReactiveContext, getOwner, readChildren, runWithOwner, type Owner } from '@fluixi/reactive/signal';
+import { createChildOwner, createContext as createReactiveContext, disposeScope, getOwner, readChildren, runWithOwner, type Owner } from '@fluixi/reactive/signal';
 import { onMount } from '../render/component.js';
 import { useContext } from '../context/context.js';
 
@@ -227,6 +227,45 @@ export function createSlot(): HTMLElement {
   const slot = document.createElement(BOUNDARY_TAG);
   slot.setAttribute(SLOT_ATTRIBUTE, '');
   return slot;
+}
+
+/** The empty slot a component's children go into in its server markup, where the host fills it. */
+export function createServerSlot(): Element {
+  const slot = createNativeElement(BOUNDARY_TAG) as Element;
+  spread({ element: slot, props: { [SLOT_ATTRIBUTE]: '' } });
+  return slot;
+}
+
+/** Splits server markup around the empty slot where the component placed its children. */
+export function splitAtSlot(html: string): { before: string; after: string } | undefined {
+  const open = new RegExp(`<${BOUNDARY_TAG}[^>]*\\s${SLOT_ATTRIBUTE}(?:=""|\\b)[^>]*>`).exec(html);
+  if (!open) return undefined;
+  const at = open.index + open[0].length;
+  if (!html.startsWith(`</${BOUNDARY_TAG}>`, at)) return undefined;
+  return { before: html.slice(0, at), after: html.slice(at) };
+}
+
+/**
+ * How long a component's server state outlives its markup, so the host can render the children
+ * that read it. Neither React nor Vue says when a request's render is over; children render after
+ * the component's own markup, a suspended React child after the shell, well within this.
+ */
+const KEEP_FOR_CHILDREN_MS = 60_000;
+
+/**
+ * The owner a component renders under on the server. A component among another one's children
+ * goes below that one's owner, so it reads the context there and goes when it goes. A component
+ * with children of its own keeps its state past the end of its string render, for those children.
+ */
+export function serverOwner(outer: ChildrenScope | null, hasChildren: boolean): Owner | null {
+  let parent: Owner | null = null;
+  outer?.watch((at) => (parent = at))();
+  if (parent) return createChildOwner(parent);
+  if (!hasChildren) return null;
+  const owner = createChildOwner(null);
+  const timer = setTimeout(() => disposeScope(owner), KEEP_FOR_CHILDREN_MS);
+  (timer as { unref?: () => void }).unref?.();
+  return owner;
 }
 
 /**
