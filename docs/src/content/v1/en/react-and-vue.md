@@ -247,7 +247,8 @@ export default function Settings() {
 
 - Without `load:`, the component hydrates with the page. With `load:`, its code is fetched when
   the strategy fires (`visible`, `idle`, `interaction`, `media`, `never`), and it then hydrates
-  the markup the server sent.
+  the markup the server sent. With `load:client` the server leaves it out entirely: see
+  [Any other library](#any-other-library).
 - Only tags are wrapped. `Panel` used as a value stays the Vue component. Passed to `Dynamic` or
   through a prop, it still renders, through `@fluixi/vue`.
 - Props are typed from the component, under `vue-tsc`, as with `fromVue`. A Vue tag also takes
@@ -355,26 +356,27 @@ The same steps apply to a library not listed here:
    page still works once it hydrates.
 
 A library that reads `window` or `document` when it is imported fails during the server render,
-and the whole page answers 500: `load:` delays the browser side only, and the server still imports
-the module. Import it in the browser only, with `ClientOnly` around a lazy import:
+and the whole page answers 500. The other `load:` strategies delay the browser side only: the
+server still imports the module. Mark the tag `load:client` and the server build leaves the module
+out; the browser loads it once the page has hydrated:
 
 ```tsx
-import { ClientOnly, lazy } from '@fluixi/core';
-import { fromReact } from '@fluixi/react';
-
-const PlacesMap = lazy(() => import('../react/places-map').then((m) => ({ default: fromReact(m.PlacesMap) })));
+import { ClientOnly } from '@fluixi/core';
+import { PlacesMap } from '../react/places-map';
 
 export default function Places() {
   return (
     <ClientOnly fallback={<p>Loading the map</p>}>
-      <PlacesMap />
+      <PlacesMap load:client />
     </ClientOnly>
   );
 }
 ```
 
-The server sends the fallback, and the browser loads the module and renders the component. Use
-`fromVue` for a Vue component.
+`ClientOnly` is only there for the placeholder: the server sends the fallback, and it stays until
+the map renders. Every use of the component in the file needs `load:client`, since an import
+without it brings the module back to the server. See
+[Loading strategies](/v1/en/load-strategies#loadclient).
 
 ## Fluixi components in a React or Vue app
 

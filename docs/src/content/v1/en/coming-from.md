@@ -78,6 +78,7 @@ route component renders on the server and hydrates in the browser; data comes in
 | `generateStaticParams`, static export | [Static generation](/v1/en/static-generation) |
 | `NEXT_PUBLIC_*` | names listed in `env.public` ([Environment](/v1/en/environment)) |
 | `'use client'` | not needed: every component runs in the browser; mark server-only files `*.server.ts` |
+| `dynamic(() => import(...), { ssr: false })` | `load:client` on the tag ([Loading strategies](/v1/en/load-strategies#loadclient)) |
 | `next/image` | [Images](/v1/en/images) |
 
 To keep code off the client, there is no `'use client'` boundary to manage. Server-only code goes

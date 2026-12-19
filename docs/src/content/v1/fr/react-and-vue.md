@@ -255,7 +255,8 @@ export default function Settings() {
 
 - Sans `load:`, le composant s'hydrate avec la page. Avec `load:`, son code est chargé quand la
   stratégie se déclenche (`visible`, `idle`, `interaction`, `media`, `never`), puis il hydrate le
-  balisage envoyé par le serveur.
+  balisage envoyé par le serveur. Avec `load:client`, le serveur le laisse entièrement de côté :
+  voir [Toute autre bibliothèque](#toute-autre-bibliothèque).
 - Seules les balises sont enveloppées. `Panel` utilisé comme valeur reste le composant Vue.
   Passé à `Dynamic` ou par une prop, il s'affiche quand même, à travers `@fluixi/vue`.
 - Les props sont typées d'après le composant, sous `vue-tsc`, comme avec `fromVue`. Une balise Vue
@@ -371,26 +372,27 @@ Les mêmes étapes valent pour une bibliothèque absente de cette page :
    choix de la bibliothèque, et la page fonctionne une fois hydratée.
 
 Une bibliothèque qui lit `window` ou `document` à l'import échoue pendant le rendu serveur, et
-toute la page répond 500 : `load:` ne retarde que le côté navigateur, le serveur importe quand même
-le module. Importez-la seulement dans le navigateur, avec `ClientOnly` autour d'un import paresseux :
+toute la page répond 500. Les autres stratégies `load:` ne retardent que le côté navigateur : le
+serveur importe quand même le module. Marquez la balise `load:client` et le build serveur laisse le
+module de côté ; le navigateur le charge une fois la page hydratée :
 
 ```tsx
-import { ClientOnly, lazy } from '@fluixi/core';
-import { fromReact } from '@fluixi/react';
-
-const PlacesMap = lazy(() => import('../react/places-map').then((m) => ({ default: fromReact(m.PlacesMap) })));
+import { ClientOnly } from '@fluixi/core';
+import { PlacesMap } from '../react/places-map';
 
 export default function Places() {
   return (
     <ClientOnly fallback={<p>Chargement de la carte</p>}>
-      <PlacesMap />
+      <PlacesMap load:client />
     </ClientOnly>
   );
 }
 ```
 
-Le serveur envoie le fallback, puis le navigateur charge le module et rend le composant. Utilisez
-`fromVue` pour un composant Vue.
+`ClientOnly` n'est là que pour le contenu d'attente : le serveur envoie le fallback, qui reste
+jusqu'au rendu de la carte. Chaque usage du composant dans le fichier demande `load:client`, car
+un import sans lui ramène le module sur le serveur. Voir
+[Stratégies de chargement](/v1/fr/load-strategies#loadclient).
 
 ## Des composants Fluixi dans une application React ou Vue
 

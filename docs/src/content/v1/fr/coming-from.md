@@ -80,6 +80,7 @@ navigateur ; les données arrivent par `routeData`.
 | `generateStaticParams`, export statique | [Génération statique](/v1/fr/static-generation) |
 | `NEXT_PUBLIC_*` | les noms listés dans `env.public` ([Environnement](/v1/fr/environment)) |
 | `'use client'` | inutile : chaque composant s'exécute dans le navigateur ; marquez les fichiers serveur `*.server.ts` |
+| `dynamic(() => import(...), { ssr: false })` | `load:client` sur la balise ([Stratégies de chargement](/v1/fr/load-strategies#loadclient)) |
 | `next/image` | [Images](/v1/fr/images) |
 
 Pour garder du code hors du client, il n'y a pas de frontière `'use client'` à gérer. Le code

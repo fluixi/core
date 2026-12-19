@@ -56,6 +56,7 @@ A template's markup is broken; the message names the element left open, at its f
 
 **`[fluixi] <file>: load:idle has no effect on <Heavy>: Heavy is used as a value here, ...`**
 **`[fluixi] <file>: load:never has no effect on <Heavy>: <Heavy> is also rendered without load: in this file, ...`**
+**`[fluixi] <file>: load:client has no effect on <Heavy>: <Heavy> is also rendered without load: in this file, ...`**
 A component deferred in one place is used eagerly (or as a value) in the same file, so its code
 ships anyway. Defer every use, or move the eager one to another file
 ([Loading strategies](/v1/en/load-strategies)).

@@ -61,6 +61,7 @@ le fichier.
 
 **`[fluixi] <file>: load:idle has no effect on <Heavy>: Heavy is used as a value here, ...`**
 **`[fluixi] <file>: load:never has no effect on <Heavy>: <Heavy> is also rendered without load: in this file, ...`**
+**`[fluixi] <file>: load:client has no effect on <Heavy>: <Heavy> is also rendered without load: in this file, ...`**
 Un composant différé à un endroit est utilisé immédiatement (ou comme valeur) dans le même fichier :
 son code part quand même. Différez chaque usage, ou déplacez l'usage immédiat dans un autre fichier
 ([Stratégies de chargement](/v1/fr/load-strategies)).

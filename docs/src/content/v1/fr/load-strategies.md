@@ -27,8 +27,9 @@ dynamique et la liaison différée.
 | `load:interaction` | À la première interaction avec le composant. |
 | `load:media` | Quand une media query correspond. |
 | `load:never` | Jamais, aucun code client. |
+| `load:client` | Dès que la page s'exécute, et jamais sur le serveur. |
 
-Le serveur rend de toute façon un composant différé en entier. Tant que son code n'est pas
+Le serveur rend un composant différé en entier, sauf avec `load:client`. Tant que son code n'est pas
 arrivé, la page garde à sa place ce que le serveur a envoyé : visible, mais pas encore
 interactif. Une fois le code chargé, le composant se rend et prend le relais. Un composant
 `load:media` dont la requête ne correspond jamais garde le contenu du serveur pour de bon. Sur une
@@ -80,6 +81,31 @@ L'affirmation que le composant n'a aucune place dans le bundle client, sortie re
 serveur uniquement. Contrairement aux autres, ce n'est pas une question de timing : elle
 n'est donc jamais rétrogradée (voir plus bas), et l'associer à une utilisation eager du
 même module est signalé comme la contradiction que c'est.
+
+### `load:client`
+
+Le pendant de `load:never` : le composant n'existe que dans le navigateur. Le build serveur
+n'importe pas son module : le serveur ne l'exécute pas, ne le rend pas et n'envoie rien à sa
+place. Dans le navigateur, le module se charge dès que la page est hydratée, et le composant se
+rend là où est la balise. Utilisez-le pour du code qui lit `window` ou `document` à l'import,
+comme beaucoup de bibliothèques de cartes, de graphiques ou d'éditeurs, qui ferait sinon échouer
+le rendu serveur.
+
+```tsx
+<PlacesMap load:client />
+```
+
+Pour un contenu d'attente pendant le chargement, placez-le dans `ClientOnly` : le serveur envoie
+le fallback, qui reste jusqu'au rendu du composant.
+
+```tsx
+<ClientOnly fallback={<p>Chargement de la carte</p>}>
+  <PlacesMap load:client />
+</ClientOnly>
+```
+
+Comme `load:never`, il n'est jamais rétrogradé, et un usage du même module sans `load:` dans le
+fichier est signalé : cet import ramènerait le module sur le serveur.
 
 ## La stratégie doit être statique
 

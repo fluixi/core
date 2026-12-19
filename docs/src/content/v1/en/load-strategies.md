@@ -27,8 +27,9 @@ the deferred binding.
 | `load:interaction` | On the first interaction with the component. |
 | `load:media` | When a media query matches. |
 | `load:never` | Never, no client code at all. |
+| `load:client` | Once the page runs, and never on the server. |
 
-The server renders a deferred component in full either way. Until its code arrives, the page
+The server renders a deferred component in full, except under `load:client`. Until its code arrives, the page
 keeps what the server sent in its place: it shows, but does not respond yet. Once the code loads
 the component renders and takes over. A `load:media` component whose query never matches keeps
 the server's content for good. In a page reached by client navigation there is no server
@@ -80,6 +81,30 @@ A statement that the component has no place in the client bundle at all, server-
 output only. Unlike the others this is not about timing, so it is never collapsed away
 (below), and pairing it with an eager usage of the same module is reported as the
 contradiction it is.
+
+### `load:client`
+
+The mirror of `load:never`: the component exists in the browser only. The server build has no
+import of its module, so the server neither runs it nor renders it, and sends nothing in its
+place. In the browser the module loads as soon as the page has hydrated, and the component renders
+where the tag is. Use it for code that reads `window` or `document` when it is imported, as many
+map, chart and editor libraries do, which would otherwise fail the server render.
+
+```tsx
+<PlacesMap load:client />
+```
+
+For a placeholder while it loads, put it in `ClientOnly`: the server sends the fallback, which
+stays until the component renders.
+
+```tsx
+<ClientOnly fallback={<p>Loading the map</p>}>
+  <PlacesMap load:client />
+</ClientOnly>
+```
+
+Like `load:never` it is never collapsed, and a use of the same module without `load:` in the file
+is reported: that import would bring the module back to the server.
 
 ## The strategy has to be static
 
