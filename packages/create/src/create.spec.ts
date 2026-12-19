@@ -149,7 +149,7 @@ describe('create-fluixi --react / --vue', () => {
   it('wires React into an SSR app: option, packages, an example wrapped and on the home page', () => {
     const out = create('--ssr', '--react');
     expect(out).toContain('React');
-    expect(read('fluixi.config.ts')).toContain(`frameworks: { react: 'src/react/**' },`);
+    expect(read('fluixi.config.ts')).toContain(`frameworks: { react: true },`);
     const pkg = JSON.parse(read('package.json'));
     expect(pkg.dependencies).toMatchObject({ '@fluixi/react': 'alpha', react: '^19', 'react-dom': '^19' });
     expect(pkg.devDependencies['@vitejs/plugin-react']).toBe('^5');
@@ -164,7 +164,7 @@ describe('create-fluixi --react / --vue', () => {
 
   it('wires both into an html`` SPA, with JSX on for the React files only', () => {
     execFileSync('node', [bin, 'app', '--spa', '--html', '--no-ui', '--no-css', '--no-auth', '--react', '--vue'], { cwd, input: '', encoding: 'utf8' });
-    expect(read('fluixi.config.ts')).toContain(`frameworks: { react: 'src/react/**', vue: true },`);
+    expect(read('fluixi.config.ts')).toContain(`frameworks: { react: true, vue: true },`);
     expect(JSON.parse(read('package.json')).dependencies['@fluixi/vue']).toBe('alpha');
     expect(read('tsconfig.json')).toContain('"jsx": "react-jsx",\n    "jsxImportSource": "react",');
     expect(read('src/vue/WaveButton.vue')).toContain(`defineEmits<{ wave: [] }>()`);

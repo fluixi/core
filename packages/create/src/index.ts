@@ -225,13 +225,13 @@ const VUE_SHIM = `declare module '*.vue' {
 function addGuests(target: string, pkg: Record<string, any>, guests: Guests, format: 'jsx' | 'html'): void {
   const react = guests === 'react' || guests === 'both';
   const vue = guests === 'vue' || guests === 'both';
-  const entries = [...(react ? [`react: 'src/react/**'`] : []), ...(vue ? ['vue: true'] : [])];
+  const entries = [...(react ? ['react: true'] : []), ...(vue ? ['vue: true'] : [])];
   const config = join(target, CONFIG);
   writeFileSync(
     config,
     readFileSync(config, 'utf8').replace(
       'export default defineConfig({',
-      `export default defineConfig({\n  // React and Vue components, wrapped with fromReact / fromVue (src/lib/guests.ts).\n  frameworks: { ${entries.join(', ')} },`,
+      `export default defineConfig({\n  // React components in src/react/, Vue's in .vue files, wrapped with fromReact / fromVue (src/lib/guests.ts).\n  frameworks: { ${entries.join(', ')} },`,
     ),
   );
 
