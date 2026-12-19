@@ -10,6 +10,7 @@ import type { IRLoadStrategy, IRNode, IRProp, IRPropKind } from '../ir/nodes.js'
 import { isLoadDirective, parseLoadDirective, LoadDirectiveError } from '../resolve/load-directive.js';
 import { isReactiveShape } from '../analyze/reactive-expr.js';
 import { shapeOf } from '../analyze/expr-shape.js';
+import { holdsMarkup } from '../analyze/holds-markup.js';
 import { analyzeStatic } from '../optimize/analyze-static.js';
 import { cleanTemplateText } from './text.js';
 import { paren } from '../analyze/paren.js';
@@ -271,6 +272,11 @@ function objectEntries(expr: Node, ctx: JsxContext): string[] | null {
   return entries;
 }
 
+/** Children that are text, or expressions with no markup anywhere inside them. */
+function isTextOnly(children: Node[]): boolean {
+  return children.every((child) => child.type === 'JSXText' || (child.type === 'JSXExpressionContainer' && !holdsMarkup(child.expression)));
+}
+
 function buildChildren(children: Node[], ctx: JsxContext): IRNode[] {
   const out: IRNode[] = [];
   for (let i = 0; i < children.length; i++) {
@@ -430,7 +436,8 @@ function buildNode(node: Node, ctx: JsxContext): IRNode {
     : undefined;
 
   const load = readLoad(node.openingElement.attributes);
-  return { kind: 'component', name: tag, props, children, ...(load ? { load } : {}), ...(at ? { at } : {}) };
+  const text = children.length > 0 && isTextOnly(node.children);
+  return { kind: 'component', name: tag, props, children, ...(text ? { textChildren: true } : {}), ...(load ? { load } : {}), ...(at ? { at } : {}) };
 }
 
 /** Build IR from a JSXElement or JSXFragment. */

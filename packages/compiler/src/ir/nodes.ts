@@ -134,6 +134,11 @@ export interface IRComponent {
    * node itself rather than the binding that places it.
    */
   bindAt?: HolePosition;
+  /**
+   * Every child is text or an expression with no markup written in it. Emitted as
+   * `TEXT_CHILDREN` in the props, for components of other frameworks.
+   */
+  textChildren?: boolean;
   /** The tag was an expression in an html template (`<${Chart}>`), not a bare name. */
   tagExpression?: boolean;
   /**

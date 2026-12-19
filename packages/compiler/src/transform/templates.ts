@@ -30,6 +30,7 @@ import { collectStyles, finishShadowStyles, type CompiledStyle, type StyleDiagno
 import { mayHaveIntrinsic, tagIntrinsics } from '../analyze/intrinsics.js';
 import { declaredNames } from '../analyze/reactive-bindings.js';
 import { DOM_CONTROL_FLOW, CORE_CONTROL_FLOW, ROUTER_COMPONENTS } from '../resolve/builtins.js';
+import { holdsMarkup } from '../analyze/holds-markup.js';
 
 interface Node {
   type: string;
@@ -253,6 +254,7 @@ function bindHole(code: string, expr: Node, edits: Edit[], keepPosition = false)
     };
   }
   if (expr.type === 'ObjectExpression') hole.object = true;
+  if (holdsMarkup(expr)) hole.markup = true;
 
   return hole;
 }

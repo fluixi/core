@@ -41,6 +41,8 @@ export interface TemplateHole {
    * separately rather than the arrow as written.
    */
   arrow?: { params: string[]; body: string; bodyReactive: boolean };
+  /** Markup is written inside it (see analyze/holds-markup.ts). */
+  markup?: boolean;
   /** Whether the hole is an object literal: `class=${{...}}` lowers to classList. */
   object?: boolean;
   /**
@@ -86,6 +88,12 @@ class Lowerer {
     if (!this.sourceFile || !this.positionAt || start == null) return undefined;
     const { line, column } = this.positionAt(start);
     return { file: this.sourceFile, line, column };
+  }
+
+  /** Text, or a hole with no markup written in it. */
+  private isText(node: TemplateNode): boolean {
+    if (node.kind === 'Text' || node.kind === 'Comment') return true;
+    return node.kind === 'Expression' && this.holes[node.hole] !== undefined && !this.holes[node.hole]!.markup;
   }
 
   private hole(i: number): TemplateHole {
@@ -243,12 +251,15 @@ class Lowerer {
     const bindAt = props.find((p) => p.at && p.reactive)?.at;
 
     const at = this.tagAt(el);
+    const children = this.lowerChildren(rest);
+    const text = children.length > 0 && rest.every((child) => this.isText(child));
 
     return {
       kind: 'component',
       name,
       props,
-      children: this.lowerChildren(rest),
+      children,
+      ...(text ? { textChildren: true } : {}),
       ...(at ? { at } : {}),
       ...(bindAt ? { bindAt } : {}),
       ...(load ? { load } : {}),

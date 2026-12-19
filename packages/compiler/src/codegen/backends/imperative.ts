@@ -134,6 +134,7 @@ function emitComponent(
   used: Set<string>,
   templates?: StaticTemplate[],
   at?: { file: string; line: number; column: number },
+  textChildren = false,
 ): string {
   used.add('createComponent');
   const spreads = props.filter((p) => p.kind === 'spread');
@@ -155,6 +156,10 @@ function emitComponent(
     bodies.push(['children', emitChildren(children, used, templates)]);
   }
   const values = plain.map(([name, value]) => `${propKey(name)}: ${value}`);
+  if (textChildren && children.length > 0) {
+    used.add('TEXT_CHILDREN');
+    values.push('[TEXT_CHILDREN]: true');
+  }
   let obj = `{ ${[...values, ...bodies.map(([name, body]) => `get ${propKey(name)}() { return ${body}; }`)].join(', ')} }`;
   // A getter is a method: `this` inside it is the props object. Written in a class method
   // (a custom element's render), `title={() => this.name}` then read the props, not the
@@ -284,7 +289,7 @@ function emitNode(node: IRNode, used: Set<string>, templates?: StaticTemplate[])
       // No reactive prop means no `bindAt`, which is most tags. The insert that places the
       // subtree still has to report somewhere, and the tag itself is where it was written , 
       // without this it reports whatever the runtime stack says, a line in the compiled file.
-      return markBind(emitComponent(node.name, node.props, node.children, used, templates, node.at), node.bindAt ?? node.at);
+      return markBind(emitComponent(node.name, node.props, node.children, used, templates, node.at, node.textChildren), node.bindAt ?? node.at);
 
     case 'element': {
       // A static subtree is parsed once into a <template> and cloned per instance:

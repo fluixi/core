@@ -86,6 +86,13 @@ function refuseReactElement(Comp: (props?: any) => any, out: unknown): unknown {
   return out;
 }
 
+/**
+ * Set by the compiler on the props of a component whose children are only text and expressions
+ * with no markup written in them. A component of another framework reads those children on the
+ * server too, and when they come out as text, renders them as its own.
+ */
+export const TEXT_CHILDREN: unique symbol = Symbol.for('fluixi.textChildren') as never;
+
 /** In development, a component object no adapter took: named, with the package that adapts it. */
 function refuseUnadapted(value: object): void {
   const known = UNADAPTED.find((entry) => entry.looksLike(value as Record<string, unknown>));
