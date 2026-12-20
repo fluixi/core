@@ -1,5 +1,20 @@
 # @fluixi/template-runtime
 
+## 1.0.0-alpha.121
+
+### Patch Changes
+
+- Updated dependencies [30b1139]
+- Updated dependencies [b4d2be8]
+- Updated dependencies [29f76fa]
+- Updated dependencies [ff98a1a]
+- Updated dependencies [ba84c18]
+- Updated dependencies [dec32e4]
+- Updated dependencies [ffa1a5e]
+- Updated dependencies [c4a6cb5]
+  - @fluixi/compiler@1.0.0-alpha.121
+  - @fluixi/template-parser@1.0.0-alpha.121
+
 ## 1.0.0-alpha.120
 
 ### Patch Changes

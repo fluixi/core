@@ -1,5 +1,7 @@
 # @fluixi/devtools
 
+## 1.0.0-alpha.121
+
 ## 1.0.0-alpha.120
 
 ## 1.0.0-alpha.119

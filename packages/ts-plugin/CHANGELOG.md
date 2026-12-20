@@ -1,5 +1,25 @@
 # @fluixi/ts-plugin
 
+## 1.0.0-alpha.121
+
+### Minor Changes
+
+- e8da699: The editor plugin now reports diagnostic `FX9202` on a React file without a JSX line and offers a quick-fix to add one, and `frameworks.react` is read with start's conventions, enabling the unwrapped React tag check.
+- 29f76fa: React components from `frameworks.react` files or its packages can now be used directly as tags in Fluixi files, with the compiler automatically wrapping them, `load:` on them working, JSX types accepting their props, and the TypeScript plugin offering a quick-fix to wrap unwrapped React tags. `frameworks.vue.packages` does the same for Vue packages, and tags in `html` templates are wrapped like JSX.
+
+### Patch Changes
+
+- Updated dependencies [30b1139]
+- Updated dependencies [b4d2be8]
+- Updated dependencies [29f76fa]
+- Updated dependencies [ff98a1a]
+- Updated dependencies [ba84c18]
+- Updated dependencies [dec32e4]
+- Updated dependencies [ffa1a5e]
+- Updated dependencies [c4a6cb5]
+  - @fluixi/compiler@1.0.0-alpha.121
+  - @fluixi/template-parser@1.0.0-alpha.121
+
 ## 1.0.0-alpha.120
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @fluixi/reactive
 
+## 1.0.0-alpha.121
+
+### Patch Changes
+
+- 4bdccd1: A memo that was disposed before being read now returns its value when read later instead of undefined.
+
 ## 1.0.0-alpha.120
 
 ### Patch Changes

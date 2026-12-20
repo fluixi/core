@@ -1,5 +1,30 @@
 # @fluixi/kettlejs
 
+## 1.0.0-alpha.121
+
+### Minor Changes
+
+- d0bcf79: `toReact` and `toVue` components inside the React children or Vue slot of another one now read its Fluixi context and mount where it reads its children, mounting again when it reads them again.
+- 3f584de: The boundary a guest places a component's children in now carries `data-fx-slot` in the browser, as it already did in the server HTML of `toReact`, and new `createSlot` and `SLOT_ATTRIBUTE` exports are available from `@fluixi/core/interop`.
+- 73ed25b: ActionForm and `@fluixi-ui/form` now post to the current page using a `?_action=<name>` query (with `_args` for `with`). When JavaScript has not loaded, the server runs the action and renders the page with the submission result or error that `useSubmission` can read. Only same-site posts are allowed (other posts receive a 403), and `redirect()` in the action navigates the browser to a site-internal path. `action.url` now reflects the page address instead of the action name.
+- 003ed3c: A React or Vue component placed inside the Fluixi children of another component of its framework now renders into that outer tree as a portal/teleport, allowing React context and Vue provide/inject to reach it, and `toReact` and `toVue` pass the host app's context down.
+- 9b3068c: `fromReact` and `fromVue` no longer accept a `hydrate` option; a guest hydrates with the page and you can defer it by adding `load:visible` or `load:idle` on its tag. `toReact` and `toVue` keep their `hydrate` option.
+- ffa1a5e: Each top-level root now receives a unique prefix for `useId` ids, ensuring that two React or Vue guests on one page generate distinct ids on the server and during hydration, and the renderer receives this id in mount options and as the fourth argument of `renderToString`.
+- b4d2be8: New `load:client` strategy: it loads the component only in the browser after hydration, preventing server-side rendering or import and reporting a use of the same module without `load:` in the same file.
+- c8e4b50: `toReact` now waits during a streamed React render for server-side asynchronous guest frameworks so their markup is included in the server HTML. Adds `renderForHostAsync` to `@fluixi/core/interop` and `getServerRenderForHost` to `@fluixi/dom`; a synchronous `renderToString` still renders such components on the client.
+- 685a248: `Show` and `Match` now type-check child functions and the `when` value, causing incorrect calls like `(done) => done().guest` to be a type error instead of a runtime error, while still accepting children passed via props. `ShowProps` now takes one type parameter.
+- dec32e4: A React or Vue component whose children are only text now renders on the server and receives that text as its children (React) or default slot (Vue), with the compiler marking those children using the new `TEXT_CHILDREN` symbol from `@fluixi/dom`. Children with markup still render in the browser only.
+- c4a6cb5: A component imported from a `.vue` file now works directly as a tag in a Fluixi file, with the compiler adding `fromVue`. With `load:`, its code is fetched when the strategy fires and it hydrates the server markup, while other references remain the Vue component. `deferred()` gains `adapt`, and renders an object export through `createComponent`.
+- c4a6cb5: `fromReact`, `fromVue`, `toReact` and `toVue` now hydrate as soon as the page runs by default, and you can pass `hydrate: 'idle'` to retain the previous idle-time behavior.
+
+### Patch Changes
+
+- 003ed3c: `fromReact` and `fromVue` now read Fluixi children through `readChildren`, so an `ErrorBoundary` among them no longer rebuilds in a loop when a guest inside it fails.
+- 2098201: A load: component whose code arrives after the page hydrated now takes over the server nodes it kept instead of rendering new ones, preserving focus, scroll and form state, and a React or Vue guest inside hydrates instead of mounting again.
+- e300bc7: `@fluixi/core/interop` now includes `createServerSlot`, `splitAtSlot` and `serverOwner` for adapters that render a component's children on the server.
+- 813de3c: load:visible now watches every element with a box, looking through display: contents wrappers, and React and Vue boundaries share the same trigger, with the @utilsbi/dom dependency removed.
+- 003ed3c: `toVue` server render now sends the Fluixi markup among the Vue siblings, opened by `<template data-fx>` and closed by a comment without a `<fluixi-boundary>`, and `whenTriggered` now accepts a list of nodes.
+
 ## 1.0.0-alpha.120
 
 ### Minor Changes
