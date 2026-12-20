@@ -296,10 +296,46 @@ export function setDynamicClassList(element: Element, accessor: any): void {
     setClassList(element, accessor, []);
     return;
   }
+  let prev: Record<string, unknown> | null = null;
   createRenderEffect(() => {
     if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment())) reportReactiveBinding(element, 'attribute', 'class', accessor);
-    setClassList(element, accessor());
+    prev = updateClassList(element, accessor(), prev);
   });
+}
+
+/**
+ * Apply a class map against the one applied before: only a class whose state changed is
+ * touched, and a class whose key left the map is removed. The first run has no previous map
+ * and applies every key, so a `false` still removes a class the markup set.
+ */
+function updateClassList(element: Element, value: unknown, prev: Record<string, unknown> | null): Record<string, unknown> | null {
+  const next = value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
+  // The same object again was changed in place: nothing to compare it with, so apply it whole.
+  if (next === prev) prev = null;
+  if (prev) {
+    for (const name in prev) {
+      if (prev[name] && (!next || !(name in next))) toggleClasses(element, name, false);
+    }
+  }
+  if (next) {
+    for (const name in next) {
+      const on = !!next[name];
+      if (prev && on === !!prev[name] && name in prev) continue;
+      // Nothing to remove from an element without classes: the common first run of a row.
+      if (!on && !prev && !element.hasAttribute('class')) continue;
+      toggleClasses(element, name, on);
+    }
+  }
+  return next;
+}
+
+/** A class map key may hold several names separated by spaces. */
+function toggleClasses(element: Element, key: string, on: boolean): void {
+  if (!/\s/.test(key)) {
+    if (key) element.classList.toggle(key, on);
+    return;
+  }
+  for (const name of key.split(/\s+/)) if (name) element.classList.toggle(name, on);
 }
 
 export function spread(options: SpreadOptions): () => void {
