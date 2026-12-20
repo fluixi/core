@@ -537,9 +537,12 @@ function reconcileArrays(
   // had just been applied: `cloneNode` copies attributes but not the event-handler
   // properties, so an element built from a template lost its handlers the moment it was
   // inserted as part of an array. Moving it out of the fragment is exactly right.
+  //
+  // `!= null`: a DOM implementation outside the browser (undom-ng, under NativeScript) leaves a
+  // detached node's parentNode undefined.
   for (let i = 0; i < b.length; i++) {
     const owner = b[i].parentNode;
-    if (owner !== null && owner !== parent && owner.nodeType !== 11) {
+    if (owner != null && owner !== parent && owner.nodeType !== 11) {
       b = b.slice();
       b[i] = b[i].cloneNode(true) as Node;
     }
