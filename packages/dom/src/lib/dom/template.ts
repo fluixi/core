@@ -76,7 +76,16 @@ export function templateNode(
       return stampPositions(node, at);
     }
   }
-  return stampPositions(cloneTemplate(createTemplate(html, isSVG), isSVG).firstChild as Node, at);
+  return stampPositions(cloneRoot(html, isSVG), at);
+}
+
+/**
+ * A copy of a template's root element, owned by the page's document. Imported from the root
+ * itself: importing the whole fragment built a fragment per call only to take its first child.
+ */
+function cloneRoot(html: string, isSVG: boolean): Node {
+  const parsed = createTemplate(html, isSVG).content.firstChild!;
+  return copyIntoDocument(isSVG ? parsed.firstChild! : parsed);
 }
 
 /**
@@ -84,11 +93,7 @@ export function templateNode(
  * cloned per call. Code compiled to render on the server or hydrate uses `templateNode`.
  */
 export function template(html: string): (at?: TemplatePositions) => Node {
-  let parsed: HTMLTemplateElement | undefined;
-  return (at) => {
-    parsed ??= createTemplate(html);
-    return stampPositions(copyIntoDocument(parsed.content.firstChild!), at);
-  };
+  return (at) => stampPositions(cloneRoot(html, false), at);
 }
 
 /**

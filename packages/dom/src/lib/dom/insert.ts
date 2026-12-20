@@ -160,20 +160,7 @@ export function insert(
     marker = createTextNode('', true);
     if (!anchorAtCursor) parent.appendChild(marker);
   }
-  const placeAnchor = () => {
-    if (!anchorAtCursor || marker!.parentNode) return;
-    const next = hydration.cursor;
-    parent.insertBefore(marker!, next && next.parentNode === parent ? next : null);
-  };
-
   let current: Node | Node[] | null = init ?? null;
-  const isReactiveArray = (element: any) => {
-    return Array.isArray(element) && element.some((v: any) => typeof v === 'function');
-  };
-  const normalizeAccessor = (accessor: any): Accessor<any> => {
-     if(typeof accessor === 'function') return accessor;
-    return ()=>accessor;
-  };
 
   if (typeof accessor !== 'function' && !isReactiveArray(accessor)) {
     _insertDepth++;
@@ -187,19 +174,30 @@ export function insert(
     } finally {
       _insertDepth--;
     }
-    placeAnchor();
+    if (anchorAtCursor) placeAnchor(parent, marker!);
     return () => current;
   }
 
   const dispose = _createInsertEffect(
-    normalizeAccessor(accessor),
+    typeof accessor === 'function' ? accessor : () => accessor,
     parent,
     marker,
     current,
     (v) => { current = v; }
   );
-  placeAnchor();
+  if (anchorAtCursor) placeAnchor(parent, marker!);
   return () => { dispose?.(); return current; };
+}
+
+function isReactiveArray(element: unknown): boolean {
+  return Array.isArray(element) && element.some((v) => typeof v === 'function');
+}
+
+/** A hydrating slot's own anchor, placed before the next node no slot has claimed. */
+function placeAnchor(parent: Node, marker: Node): void {
+  if (marker.parentNode) return;
+  const next = hydration.cursor;
+  parent.insertBefore(marker, next && next.parentNode === parent ? next : null);
 }
 
 /**
