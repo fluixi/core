@@ -1,5 +1,30 @@
 # @fluixi/start
 
+## 1.0.0-alpha.121
+
+### Minor Changes
+
+- 83b0f29: Packages listed in `frameworks.react.packages` or `frameworks.vue.packages` are now bundled for the server, so libraries that import their own CSS render on the server without `ssrNoExternal`.
+- 73ed25b: ActionForm and `@fluixi-ui/form` now post to the current page using a `?_action=<name>` query (with `_args` for `with`). When JavaScript has not loaded, the server runs the action and renders the page with the submission result or error that `useSubmission` can read. Only same-site posts are allowed (other posts receive a 403), and `redirect()` in the action navigates the browser to a site-internal path. `action.url` now reflects the page address instead of the action name.
+- ffa1a5e: `setupReactRoots(Component)` now places the app's providers around every React root, `setupVueApps(fn)` now runs on every Vue app for `app.use(vuetify)`, start now registers `src/react.setup.tsx` and `src/vue.setup.ts` when present (or `frameworks.<name>.setup`, and `setup: false` turns that off), and `frameworks: { react: true }` now takes React's files from `src/react/`.
+- e8da699: The dev server now automatically inserts `/** @jsxImportSource react */` into React `.tsx` and `.jsx` files that do not set their JSX source, when it starts and as files are added or changed (never at build), and you can disable this by setting `frameworks.react.jsxHeader` to `false`.
+- 29f76fa: React components from `frameworks.react` files or its packages can now be used directly as tags in Fluixi files, with the compiler automatically wrapping them, `load:` on them working, JSX types accepting their props, and the TypeScript plugin offering a quick-fix to wrap unwrapped React tags. `frameworks.vue.packages` does the same for Vue packages, and tags in `html` templates are wrapped like JSX.
+- ffa1a5e: Whether an import is a React or Vue guest is now decided on the file Vite resolves it to, so aliases like `@/components` and packages with only import exports are wrapped, and `~/` resolves to `src/` in every start app; a `~/*` entry in tsconfig paths replaces it.
+
+### Patch Changes
+
+- 7fdcb51: tsconfig paths now resolve correctly when a string holds `/*`, as `@/*` in paths and `src/**/*.ts` in include do; such a tsconfig no longer loses its aliases.
+- Updated dependencies [30b1139]
+- Updated dependencies [b4d2be8]
+- Updated dependencies [29f76fa]
+- Updated dependencies [ff98a1a]
+- Updated dependencies [ba84c18]
+- Updated dependencies [dec32e4]
+- Updated dependencies [ffa1a5e]
+- Updated dependencies [c4a6cb5]
+  - @fluixi/compiler@1.0.0-alpha.121
+  - @fluixi/vite-plugin@1.0.0-alpha.121
+
 ## 1.0.0-alpha.120
 
 ### Minor Changes

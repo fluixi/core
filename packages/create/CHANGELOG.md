@@ -1,5 +1,13 @@
 # @fluixi/create
 
+## 1.0.0-alpha.121
+
+### Patch Changes
+
+- 83b0f29: The deploy adapter comment in generated `fluixi.config.ts` now reads correctly.
+- ffa1a5e: New apps now declare `~/*` in tsconfig and import their guests through it, and the config enables React with `react: true`.
+- 9b3068c: The React and Vue example buttons now use `load:visible` on their tags instead of the wrappers' hydrate option.
+
 ## 1.0.0-alpha.120
 
 ### Minor Changes

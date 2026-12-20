@@ -1,5 +1,25 @@
 # @fluixi/cli
 
+## 1.0.0-alpha.121
+
+### Minor Changes
+
+- 0cba074: `fluixi add shadcn` now sets up shadcn/ui in a React and Tailwind v4 app with a `components.json` placing components in `src/react/ui`, the theme in the stylesheet and dark mode on `data-theme`; `npx shadcn@latest add` works from then on.
+- e8da699: `fluixi check` now reports React files missing a JSX line and `fluixi check --fix` adds the line, and the help output now lists the `add shadcn` command and the `check --fix` option.
+
+### Patch Changes
+
+- Updated dependencies [83b0f29]
+- Updated dependencies [73ed25b]
+- Updated dependencies [ffa1a5e]
+- Updated dependencies [e8da699]
+- Updated dependencies [e8da699]
+- Updated dependencies [29f76fa]
+- Updated dependencies [7fdcb51]
+- Updated dependencies [ffa1a5e]
+  - @fluixi/start@1.0.0-alpha.121
+  - @fluixi/ts-plugin@1.0.0-alpha.121
+
 ## 1.0.0-alpha.120
 
 ### Patch Changes

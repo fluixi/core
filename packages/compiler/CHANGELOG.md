@@ -1,5 +1,22 @@
 # @fluixi/compiler
 
+## 1.0.0-alpha.121
+
+### Minor Changes
+
+- 30b1139: `use server` at the top of a file now marks all exported functions as server-only, providing only stubs in the browser while keeping imports and helpers on the server, and a commented `use server` is ignored.
+- b4d2be8: New `load:client` strategy: it loads the component only in the browser after hydration, preventing server-side rendering or import and reporting a use of the same module without `load:` in the same file.
+- 29f76fa: React components from `frameworks.react` files or its packages can now be used directly as tags in Fluixi files, with the compiler automatically wrapping them, `load:` on them working, JSX types accepting their props, and the TypeScript plugin offering a quick-fix to wrap unwrapped React tags. `frameworks.vue.packages` does the same for Vue packages, and tags in `html` templates are wrapped like JSX.
+- dec32e4: A React or Vue component whose children are only text now renders on the server and receives that text as its children (React) or default slot (Vue), with the compiler marking those children using the new `TEXT_CHILDREN` symbol from `@fluixi/dom`. Children with markup still render in the browser only.
+- ffa1a5e: Whether an import is a React or Vue guest is now decided on the file Vite resolves it to, so aliases like `@/components` and packages with only import exports are wrapped, and `~/` resolves to `src/` in every start app; a `~/*` entry in tsconfig paths replaces it.
+- c4a6cb5: A component imported from a `.vue` file now works directly as a tag in a Fluixi file, with the compiler adding `fromVue`. With `load:`, its code is fetched when the strategy fires and it hydrates the server markup, while other references remain the Vue component. `deferred()` gains `adapt`, and renders an object export through `createComponent`.
+
+### Patch Changes
+
+- ff98a1a: `Link`, `Outlet`, `Router`, and `Redirect` now resolve from the router even when a catch-all resolve pattern is used, so they load without an explicit import.
+- ba84c18: Vue components imported from `.vue` files and used as tags in `html` templates now render and hydrate, with the compiler inserting the `@fluixi/vue` import that registers the adapter; the package no longer declares itself free of side effects.
+  - @fluixi/template-parser@1.0.0-alpha.121
+
 ## 1.0.0-alpha.120
 
 ### Patch Changes

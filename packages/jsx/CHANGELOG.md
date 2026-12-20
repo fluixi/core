@@ -1,5 +1,17 @@
 # @fluixi/jsx-runtime
 
+## 1.0.0-alpha.121
+
+### Minor Changes
+
+- b4d2be8: New `load:client` strategy: it loads the component only in the browser after hydration, preventing server-side rendering or import and reporting a use of the same module without `load:` in the same file.
+- 29f76fa: React components from `frameworks.react` files or its packages can now be used directly as tags in Fluixi files, with the compiler automatically wrapping them, `load:` on them working, JSX types accepting their props, and the TypeScript plugin offering a quick-fix to wrap unwrapped React tags. `frameworks.vue.packages` does the same for Vue packages, and tags in `html` templates are wrapped like JSX.
+- c4a6cb5: A Vue component used as a JSX tag now accepts its defined props, emits as `on*` props, and children, while `key` and `ref` are not supported; plain TypeScript treats `.vue` files as having any props and vue-tsc provides the correct typings.
+
+### Patch Changes
+
+- 83b0f29: A Vue component used as a tag now accepts DOM listeners like `onClick` and global attributes such as `id`, `title`, `role`, `aria-*`, and `data-*`, while still enforcing declared prop types.
+
 ## 1.0.0-alpha.120
 
 ## 1.0.0-alpha.119

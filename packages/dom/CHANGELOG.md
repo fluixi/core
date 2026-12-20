@@ -1,5 +1,25 @@
 # @fluixi/dom
 
+## 1.0.0-alpha.121
+
+### Minor Changes
+
+- 003ed3c: `hydrateRange(code, { start, end })` hydrates the server nodes between two markers in a parent another framework owns, with keys indexed from the range alone.
+- 2098201: New `hydrateNodes(nodes, build)` builds what `build` returns over server nodes still in the page after its hydration, under the current owner, using keys from those nodes only.
+- c8e4b50: `toReact` now waits during a streamed React render for server-side asynchronous guest frameworks so their markup is included in the server HTML. Adds `renderForHostAsync` to `@fluixi/core/interop` and `getServerRenderForHost` to `@fluixi/dom`; a synchronous `renderToString` still renders such components on the client.
+- 685a248: `Show` and `Match` now type-check child functions and the `when` value, causing incorrect calls like `(done) => done().guest` to be a type error instead of a runtime error, while still accepting children passed via props. `ShowProps` now takes one type parameter.
+- dec32e4: A React or Vue component whose children are only text now renders on the server and receives that text as its children (React) or default slot (Vue), with the compiler marking those children using the new `TEXT_CHILDREN` symbol from `@fluixi/dom`. Children with markup still render in the browser only.
+- c4a6cb5: The new `registerComponentAdapter` lets `createComponent` render a component object of another framework through the registered adapter, and `@fluixi/vue` registers one on load so a Vue component passed to Dynamic or via a prop renders, while in development a Vue component without an adapter throws an error naming `@fluixi/vue`.
+
+### Patch Changes
+
+- 3c63e33: The reactive `classList` now removes a class when its key leaves the map and only updates classes whose state changed. Creating elements from templates is about 14% faster on 1,000 rows, and the runtime is slightly smaller.
+- 9275946: mount() now builds its tree with hydration off, so a tree mounted while a hydration runs no longer claims the parent's server nodes, warns of a mismatch and rebuilds them.
+- 991d79c: The server render now finds the request from the render's owner, so code after an await retains request context and concurrent renders stay separate.
+- 29f76fa: A development error now occurs when a React component renders as a Fluixi component without a wrapper, naming the component and the fix.
+- 6d5f7cd: A spread prop whose DOM property is getter-only now sets the attribute instead of throwing.
+- d3ad35a: A streamed Suspense boundary now waits for the Vue or React components rendered in it before it is sent.
+
 ## 1.0.0-alpha.120
 
 ### Minor Changes

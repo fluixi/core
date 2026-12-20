@@ -1,6 +1,6 @@
 {
   "name": "@fluixi/example-ui-libraries",
-  "version": "0.0.1-alpha.1",
+  "version": "0.0.1-alpha.2",
   "private": true,
   "type": "module",
   "description": "React and Vue component libraries inside a Fluixi app: Recharts, Radix UI, react-select, Headless UI, vue-chartjs.",
