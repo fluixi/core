@@ -27,7 +27,8 @@ user.mutate(v);  // fixe la valeur directement (une mise à jour optimiste)
 
 Le premier argument est une **source** réactive : quand elle change, la fonction de chargement se
 relance avec la nouvelle valeur, et une requête plus récente l'emporte sur une plus ancienne encore
-en cours. Omettez-la pour charger une seule fois.
+en cours. Omettez-la pour charger une seule fois. Seuls la source
+et `refetch()` lancent un chargement : un signal lu dans la fonction de chargement n'en lance pas.
 
 Les données dont une page a besoin avant de s'afficher vont dans le `routeData` de la route
 ([Le routage](/v1/fr/routing)) ; une ressource sert aux données qu'un composant charge pour
@@ -59,6 +60,32 @@ function UserCard(props: { id: string }) {
 
 Changer `props.id` charge le nouvel utilisateur, et l'emplacement s'affiche à nouveau jusqu'à son
 arrivée.
+
+## Charger plus tard
+
+Une ressource dont la source vaut `false`, `null` ou `undefined` ne charge rien. C'est ainsi qu'on
+attend un clic, un onglet ou une valeur encore inconnue :
+
+```tsx
+function Comments(props: { postId: string }) {
+  const open = $signal(false);
+  const comments = $resource(() => open() && props.postId, loadComments);
+
+  return (
+    <section>
+      <button onClick={() => open.set(true)}>Afficher les commentaires</button>
+      <Show when={open()}>
+        <Suspense fallback={<p>Chargement...</p>}>
+          <For each={comments()}>{(comment) => <p>{comment.text}</p>}</For>
+        </Suspense>
+      </Show>
+    </section>
+  );
+}
+```
+
+D'ici là, `state` vaut `'unresolved'`, `loading` vaut `false` et la valeur est `undefined`. N'affichez
+« aucun résultat » qu'une fois `state` à `'ready'`.
 
 ## Suspense : ce qui s'affiche pendant le chargement
 

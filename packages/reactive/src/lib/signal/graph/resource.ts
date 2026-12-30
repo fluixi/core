@@ -15,6 +15,7 @@ import { SuspenseContext } from './suspense.js';
 import {
   createSignal,
   createEffect,
+  createMemo,
   batch,
   untrack,
   onCleanup,
@@ -48,8 +49,6 @@ export type ResourceReturn<T> = [
   },
   actions: ResourceActions<T>,
 ];
-
-const UNSET = Symbol();
 
 /**
  * createResource(fetcher, options?) or createResource(source, fetcher, options?).
@@ -117,16 +116,15 @@ export function createResource<T, S = true>(
   );
   const [promise, setPromise] = createSignal<Promise<T> | undefined>(undefined, { equals: false });
   const [track, trigger] = createSignal(undefined, { equals: false });
+  // A source that runs again with the same key must leave the load in flight alone, so the
+  // effect follows the key and not what the source reads.
+  const key = createMemo(s, undefined, { internal: true });
   G.hot = hot;
 
-  let prevKey: S | typeof UNSET = UNSET;
-  let manualRefetch = false;
-
   createEffect(() => {
-    const val = s();
+    const val = key();
     track();
     if (val === false || val === null || val === undefined) {
-      prevKey = UNSET;
       batch(() => {
         setState('unresolved');
         setPromise(undefined);
@@ -134,10 +132,6 @@ export function createResource<T, S = true>(
       });
       return;
     }
-    const isManual = manualRefetch;
-    manualRefetch = false;
-    if (prevKey !== UNSET && (val as unknown) === prevKey && !isManual) return;
-    prevKey = val;
     if (skipFirstFetch) {
       skipFirstFetch = false;
       return; // seeded: source tracked, but no first fetch (no flash on hydration)
@@ -154,7 +148,9 @@ export function createResource<T, S = true>(
       setError(undefined);
     });
     try {
-      const res = fetcher(val, { value: currentValue, refetching: isRefreshing });
+      // Untracked: only the source and `refetch` start a load. A signal the fetcher reads would
+      // run this effect again and drop the result on its way.
+      const res = untrack(() => fetcher(val, { value: currentValue, refetching: isRefreshing }));
       if (isPromise(res)) {
         setPromise(res as Promise<T>);
         if (keepValue) trackTransitionLoad(res as Promise<T>);
@@ -226,10 +222,7 @@ export function createResource<T, S = true>(
     resource,
     {
       mutate: setValue as ResourceActions<T>['mutate'],
-      refetch: () => {
-        manualRefetch = true;
-        trigger(undefined);
-      },
+      refetch: () => void trigger(undefined),
     },
   ];
 }

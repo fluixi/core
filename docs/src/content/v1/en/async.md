@@ -26,6 +26,7 @@ user.mutate(v);  // set the value directly (an optimistic update)
 
 The first argument is a reactive **source**: whenever it changes, the fetcher runs again with the
 new value, and a newer fetch wins over an older one still in flight. Omit it to fetch once.
+Only the source and `refetch()` start a fetch: a signal read inside the fetcher does not.
 
 Data a page needs before it shows belongs in the route's `routeData`
 ([Routing](/v1/en/routing)); a resource is for data a component loads for itself.
@@ -54,6 +55,32 @@ function UserCard(props: { id: string }) {
 ```
 
 Changing `props.id` fetches the new user, and the skeleton shows again until it arrives.
+
+## Loading later
+
+A resource whose source is `false`, `null` or `undefined` does not fetch. Use it to wait for a click,
+a tab, or a value that is not known yet:
+
+```tsx
+function Comments(props: { postId: string }) {
+  const open = $signal(false);
+  const comments = $resource(() => open() && props.postId, loadComments);
+
+  return (
+    <section>
+      <button onClick={() => open.set(true)}>Show comments</button>
+      <Show when={open()}>
+        <Suspense fallback={<p>Loading...</p>}>
+          <For each={comments()}>{(comment) => <p>{comment.text}</p>}</For>
+        </Suspense>
+      </Show>
+    </section>
+  );
+}
+```
+
+Until then `state` is `'unresolved'`, `loading` is `false` and the value is `undefined`. Show "nothing
+found" only once `state` is `'ready'`.
 
 ## Suspense: what shows while loading
 
