@@ -43,6 +43,8 @@ export interface Owner {
   /** Set once disposeOwner has torn this scope down; guards deferred work (e.g. a
    * queued onMount) from running against, and resurrecting, a dead owner. */
   disposed?: boolean;
+  /** Roots in `owned` disposed on their own since it was last compacted. */
+  released?: number;
   /**
    * The computation whose run made this scope: running it again may dispose the scope, so a
    * flush settles it before the effects inside.
@@ -224,15 +226,31 @@ export function onCleanup(fn: () => void): void {
 // permanently, only the effect's own owner survives a re-run.
 function disposeOwner(owner: Owner, final = true): void {
   if (owner.disposed) return;
-  if (owner.owned) {
-    for (let i = owner.owned.length - 1; i >= 0; i--) disposeOwner(owner.owned[i]);
+  const owned = owner.owned;
+  if (owned) {
+    for (let i = owned.length - 1; i >= 0; i--) disposeOwner(owned[i]);
     owner.owned = null;
+    owner.released = 0;
   }
   if (owner.cleanups) {
     for (let i = owner.cleanups.length - 1; i >= 0; i--) owner.cleanups[i]();
     owner.cleanups = null;
   }
   if (final) owner.disposed = true;
+}
+
+/**
+ * Forget a root disposed on its own. Its parent kept every one until its own end: a list that
+ * lives as long as the page held a scope for each row it ever showed. Compacted once half are
+ * dead, since looking each one up would make clearing a list quadratic.
+ */
+function releaseRoot(root: Owner): void {
+  const parent = root.parent;
+  if (!parent?.owned) return;
+  parent.released = (parent.released ?? 0) + 1;
+  if (parent.released * 2 < parent.owned.length) return;
+  parent.owned = parent.owned.filter((owner) => !owner.disposed);
+  parent.released = 0;
 }
 
 /**
@@ -245,7 +263,11 @@ export function createRoot<T>(fn: (dispose: () => void) => T): T {
   const prev = G.owner;
   G.owner = owner;
   try {
-    return untrack(() => fn(() => disposeOwner(owner)));
+    return untrack(() => fn(() => {
+      if (owner.disposed) return;
+      disposeOwner(owner);
+      releaseRoot(owner);
+    }));
   } finally {
     G.owner = prev;
   }
