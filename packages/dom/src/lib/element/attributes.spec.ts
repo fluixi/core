@@ -25,6 +25,12 @@ describe('event handler types', () => {
     expectTypeOf<EventOf<ButtonHTMLAttributes['onClick']>['target']>().toExtend<Element>();
   });
 
+  it('are the same on a tag as on its attributes', () => {
+    type Click = EventOf<IntrinsicElements['button']['onClick']>;
+    expectTypeOf<Click>().not.toBeAny();
+    expectTypeOf<Click['currentTarget']>().toExtend<HTMLButtonElement>();
+  });
+
   it('accept a handler written for the plain event', () => {
     expectTypeOf<(event: MouseEvent) => void>().toExtend<NonNullable<ButtonHTMLAttributes['onClick']>>();
   });

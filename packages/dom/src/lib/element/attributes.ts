@@ -1292,9 +1292,10 @@ export type FxElement = ComponentChild;
  * On a tag, `ref={el}` also takes a variable: the compiler assigns the element to it. Only here,
  * not in the attribute interfaces components extend, where a ref is forwarded and has to stay a
  * callback or an object.
+ * A key remap and no `Omit`, which folds `onClick` into the `on${string}` index: its event would be `any`.
  */
 type TagRef<A> = A extends { ref?: infer R }
-  ? Omit<A, 'ref'> & { ref?: R | (Extract<R, (el: never) => void> extends (el: infer E) => void ? E : never) }
+  ? { [K in keyof A as K extends 'ref' ? never : K]: A[K] } & { ref?: R | (Extract<R, (el: never) => void> extends (el: infer E) => void ? E : never) }
   : A;
 
 /**
