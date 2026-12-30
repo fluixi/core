@@ -73,7 +73,7 @@ Bundle size of a counter app built with Vite:
 | Build | gzip |
 | --- | ---: |
 | Browser only | 5.6 KB |
-| Server-rendered and hydrated | 8.5 KB |
+| Server-rendered and hydrated | 8.1 KB |
 | As a custom element | 8.8 KB |
 
 Keyed rows, compared with Solid (lower is better):
