@@ -154,7 +154,8 @@ describe('fromReact', () => {
   it('leaves nothing behind after 1000 mounts and disposes', async () => {
     for (let round = 0; round < 10; round++) {
       const trees = Array.from({ length: 100 }, () => renderFx(() => fx(FxCard, {})));
-      await settle();
+      // React runs effects when it gets to them: disposed sooner, a tree never counts a mount.
+      await vi.waitFor(() => expect(react.mounts).toBe((round + 1) * 100));
       for (const tree of trees) {
         tree.dispose();
         tree.el.remove();
