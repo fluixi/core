@@ -18,61 +18,51 @@ interface ListOptions {
   fallback?: () => any;
 }
 
-/**
- * Reference-keyed map. Reuses an item's mapped value while the same value (by
- * `===`) stays in the list; new values get a fresh root + index signal; removed
- * values are disposed. The map fn receives the plain value (a snapshot) and a
- * reactive index accessor. Backs `<For>`.
- */
-/**
- * A row index that builds its signal on first read. Most rows never read
- * their index, and an unread index signal is a State plus its closure per row.
- * `set` keeps the plain number current until (and unless) that read happens.
- */
-function lazyIndex(initial: number): { index: Accessor<number>; set: (n: number) => void } {
-  let current = initial;
-  let state: Signal<number> | null = null;
-  return {
-    index: () => {
-      if (!state) state = createSignal(current, { name: 'row index' });
-      return state[0]();
-    },
-    set: (n: number) => {
-      current = n;
-      if (state) state[1](n);
-    },
-  };
+/** A mapped item, which lives as long as its key stays in the list. */
+interface Entry<T, U> {
+  key: unknown;
+  rendered: U;
+  /** The item's root. Opened here and not by `createRoot`, which costs each row three functions. */
+  owner: Owner;
+  at: number;
+  /** Made when the item first reads its index: most never do. */
+  index: Signal<number> | null;
+  /** The live item of a list keyed by function. */
+  item: Signal<T> | null;
+  /** The run that last placed it, which tells a kept entry from a removed one. */
+  run: number;
 }
 
-export function mapArray<T, U>(
+/** What `mapArray` and `keyArray` share. Without `keyFn` an item is its own key, passed as it is. */
+function mapByKey<T, U>(
   list: ListSource<T>,
-  mapFn: (item: T, index: Accessor<number>) => U,
-  options?: ListOptions,
+  keyFn: ((item: T) => unknown) | null,
+  mapFn: (item: any, index: Accessor<number>) => U,
+  options: ListOptions | undefined,
+  name: string,
 ): Accessor<U[]> {
-  interface Entry {
-    item: T;
-    rendered: U;
-    /** The row's root. Opened here and not by `createRoot`, which costs each row three functions. */
-    owner: Owner;
-    at: number;
-    /** Made when the row first reads its index: most never do. */
-    index: Signal<number> | null;
-    run: number;
-  }
-  let items: Entry[] = [];
-  // Entries carry the run that last placed them, which tells a kept one from a removed one.
+  let items: Entry<T, U>[] = [];
   let run = 0;
 
-  const clear = () => { for (const e of items) disposeRoot(e.owner); items = []; };
+  const clear = () => {
+    for (const entry of items) disposeRoot(entry.owner);
+    items = [];
+  };
   onCleanup(clear);
 
   // Called untracked, by the memo below.
-  const create = (item: T, at: number): Entry => {
+  const create = (value: T, key: unknown, at: number): Entry<T, U> => {
     const parent = getOwner();
-    const entry: Entry = { item, rendered: undefined as U, owner: createChildOwner(parent), at, index: null, run };
+    const entry: Entry<T, U> = { key, rendered: undefined as U, owner: createChildOwner(parent), at, index: null, item: null, run };
     setOwner(entry.owner);
     try {
-      entry.rendered = mapFn(item, () => (entry.index ??= createSignal(entry.at, { name: 'row index' }))[0]());
+      // A signal set by the reconciliation below. A memo that read the whole list made every
+      // list write recompute every row; this way only a row whose item changed is notified. It
+      // also holds the last value while the array is mid-shrink, before the row is disposed.
+      if (keyFn) entry.item = createSignal(value);
+      entry.rendered = mapFn(entry.item ? entry.item[0] : value, () =>
+        (entry.index ??= createSignal(entry.at, { name: 'row index' }))[0](),
+      );
     } finally {
       setOwner(parent);
     }
@@ -88,33 +78,47 @@ export function mapArray<T, U>(
       }
 
       run++;
-      const length = next.length;
-      const result: Entry[] = new Array(length);
-      // Rows kept at the start need no lookup: an append, or an edit further down, is mostly these.
-      let start = 0;
-      for (; start < length && start < items.length && items[start].item === next[start]; start++) {
-        (result[start] = items[start]).run = run;
+      const result: Entry<T, U>[] = new Array(next.length);
+      // Built at the first item that moved: appended rows, and rows that stay, need no lookup.
+      let byKey: Map<unknown, Entry<T, U>> | undefined;
+      for (let i = 0; i < next.length; i++) {
+        const value = next[i];
+        const key = keyFn ? keyFn(value) : value;
+        let entry: Entry<T, U> | undefined = items[i];
+        if (byKey || (entry && entry.key !== key)) {
+          if (!byKey) {
+            byKey = new Map();
+            for (let k = i; k < items.length; k++) if (!byKey.has(items[k].key)) byKey.set(items[k].key, items[k]);
+          }
+          entry = byKey.get(key);
+        }
+        if (entry && entry.run !== run) {
+          entry.run = run;
+          entry.at = i;
+          entry.index?.[1](i);
+          entry.item?.[1](() => value);
+        } else entry = create(value, key, i);
+        result[i] = entry;
       }
-
-      let byItem: Map<T, Entry> | null = null;
-      if (start < items.length && start < length) {
-        byItem = new Map();
-        for (let i = start; i < items.length; i++) if (!byItem.has(items[i].item)) byItem.set(items[i].item, items[i]);
-      }
-      for (let i = start; i < length; i++) {
-        const reuse = byItem?.get(next[i]);
-        if (reuse && reuse.run !== run) {
-          reuse.at = i;
-          reuse.index?.[1](i);
-          reuse.run = run;
-          result[i] = reuse;
-        } else result[i] = create(next[i], i);
-      }
-      for (const e of items) if (e.run !== run) disposeRoot(e.owner);
+      for (const entry of items) if (entry.run !== run) disposeRoot(entry.owner);
       items = result;
-      return result.map((e) => e.rendered);
+      return result.map((entry) => entry.rendered);
     });
-  }, undefined, { name: 'mapArray', ownsBranches: true });
+  }, undefined, { name, ownsBranches: true });
+}
+
+/**
+ * Reference-keyed map. Reuses an item's mapped value while the same value (by
+ * `===`) stays in the list; new values get a fresh root + index signal; removed
+ * values are disposed. The map fn receives the plain value (a snapshot) and a
+ * reactive index accessor. Backs `<For>`.
+ */
+export function mapArray<T, U>(
+  list: ListSource<T>,
+  mapFn: (item: T, index: Accessor<number>) => U,
+  options?: ListOptions,
+): Accessor<U[]> {
+  return mapByKey(list, null, mapFn, options, 'mapArray');
 }
 
 /**
@@ -130,60 +134,7 @@ export function keyArray<T, U>(
   mapFn: (item: Accessor<T>, index: Accessor<number>) => U,
   options?: ListOptions,
 ): Accessor<U[]> {
-  interface Entry { rendered: U; dispose: () => void; setIndex: (n: number) => void; setItem: (v: T) => void; }
-  let keys: any[] = [];
-  let entries: Entry[] = [];
-
-  onCleanup(() => { for (const e of entries) e.dispose(); keys = []; entries = []; });
-
-  return createMemo<any>(() => {
-    const next = (list() || []) as readonly T[];
-    return untrack(() => {
-      if (next.length === 0) {
-        for (const e of entries) e.dispose();
-        keys = []; entries = [];
-        return options?.fallback ? options.fallback() : [];
-      }
-
-      const prevByKey = new Map<any, Entry>();
-      for (let i = 0; i < keys.length; i++) prevByKey.set(keys[i], entries[i]);
-
-      const resultEntries: Entry[] = [];
-      const resultKeys: any[] = [];
-      const usedKeys = new Set<any>();
-      for (let i = 0; i < next.length; i++) {
-        const key = keyFn(next[i]);
-        const reuse = prevByKey.get(key);
-        if (reuse && !usedKeys.has(key)) {
-          reuse.setIndex(i);
-          reuse.setItem(next[i]);
-          resultEntries.push(reuse);
-        } else {
-          let rendered!: U, setIndex!: (n: number) => void, setItem!: (v: T) => void, dispose!: () => void;
-          createRoot((d) => {
-            dispose = d;
-            const idx = lazyIndex(i);
-            setIndex = idx.set;
-            // The entry's own signal, set during reconciliation. A memo that
-            // read the whole list made every list write recompute every row;
-            // this way only a row whose item actually changed is notified.
-            // The signal also holds the last value while the array is
-            // mid-shrink, so render fns don't read undefined before disposal.
-            const [item, writeItem] = createSignal<T>(next[i]);
-            setItem = (v: T) => writeItem(() => v);
-            rendered = mapFn(item, idx.index);
-          });
-          resultEntries.push({ rendered, dispose, setIndex, setItem });
-        }
-        resultKeys.push(key);
-        usedKeys.add(key);
-      }
-      for (const [key, e] of prevByKey) if (!usedKeys.has(key)) e.dispose();
-      keys = resultKeys;
-      entries = resultEntries;
-      return resultEntries.map((e) => e.rendered);
-    });
-  }, undefined, { name: 'keyArray', ownsBranches: true });
+  return mapByKey(list, keyFn, mapFn, options, 'keyArray');
 }
 
 /**
