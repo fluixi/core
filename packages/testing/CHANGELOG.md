@@ -1,5 +1,7 @@
 # @fluixi/testing
 
+## 1.0.0-alpha.122
+
 ## 1.0.0-alpha.121
 
 ## 1.0.0-alpha.120

@@ -1,5 +1,26 @@
 # @fluixi/dom
 
+## 1.0.0-alpha.122
+
+### Patch Changes
+
+- 3ca3f39: ErrorBoundary around an Outlet now loads the next page's routeData only once and does not show an empty page while loading.
+- 227ba49: Lists now render under DOM implementations that report a detached node's `parentNode` as undefined, such as undom-ng used by DOMiNATIVE for NativeScript, preventing a TypeError when adding the first `For` item.
+- d9987dc: The runtime is roughly 0.5 KB smaller (gzip) in every app, and apps that never hydrate no longer include the hydration steps of `insert`.
+- ddfd311: The first run of an effect now takes fewer steps, and an effect or memo keeps its links to signals it reads again, reducing script time on the first render of a long list by about 9%.
+- be9d068: Server-rendered apps now create rows in the browser about 15% faster in script time because the browser no longer adds most `<!--fx-->` marker comments. Tests comparing `innerHTML` may need an update.
+- 09443e7: Conditional content before a component that is always there, `{open && <A/>}<B/>`, now appears only once after hydration.
+- 75dc1d8: **Breaking:** `hydrate()` no longer takes `{ scope: true }`. Call `scopeEvents(el)` from `@fluixi/dom` after `hydrate(code, el)`, and call the function it returns on dispose.
+- 94ef47f: In a `For` with `by`, a row whose key is repeated in the list is disposed when it leaves, whereas before it stayed alive.
+- 2f590cd: Lists now swap and clear faster, use about 9% less memory per 1,000 rows, and cleanup returned by an effect run that disposes its own scope is now called.
+- daa1a74: List rows now use about 11% less memory and are created about 5% faster.
+- 489b74c: Nodes are now recognised by `nodeType`, so rendering works with a DOM that defines no global `Node`, `Element`, or `Text` and with nodes from an iframe.
+- 8ec68b5: Rows created in the browser now take about 10% less script time. Elements without a ref no longer have the page's document as their `ownerDocument` until insertion.
+- 9a3e572: A page that hydrates now does not ship the server's request lookup, reducing bundle size by about 0.27 KB (gzip).
+- eccedee: For, keyed `For` and `Index` lists now release the scopes of removed rows, fixing a memory leak in long-lived lists.
+- cdf5a51: class, className, classList and style passed through a spread ({...props}) now update when their value changes, and a value that starts undefined is applied later.
+- 2fed805: JSX event handlers such as `onClick` and `onInput` are now typed with the correct event and element types instead of `any`.
+
 ## 1.0.0-alpha.121
 
 ### Minor Changes

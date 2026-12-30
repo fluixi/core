@@ -1,5 +1,13 @@
 # @fluixi/example-api-only
 
+## 0.0.1-alpha.29
+
+### Patch Changes
+
+- @fluixi/start@1.0.0-alpha.122
+- @fluixi/api@1.0.0-alpha.122
+- @fluixi/cli@1.0.0-alpha.122
+
 ## 0.0.1-alpha.28
 
 ### Patch Changes

@@ -1,5 +1,27 @@
 # @fluixi/jobs
 
+## 1.0.0-alpha.122
+
+### Patch Changes
+
+- Updated dependencies [3ca3f39]
+- Updated dependencies [227ba49]
+- Updated dependencies [d9987dc]
+- Updated dependencies [ddfd311]
+- Updated dependencies [be9d068]
+- Updated dependencies [09443e7]
+- Updated dependencies [75dc1d8]
+- Updated dependencies [94ef47f]
+- Updated dependencies [2f590cd]
+- Updated dependencies [daa1a74]
+- Updated dependencies [489b74c]
+- Updated dependencies [8ec68b5]
+- Updated dependencies [9a3e572]
+- Updated dependencies [eccedee]
+- Updated dependencies [cdf5a51]
+- Updated dependencies [2fed805]
+  - @fluixi/dom@1.0.0-alpha.122
+
 ## 1.0.0-alpha.121
 
 ### Patch Changes
