@@ -49,9 +49,20 @@ function runSlot(slot: Slot): Slot {
   return slot;
 }
 
-/** The slot's component cache, made on first use: most positions never hold a component. */
-function cacheOf(slot: Slot): Map<Function, any> {
-  return (slot.cache ??= new Map<Function, any>());
+/** Call a thunk once per cache: the same function always gives the same output. */
+function callOnce(cache: Map<Function, any>, thunk: Function): any {
+  if (!cache.has(thunk)) cache.set(thunk, thunk());
+  return cache.get(thunk);
+}
+
+/** A component thunk's output, kept by the slot. The cache is made here: most slots hold no component. */
+function build(slot: Slot, thunk: Function): any {
+  _insertDepth++;
+  try {
+    return callOnce((slot.cache ??= new Map()), thunk);
+  } finally {
+    _insertDepth--;
+  }
 }
 
 function updateSlot(slot: Slot): void {
@@ -61,62 +72,24 @@ function updateSlot(slot: Slot): void {
   //
   // Every run, because what this effect writes into moves as the value does.
   if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment())) reportReactiveBinding(marker ?? parent, 'content', undefined, read);
-  let value: any;
 
-  // ── 0. If accessor itself is a component thunk (not a signal/memo), call it once via cache ──
-  // must check !isSignal to avoid caching reactive values that are also
-  // stamped as components (e.g. memos returned from components via $component/asComponent).
-  if (isComponent(read as any) && !isSignal(read as any)) {
-    if (!cacheOf(slot).has(read as Function)) {
-      _insertDepth++;
-      try {
-        const inst = (read as any)();
-        cacheOf(slot).set(read as Function, inst);
-      } finally {
-        _insertDepth--;
-      }
-    }
-    value = cacheOf(slot).get(read as Function)!;
-    while (typeof value === 'function' && isSignal(value)) value = value();
-  } else {
-    value = read();
+  // Not a signal: a memo returned from a component is stamped as one too, and caching it would
+  // freeze its first value.
+  let value: any = isComponent(read) && !isSignal(read) ? build(slot, read) : read();
+  while (isSignal(value)) value = value();
 
-    // ── 1. Follow nested signal chain ──────────────────────────────────
-    while (typeof value === 'function' && isSignal(value)) {
+  for (let depth = 0; typeof value === 'function' && depth < 50; depth++) {
+    if (isComponent(value)) value = build(slot, value);
+    else {
+      const plain = !isSignal(value);
       value = value();
+      if (plain && !isSignal(value) && !isComponent(value)) break;
     }
   }
 
-  // ── 2. Resolve component/signal chain via cache ───────────────────────
-  {
-    let chainDepth = 0;
-    while (typeof value === 'function' && chainDepth++ < 50) {
-      if (isComponent(value)) {
-        if (!cacheOf(slot).has(value)) {
-          const thunk = value;
-          _insertDepth++;
-          try {
-            const inst = thunk();
-            cacheOf(slot).set(thunk, inst);
-          } finally {
-            _insertDepth--;
-          }
-        }
-        value = cacheOf(slot).get(value)!;
-      } else if (isSignal(value)) {
-        value = (value as Function)();
-      } else {
-        // Plain non-component, non-signal function
-        value = (value as Function)();
-        if (typeof value !== 'function' || (!isSignal(value) && !isComponent(value))) break;
-      }
-    }
-  }
-
-  // ── 3. Insert resolved value ──────────────────────────────────────────
   // An array can hide component thunks that only flattening meets; the cache
   // has to exist before it does, so those thunks keep their identity too.
-  if (Array.isArray(value)) cacheOf(slot);
+  if (Array.isArray(value)) slot.cache ??= new Map();
   _insertDepth++;
   try {
     slot.current = insertExpression(parent, value, marker, slot.current, slot.cache);
@@ -174,7 +147,7 @@ export function insert(
     } finally {
       _insertDepth--;
     }
-    if (anchorAtCursor) placeAnchor(parent, marker!);
+    if (anchorAtCursor) hydrationKeys()?.placeAnchor(parent, marker!);
     return () => current;
   }
 
@@ -187,7 +160,7 @@ export function insert(
     adopted: false,
   };
   const dispose = createRenderEffect(runSlot as () => unknown, slot);
-  if (anchorAtCursor) placeAnchor(parent, marker!);
+  if (anchorAtCursor) hydrationKeys()?.placeAnchor(parent, marker!);
   return () => { dispose(); return slot.current; };
 }
 
@@ -195,11 +168,10 @@ function isReactiveArray(element: unknown): boolean {
   return Array.isArray(element) && element.some((v) => typeof v === 'function');
 }
 
-/** A hydrating slot's own anchor, placed before the next node no slot has claimed. */
-function placeAnchor(parent: Node, marker: Node): void {
-  if (marker.parentNode) return;
-  const next = hydration.cursor;
-  parent.insertBefore(marker, next && next.parentNode === parent ? next : null);
+/** Insert an array's reactive member before its marker, and take its content out with the array. */
+export function wireSlot(parent: Node, read: () => unknown, marker: Node): void {
+  const dispose = insert(parent, read as () => any, marker) as () => Node | Node[] | null;
+  onCleanup(() => cleanChildren(parent, dispose()));
 }
 
 /**
@@ -212,10 +184,6 @@ export function keepServerContent(adopt?: (nodes: Node[]) => void): KeptServerCo
   return { [KEEP_SERVER_CONTENT]: true, adopt } as KeptServerContent;
 }
 
-function isKeptServerContent(value: unknown): value is KeptServerContent {
-  return !!value && typeof value === 'object' && (value as Record<symbol, unknown>)[KEEP_SERVER_CONTENT] === true;
-}
-
 export function insertExpression(
   parent: Node,
   value: Children,
@@ -223,72 +191,36 @@ export function insertExpression(
   current?: Node | Node[] | null,
   componentCache?: Map<Function, any>
 ): Node | Node[] | null {
-  if (value == null || typeof value === 'boolean') {
-    return cleanChildren(parent, current, marker);
-  }
+  while (typeof value === 'function') value = (value as Function)();
 
-  if (typeof value === 'function') {
-    while (typeof value === 'function') {
-      value = (value as Function)();
-    }
-  }
+  if (value == null || typeof value === 'boolean') return cleanChildren(parent, current, marker);
 
-  if (value == null || typeof value === 'boolean') {
-    return cleanChildren(parent, current, marker);
-  }
+  if (hydrationKeys()?.keepContent(value, current)) return current ?? null;
 
-  if (isKeptServerContent(value)) {
-    const nodes = current == null ? [] : Array.isArray(current) ? current : [current];
-    // Nothing claims them, so the sweep after hydration would take them for stale markup.
-    hydrationKeys()?.keep(nodes);
-    value.adopt?.(nodes);
-    return current ?? null;
-  }
+  if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment()) && isPromise(value)) console.warn('[fluixi] A Promise was passed as a child and renders nothing. Load it with a resource and read it under <Suspense>.');
 
-  if (isPromise(value) && (typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment())) console.warn('[fluixi] A Promise was passed as a child and renders nothing. Load it with a resource and read it under <Suspense>.');
+  if (typeof value === 'string' || typeof value === 'number') {
+    value = String(value);
 
-  const t = typeof value;
+    if (Array.isArray(current)) current = current.length < 2 ? current[0] : cleanChildren(parent, current, marker);
 
-  if (t === 'string' || t === 'number') {
-    if (t === 'number') value = String(value) as any;
-
-    if (Array.isArray(current)) {
-      if (current.length === 0) {
-        const node = createTextNode(value as string);
-        insertBefore(parent, node, marker);
-        return node;
-      }
-      if (current.length === 1 && current[0].nodeType === 3) {
-        const text = current[0] as Text;
-        if (hydration.active && text.data !== value && (typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment())) warnTextMismatch(text.data, value as string);
-        text.data = value as string;
-        return current;
-      }
-      current = cleanChildren(parent, current, marker);
-    }
-
-    if (current && isDomText(current)) {
-      if (hydration.active && (current as Text).data !== value && (typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment())) warnTextMismatch((current as Text).data, value as string);
-      (current as Text).data = value as string;
+    if (isDomText(current)) {
+      if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment()) && hydration.active && current.data !== value) warnTextMismatch(current.data, value);
+      current.data = value;
       return current;
     }
 
     // Alone in its element, as most text is. Set whole: the browser makes the node in the
     // element's own document, where one made here would first move out of the page's.
     if (!marker && !current && value && !hydration.active && parent.ownerDocument && !parent.firstChild) {
-      parent.textContent = value as string;
+      parent.textContent = value;
       // A DOM without a `textContent` setter made nothing: insert a node below.
       if (parent.firstChild) return parent.firstChild;
     }
 
-    const node = createTextNode(value as string);
-    if (current && (current as Node).parentNode === parent) {
-      parent.replaceChild(node, current as Node);
-    } else if (!isAdopted(parent, node)) {
-      // during hydration createTextNode reuses the in-place server text node and
-      // already advanced the cursor: don't re-insert (that would reorder).
-      insertBefore(parent, node, marker);
-    }
+    // Hydrating, this is the server's text node, already in place: `insertBefore` leaves it.
+    const node = createTextNode(value);
+    replaceCurrent(parent, current, node, marker);
     return node;
   }
 
@@ -297,7 +229,7 @@ export function insertExpression(
     // createNativeElement) and sits in `parent` in place: adopt it without
     // re-inserting, and ascend the cursor past its (already-walked) subtree.
     if (isAdopted(parent, value as Node)) {
-      ascendPast(value as Node);
+      hydrationKeys()?.pass(value);
       return value;
     }
     if (current !== value) {
@@ -343,9 +275,7 @@ export function insertExpression(
     // the reconcile only detached nodes to place against, so with no `marker` the new content
     // went to the end of the parent, after the siblings that follow it.
     for (const slot of reactiveSlots) {
-      if (slot.wired) continue;
-      const disposeSlot = insert(parent, slot.sig, slot.marker) as () => Node | Node[] | null;
-      onCleanup(() => cleanChildren(parent, disposeSlot()));
+      if (!slot.wired) wireSlot(parent, slot.sig, slot.marker);
     }
     return reconciled;
   }
@@ -375,116 +305,52 @@ function flattenArray(
   // Filled while hydrating: nodes a reactive slot adopted in place (see below).
   adopted?: Set<Node>
 ): void {
+  const nested = (value: any, slots: typeof reactiveSlots | null = reactiveSlots) =>
+    flattenArray(Array.isArray(value) ? value : [value], result, parent, componentCache, slots ?? undefined, slots ? adopted : undefined);
+
   for (let i = 0; i < arr.length; i++) {
     let item = arr[i];
-
-    if (item == null || typeof item === 'boolean') continue;
 
     // Where the caller collects slots, every reactive member is one: it gets its own insert and
     // updates on its own, so a change to one never runs, or rebuilds, its siblings. Elsewhere (an
     // array read inside an effect that owns it) plain functions are read here.
-    while (!reactiveSlots && typeof item === 'function' && !isSignal(item) && !isComponent(item)) {
-      item = item();
-      if (item == null || typeof item === 'boolean') break;
-    }
+    while (!reactiveSlots && typeof item === 'function' && !isSignal(item) && !isComponent(item)) item = item();
 
     if (item == null || typeof item === 'boolean') continue;
 
     if (typeof item === 'function') {
-      let resolved: any;
+      let resolved: any = item;
 
-      if (isComponent(item) && !isSignal(item)) {
-        // Pure component thunk (e.g. () => <div>): call exactly once and cache so
-        // re-runs of the enclosing render effect return the same DOM nodes (keeps
-        // focus etc. stable across navigations).
-        // must check !isSignal. A memo stamped as a component (e.g. an
-        // Outlet/Routes/Suspense output returned via $component/asComponent) is BOTH
-        // isComponent AND isSignal; caching it would freeze its first value (so a
-        // boundary that later switches from a single node to an array: fallback ->
-        // children: would never update). Read those reactively in the else branch.
-        if (!componentCache) componentCache = new Map();
-        if (!componentCache.has(item)) componentCache.set(item, item());
-        resolved = componentCache.get(item);
-      } else {
-        // Signal/memo (or memo-stamped component). Where the caller collects slots, the signal
-        // is one: it gets its own insert, so it updates in place. A component hands back the
-        // control flow it returns as such a memo, and read here it would be read once. Anywhere
-        // else it is read to track it.
-        resolved = reactiveSlots ? item : item();
-      }
-
-      // Unwrap plain wrappers; stop at signals and component thunks.
-      // Cache calls by function reference, a plain function returned by a
-      // signal/memo (e.g. `createMemo(() => cond ? () => <JSX> : ...)`) is a
-      // stable reference as long as the memo doesn't re-evaluate. Calling it
-      // once and caching the result means re-runs of the outer render effect
-      // (triggered by unrelated signals like `activeLevel()`) hit the cache and
-      // return the same DOM nodes. reconcileArrays then sees identical references
-      // and skips the slot, the focused <input> is never removed.
-      while (resolved !== item && typeof resolved === 'function' && !isSignal(resolved) && !isComponent(resolved)) {
-        if (!componentCache) componentCache = new Map();
-        if (!componentCache.has(resolved)) componentCache.set(resolved, resolved());
-        resolved = componentCache.get(resolved);
-      }
-
-      if (resolved == null || typeof resolved === 'boolean') continue;
-
-      if (typeof resolved === 'function') {
-        if (isSignal(resolved) || resolved === item) {
-          // Defer to a per-slot insert effect (see reactiveSlots) so a reactive member updates
-          // in place instead of re-rendering the enclosing subtree. Only the synchronous array
-          // path collects slots; async/promise resolutions fall back to the inline read below.
-          if (reactiveSlots) {
-            const slot = createTextNode('', true);
-            result.push(slot);
-            // Only where there is something to claim: the cursor inside this parent. A parent
-            // built fresh during hydration (a branch the server did not render) has no server
-            // nodes, and claiming early there put the slot's content ahead of its siblings.
-            if (hydration.active && adopted && hydration.cursor?.parentNode === parent) {
-              // Hydrating: the slot has to claim the server's nodes now, in document order.
-              // Deferred, a plain sibling later in this array would claim them first (a lazy
-              // <Show> label taken by the input after it). The marker goes in at the cursor so
-              // new content has somewhere to go, then moves past what was adopted, where it
-              // sits in a normal render: after its content.
-              const here = () => (hydration.cursor && hydration.cursor.parentNode === parent ? hydration.cursor : null);
-              hydrationKeys()?.slotStart(parent, result);
-              const start = here();
-              parent.insertBefore(slot, start);
-              // Returns the disposer, which is also how the slot's nodes are read: called here it
-              // would dispose the slot's effect as soon as it was made.
-              const disposeSlot = insert(parent, resolved, slot) as () => Node | Node[] | null;
-              // What the slot claimed is the run of server nodes the cursor passed, including
-              // those a slot nested in it adopted (a <Show> whose child is a <Show>). A node left
-              // out would be taken for an unclaimed one and removed by this array's reconcile.
-              const end = here();
-              for (let node = start; node && node !== end; node = node.nextSibling) adopted.add(node);
-              parent.insertBefore(slot, end);
-              // The content only: the marker is in the array, see the note in insertExpression.
-              onCleanup(() => cleanChildren(parent, disposeSlot()));
-              reactiveSlots.push({ marker: slot, sig: resolved, wired: true });
-              continue;
-            }
-            reactiveSlots.push({ marker: slot, sig: resolved });
-            continue;
-          }
-          // Read the signal: tracked inside the enclosing render effect.
-          // Use flattenArray recursively (not normalizeValue) so
-          // component thunks inside the result go through componentCache.
-          let val = resolved();
-          while (typeof val === 'function' && isSignal(val)) val = val();
-          if (val == null || typeof val === 'boolean') continue;
-          if (Array.isArray(val)){
-            flattenArray(val, result, parent, componentCache)
-          }else flattenArray([val], result, parent, componentCache);
-          continue;
+      // A pure component thunk (e.g. () => <div>) is called once and cached, so re-runs of the
+      // enclosing render effect return the same nodes (keeps focus etc. stable across
+      // navigations). Not a memo stamped as a component (an Outlet/Routes/Suspense output
+      // returned via $component/asComponent): cached, a boundary that later switches from a
+      // single node to an array would never update.
+      const thunk = isComponent(item) && !isSignal(item);
+      if (thunk || !reactiveSlots) {
+        resolved = thunk ? callOnce((componentCache ??= new Map()), item) : item();
+        // Unwrap plain wrappers; stop at signals and component thunks. Cached by reference: a
+        // plain function a memo returns (`cond ? () => <JSX> : ...`) stays the same one until
+        // the memo runs again, so the reconcile sees the same nodes and a focused input stays.
+        while (typeof resolved === 'function' && !isSignal(resolved) && !isComponent(resolved)) {
+          resolved = callOnce((componentCache ??= new Map()), resolved);
         }
-        // Other function type: skip
-        continue;
       }
 
-      // resolved is not a function
-      if (Array.isArray(resolved)) flattenArray(resolved, result, parent, componentCache, reactiveSlots, adopted);
-      else flattenArray([resolved], result, parent, componentCache, reactiveSlots, adopted);
+      if (typeof resolved !== 'function') nested(resolved);
+      else if (reactiveSlots && (!thunk || isSignal(resolved))) {
+        // Its own insert effect (see reactiveSlots), so it updates in place instead of
+        // re-rendering the enclosing subtree.
+        const marker = createTextNode('', true);
+        const wired = !!adopted && hydration.active && !!hydrationKeys()?.claimSlot(parent, adopted, marker, resolved);
+        result.push(marker);
+        reactiveSlots.push({ marker, sig: resolved, wired });
+      } else if (isSignal(resolved)) {
+        // Read here, tracked by the enclosing render effect. Flattened, not normalized, so a
+        // component thunk inside it goes through componentCache.
+        while (isSignal(resolved)) resolved = resolved();
+        nested(resolved, null);
+      }
       continue;
     }
 
@@ -494,20 +360,12 @@ function flattenArray(
     }
 
     if (Array.isArray(item)) {
-      flattenArray(item, result, parent, componentCache, reactiveSlots, adopted);
+      nested(item);
       continue;
     }
 
     if (isDomNode(item)) {
-      // Hydrating: a member built before this walk (an element adopted by its key) stands where
-      // the cursor is, or the cursor is still inside it after its children were adopted, as
-      // `createNativeElement` leaves it. Step past it either way, as the single-node path does,
-      // or every later slot in this parent anchors at its end.
-      // Inside it means anywhere below: an element adopted by position, not by key, is not on
-      // the parents stack, and its holes leave the cursor at their own markers.
-      if (hydration.active && (hydration.cursor === item || hydration.parents.includes(item as Node) || (item as Node).contains?.(hydration.cursor))) {
-        ascendPast(item as Node);
-      }
+      if (hydration.active) hydrationKeys()?.passMember(item);
       result.push(item);
       continue;
     }
@@ -515,19 +373,14 @@ function flattenArray(
     if (expandElementObject && typeof item === 'object') {
       const expanded = expandElementObject(item);
       if (expanded !== item) {
-        flattenArray(Array.isArray(expanded) ? expanded : [expanded], result, parent, componentCache);
+        nested(expanded, null);
         continue;
       }
     }
 
-    if (typeof item === 'string' || typeof item === 'number') {
-      const str = String(item);
-      if (str.trim() === '' && str !== ' ') continue;
-      result.push(createTextNode(str));
-      continue;
-    }
-
-    result.push(createTextNode(String(item)));
+    const text = String(item);
+    if (typeof item !== 'object' && !text.trim() && text !== ' ') continue;
+    result.push(createTextNode(text));
   }
 }
 
@@ -720,17 +573,9 @@ function joinDocument(parent: Node, nodes: Node[]): void {
 // This prevents failures when markers are removed during route changes.
 
 function insertBefore(parent: Node, node: Node, marker?: Node) {
-  if (hydration.active && node.parentNode === parent) return;
-
-  if (marker) {
-    if (marker.parentNode === parent) {
-      parent.insertBefore(node, marker);
-    } else {
-      parent.appendChild(node);
-    }
-  } else {
-    parent.appendChild(node);
-  }
+  if (isAdopted(parent, node)) return;
+  if (marker && marker.parentNode === parent) parent.insertBefore(node, marker);
+  else parent.appendChild(node);
 }
 
 

@@ -205,7 +205,8 @@ export class Computed<T> extends Source {
     }
     const prevConsumer = G.consumer;
     const prevUntracked = G.untracked;
-    const watched = (typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment()) && enterReactiveRun(this);
+    let watched = false;
+    if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment())) watched = enterReactiveRun(this);
     G.consumer = this;
     G.untracked = false;
     let next: T;
@@ -220,7 +221,7 @@ export class Computed<T> extends Source {
     } finally {
       G.consumer = prevConsumer;
       G.untracked = prevUntracked;
-      if (watched) exitReactiveRun();
+      if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment()) && watched) exitReactiveRun();
     }
 
     const changed =

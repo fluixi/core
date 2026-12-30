@@ -101,6 +101,6 @@ export function For<T, U>(props: ForProps<T, U>): Accessor<U[]> {
   // reference reconciliation (item is the plain value). Both keep each item in
   // its own root so list items stay owner-stable.
   return props.by
-    ? keyArray<T, U>(each, props.by, (item, index) => render(item, index), { fallback })
-    : mapArray<T, U>(each, (item, index) => render(item, index), { fallback });
+    ? keyArray<T, U>(each, props.by, render, { fallback })
+    : mapArray<T, U>(each, render, { fallback });
 }

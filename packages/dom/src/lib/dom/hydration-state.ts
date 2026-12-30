@@ -30,21 +30,30 @@ export interface HydrationKeys {
   salt(html: string): string;
   /** The server element with this key and tag, claimed once. */
   claim(key: string | null, tag: string): Element | null;
-  /** Keep server elements a component kept as rendered out of the unclaimed sweep. */
-  keep(nodes: Node[]): void;
+  /** Whether `value` is `keepServerContent()`: the slot's nodes, `current`, stay as the server sent them. */
+  keepContent(value: unknown, current: Node | Node[] | null | undefined): boolean;
   /** The owner a component runs under, opening its own key scope; null when none is needed. */
   scope(): unknown;
   /** Hand the page's owner to an adopted custom element, which upgraded with none. */
   handOwner(element: Element): void;
   /** The same for every custom element in an adopted template, when its markup names one. */
   handOwnerTree(root: Node, html: string): void;
-  /** Place the cursor where a slot's server content starts: right after the member before it. */
-  slotStart(parent: Node, members: Node[]): void;
   /**
    * What an array's reconcile starts from: its server nodes less those its slots adopted, with
    * the markers the slots placed while claiming.
    */
   slotOrder(parent: Node, current: Node[], adopted: Set<Node>, slots: { marker: Node; wired?: boolean }[]): Node[];
+  /**
+   * Give a reactive member of an array the server nodes at the cursor, adding them to `adopted`.
+   * False when there are none in `parent`. `slot` is its marker.
+   */
+  claimSlot(parent: Node, adopted: Set<Node>, slot: Node, read: () => unknown): boolean;
+  /** Step the cursor past an array's member that was built before the walk reached it. */
+  passMember(node: Node): void;
+  /** Step the cursor past an adopted node's subtree. */
+  pass(node: Node): void;
+  /** A slot's own anchor, placed before the next node no slot has claimed. */
+  placeAnchor(parent: Node, marker: Node): void;
   /** `holeScope` while hydrating: the hole's content is built with the cursor placed at it. */
   holeScope<T>(start: Node, produce: () => T): T;
   /** Run `fn` with the cursor at `cursor`. */
@@ -166,9 +175,7 @@ export function runWithoutHydration<T>(fn: () => T): T {
 export function hydrateAdvancePast(rendered: unknown): void {
   if (!hydration.active || rendered == null) return;
   const last = Array.isArray(rendered) ? rendered[rendered.length - 1] : rendered;
-  if (last && typeof (last as any).nodeType === 'number') {
-    ascendPast(last as Node);
-  }
+  if (last && typeof (last as any).nodeType === 'number') keys?.pass(last as Node);
 }
 
 /**

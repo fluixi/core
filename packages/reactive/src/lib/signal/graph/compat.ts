@@ -76,9 +76,9 @@ export interface MemoOptions<T> extends SignalOptions<T> {
 
 /** createSignal, a writable cell, returned as the legacy `[get, set]` tuple. */
 export function createSignal<T>(value: T, options?: SignalOptions<T>): Signal<T> {
-  const hot = G.hot;
+  const hot = (typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment()) ? G.hot : null;
   const initial = value;
-  if (hot) value = hot.take('signal', value) as T;
+  if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment()) && hot) value = hot.take('signal', value) as T;
   const state = new State<T>(value, options);
   const read = (() => state.get()) as Accessor<T>;
   const write = ((next: T | ((prev: T) => T)) => {
@@ -107,13 +107,34 @@ export function createSignal<T>(value: T, options?: SignalOptions<T>): Signal<T>
   // A signal goes when its owner does, the same as a memo. A list rebuilt without a key
   // makes one per row per update, and a watcher that is never told keeps every one of them.
   if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment()) && isObserved()) l1onCleanup(() => reportReactiveDispose(state));
-  if (hot) hot.keep(() => state.peek(), () => write(() => initial));
+  if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment()) && hot) hot.keep(() => state.peek(), () => write(() => initial));
   return [read, write];
 }
 
 /** What `owner` holds that a memo run could have added: cleanups and child scopes. */
 function created(owner: Owner | null): number {
   return owner ? (owner.cleanups?.length ?? 0) + (owner.owned?.length ?? 0) : 0;
+}
+
+/**
+ * Development: a memo whose run created components, effects or cleanups, run again, leaves
+ * them alive, as memos do not dispose per run (control flow owns what it renders).
+ */
+function warnOnRepeatedCreation<T>(fn: (prev?: T) => T, owner: Owner | null, name?: string): (prev?: T) => T {
+  let createdBefore = false;
+  let warned = false;
+  return (prev) => {
+    if (createdBefore && !warned) {
+      warned = true;
+      console.warn(
+        `[fluixi] memo${name ? ` "${name}"` : ''} runs again while what its previous run created (components, effects, cleanups) is still alive: memos do not dispose per run. Render with Show, Switch or Dynamic, which dispose the branch they replace, or keep the memo a pure derivation.`,
+      );
+    }
+    const before = created(owner);
+    const next = fn(prev);
+    if (created(owner) > before) createdBefore = true;
+    return next;
+  };
 }
 
 /** createMemo, a lazy, cached derived value (legacy accessor). */
@@ -127,26 +148,12 @@ export function createMemo<T>(
   // a lazy route) runs under this scope's owner, preserving context up the owner chain
   // even when the memo recomputes later (async SSR drain). Matches legacy memo semantics.
   const owner = getOwner();
-  // Development: a memo whose run created components, effects or cleanups, run again, leaves
-  // them alive, as memos do not dispose per run (control flow owns what it renders).
-  const watch = !options?.internal && !options?.ownsBranches && (typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment());
-  let createdBefore = false;
-  let warned = false;
+  if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment()) && !options?.internal && !options?.ownsBranches) fn = warnOnRepeatedCreation(fn, owner, options?.name);
   const c = new Computed<T>(
     () =>
       runWithOwner(owner, () => {
-        if (watch && createdBefore && !warned) {
-          warned = true;
-          console.warn(
-            `[fluixi] memo${options?.name ? ` "${options.name}"` : ''} runs again while what its previous run created (components, effects, cleanups) is still alive: memos do not dispose per run. Render with Show, Switch or Dynamic, which dispose the branch they replace, or keep the memo a pure derivation.`,
-          );
-        }
-        const before = watch ? created(owner) : 0;
         try {
-          if (!watch) return (prev = fn(prev));
-          const next = fn(prev);
-          if (created(owner) > before) createdBefore = true;
-          return (prev = next);
+          return (prev = fn(prev));
         } catch (e) {
           // A suspended read (resource/lazy while pending) throws its promise. Legacy
           // memos keep their previous value and let a Suspense boundary handle it,
@@ -165,8 +172,8 @@ export function createMemo<T>(
   // createMemo) so `isSignal(memo)` is true. Without this, the DOM runtime's
   // insert() fails to recognise a control-flow memo (For/Switch/Index/Dynamic)
   // as reactive, caches it as a component, and freezes it -> updates never apply.
-  Object.defineProperty(read, $SIGNAL, { value: true, enumerable: true });
-  Object.defineProperty(read, $MEMO, { value: true, enumerable: true });
+  (read as unknown as Record<symbol, unknown>)[$SIGNAL] = true;
+  (read as unknown as Record<symbol, unknown>)[$MEMO] = true;
   if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment()) && isObserved()) reportReactiveNode({ kind: 'memo', node: c, handle: read, name: options?.name, internal: options?.internal });
   // A memo goes when its owner does: unlink it from its sources, or a signal
   // that outlives the list keeps every row it ever had in its observers set.
@@ -225,29 +232,29 @@ export function untrack<T>(fn: () => T): T {
 
 // Transitions. Shared through the global registry, as the graph state is, so every copy of
 // this module sees the same one.
-const transition = ((globalThis as Record<symbol, unknown>)[Symbol.for('fluixi.transition')] ??= {
+const transition = () => ((globalThis as Record<symbol, unknown>)[Symbol.for('fluixi.transition')] ??= {
   depth: 0,
   loads: new Set<Promise<unknown>>(),
   pending: undefined,
 }) as { depth: number; loads: Set<Promise<unknown>>; pending: [() => number, (n: number) => void] | undefined };
 
 function pendingSignal(): [() => number, (n: number) => void] {
-  return (transition.pending ??= createSignal(0) as unknown as [() => number, (n: number) => void]);
+  return (transition().pending ??= createSignal(0) as unknown as [() => number, (n: number) => void]);
 }
 
 /** Whether the code running now is inside `startTransition`: a load it starts keeps the current UI. */
 export function inTransition(): boolean {
-  return transition.depth > 0;
+  return transition().depth > 0;
 }
 
 /** A load a transition started: counted in `isPending` until it settles. */
 export function trackTransitionLoad(load: Promise<unknown>): void {
   const [, setPending] = pendingSignal();
-  transition.loads.add(load);
-  setPending(transition.loads.size);
+  transition().loads.add(load);
+  setPending(transition().loads.size);
   const done = () => {
-    transition.loads.delete(load);
-    setPending(transition.loads.size);
+    transition().loads.delete(load);
+    setPending(transition().loads.size);
   };
   load.then(done, done);
 }
@@ -259,16 +266,16 @@ export function trackTransitionLoad(load: Promise<unknown>): void {
  * started has. A first load has no value to keep and suspends as usual.
  */
 export function startTransition(fn: () => void): Promise<void> {
-  const before = new Set(transition.loads);
-  transition.depth++;
+  const before = new Set(transition().loads);
+  transition().depth++;
   try {
     l1batch(fn);
-    // The loads `fn` causes start in effects: run them now, inside the transition.
+    // The loads `fn` causes start in effects: run them now, inside the transition().
     flushSync();
   } finally {
-    transition.depth--;
+    transition().depth--;
   }
-  const started = [...transition.loads].filter((load) => !before.has(load));
+  const started = [...transition().loads].filter((load) => !before.has(load));
   return Promise.allSettled(started).then(() => undefined);
 }
 

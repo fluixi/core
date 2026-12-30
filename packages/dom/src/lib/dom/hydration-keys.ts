@@ -7,7 +7,9 @@
 import { createChildOwner, getOwner, type Owner } from '@fluixi/reactive/signal';
 import { isDomElement, isServer } from './server/host.js';
 import { getRequestContext } from './server/request-context.js';
-import { FOREIGN_ATTRIBUTE, HOLE_TAG, HYDRATION_KEY, hydration, installHydrationKeys, runHydrationAt } from './hydration-state.js';
+import { FOREIGN_ATTRIBUTE, HOLE_TAG, HYDRATION_KEY, ascendPast, hydration, installHydrationKeys, runHydrationAt } from './hydration-state.js';
+import { wireSlot } from './insert.js';
+import { KEEP_SERVER_CONTENT, type KeptServerContent } from './internal.js';
 
 // Hydration keys
 //
@@ -328,17 +330,58 @@ function hydrateHole<T>(start: Node, produce: () => T): T {
 
 /** Start using hydration keys: called by `hydrate()` and the server renders before they render. */
 export function useHydrationKeys(): void {
-  installHydrationKeys({ keyed, next: nextHydrationKey, salt: templateSalt, claim: claimKeyed, keep: keepKeyed, scope: openKeyScope, handOwner, handOwnerTree, holeScope: hydrateHole, resume: runHydrationAt, unkeyed, slotStart, slotOrder });
+  installHydrationKeys({ keyed, next: nextHydrationKey, salt: templateSalt, claim: claimKeyed, keepContent, scope: openKeyScope, handOwner, handOwnerTree, holeScope: hydrateHole, resume: runHydrationAt, unkeyed, claimSlot, passMember, pass: ascendPast, placeAnchor, slotOrder });
+}
+
+const here = (parent: Node): Node | null =>
+  hydration.cursor && hydration.cursor.parentNode === parent ? hydration.cursor : null;
+
+/**
+ * The slot has to claim the server's nodes now, in document order. Deferred, a plain sibling
+ * later in the array would claim them first (a lazy <Show> label taken by the input after it).
+ * The marker goes in at the cursor so new content has somewhere to go, then moves past what was
+ * adopted, where it sits in a normal render: after its content.
+ *
+ * Only where there is something to claim: the cursor inside this parent. A parent built fresh
+ * during hydration (a branch the server did not render) has no server nodes, and claiming early
+ * there put the slot's content ahead of its siblings.
+ */
+function claimSlot(parent: Node, adopted: Set<Node>, slot: Node, read: () => unknown): boolean {
+  if (!here(parent)) return false;
+  const start = here(parent);
+  parent.insertBefore(slot, start);
+  wireSlot(parent, read, slot);
+  // What the slot claimed is the run of server nodes the cursor passed, including those a slot
+  // nested in it adopted (a <Show> whose child is a <Show>). A node left out would be taken for
+  // an unclaimed one and removed by this array's reconcile.
+  const end = here(parent);
+  for (let node = start; node && node !== end; node = node.nextSibling) adopted.add(node);
+  parent.insertBefore(slot, end);
+  return true;
 }
 
 /**
- * A slot's server content starts right after the member before it. A member built before the
- * walk reached it, a router <Link> adopting its <a>, can leave the cursor past the slot's text,
- * which would then go to the next slot.
+ * A member built before the walk (an element adopted by its key) stands where the cursor is, or
+ * the cursor is still inside it after its children were adopted, as `createNativeElement` leaves
+ * it. Step past it either way, or every later slot in this parent anchors at its end. Inside it
+ * means anywhere below: an element adopted by position, not by key, is not on the parents stack,
+ * and its holes leave the cursor at their own markers.
  */
-function slotStart(parent: Node, members: Node[]): void {
-  const prev = members[members.length - 1];
-  if (prev && prev.parentNode === parent) hydration.cursor = prev.nextSibling;
+function passMember(node: Node): void {
+  if (hydration.cursor === node || hydration.parents.includes(node) || node.contains?.(hydration.cursor)) ascendPast(node);
+}
+
+function placeAnchor(parent: Node, marker: Node): void {
+  if (!marker.parentNode) parent.insertBefore(marker, here(parent));
+}
+
+/** Nothing claims what is kept, so the sweep after hydration would take it for stale markup. */
+function keepContent(value: unknown, current: Node | Node[] | null | undefined): boolean {
+  if (!value || (value as Record<symbol, unknown>)[KEEP_SERVER_CONTENT] !== true) return false;
+  const nodes = current == null ? [] : Array.isArray(current) ? current : [current];
+  keepKeyed(nodes);
+  (value as KeptServerContent).adopt?.(nodes);
+  return true;
 }
 
 /**

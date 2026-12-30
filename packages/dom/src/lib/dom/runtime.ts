@@ -177,9 +177,7 @@ export function render<T>(
     throw new Error('Container element is required');
   }
 
-  let rendererDispose: (() => void) | undefined;
   let disposeRoot: (() => void) | undefined;
-  const disposers: (() => void)[] = [];
 
   // Wrap in createRoot to establish reactive ownership tree.
   // This is critical for context propagation (Provider/useContext).
@@ -213,8 +211,6 @@ export function render<T>(
   // Return cleanup function
   return () => {
     disposeRoot?.();
-    rendererDispose?.();
-    disposers.forEach((d) => d());
     container.textContent = '';
   };
 }

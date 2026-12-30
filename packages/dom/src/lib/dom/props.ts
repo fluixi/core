@@ -193,19 +193,9 @@ export function setClassList(
 ): void {
   if (!value || typeof value !== 'object') return;
   for (const name in value) {
-    const cond = value[name];
-    const names = name.split(/\s+/).filter(Boolean);
-    if (typeof cond === 'function' && disposers) {
-      disposers.push(
-        createRenderEffect(() => {
-          const on = !!cond();
-          for (const n of names) element.classList.toggle(n, on);
-        }),
-      );
-    } else {
-      const on = !!(typeof cond === 'function' ? cond() : cond);
-      for (const n of names) element.classList.toggle(n, on);
-    }
+    const on = value[name];
+    if (typeof on === 'function' && disposers) disposers.push(createRenderEffect(() => toggleClasses(element, name, !!on())));
+    else toggleClasses(element, name, !!(typeof on === 'function' ? on() : on));
   }
 }
 
