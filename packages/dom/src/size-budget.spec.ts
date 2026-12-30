@@ -9,12 +9,12 @@ import { describe, expect, it } from 'vitest';
 // shows here first. Lower a budget when a change makes it smaller.
 //
 // Browser-only output (`hydratable: false`): single-page apps and standalone custom elements.
-const CLIENT_BUDGET_GZIP = 5_820;
+const CLIENT_BUDGET_GZIP = 5_910;
 
 const CLIENT_COUNTER = `
 import { createComponent, delegateEvents, insert, render, template as _fxTemplate } from "@fluixi/dom";
 import { signal } from "@fluixi/reactive/signal";
-const _fxTmpl$0 = _fxTemplate("<button>: </button>");
+const _fxTmpl$0 = _fxTemplate("<button>: </button>", true);
 delegateEvents(["click"]);
 function Counter(props) {
   const count = signal(0);
@@ -25,7 +25,7 @@ render(() => createComponent(Counter, { step: 1, label: "Count" }), document.get
 
 // Hydratable output, the default: the same counter as a server-rendered app's browser bundle
 // compiles it, before `hydrate()` brings in the hydration code.
-const HYDRATABLE_BUDGET_GZIP = 6_080;
+const HYDRATABLE_BUDGET_GZIP = 6_090;
 
 const HYDRATABLE_COUNTER = `
 import { createComponent, delegateEvents, holeContent, holeEnd, holeScope, insert, render, templateNode } from "@fluixi/dom";

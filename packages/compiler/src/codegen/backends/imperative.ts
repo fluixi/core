@@ -1,6 +1,6 @@
 import type { CodegenBackend, CodegenResult, StaticTemplate } from '../backend.js';
 import type { HolePosition, IRNode, IRProp } from '../../ir/nodes.js';
-import { containsCustomElement, planPartialTemplate, type TemplateBinding } from '../partial-template.js';
+import { allowsPlainCopy, containsCustomElement, planPartialTemplate, type TemplateBinding } from '../partial-template.js';
 import {
   isSerializable,
   serializeStatic,
@@ -300,7 +300,7 @@ function emitNode(node: IRNode, used: Set<string>, templates?: StaticTemplate[])
       // imperative path until the runtime grows an unwrapping clone.
       if (templates && node.static && !node.svg && isSerializable(node) && !containsCustomElement(node)) {
         const id = `_tmpl$${templates.length}`;
-        templates.push({ id, html: serializeStatic(node), tag: node.tag, svg: false });
+        templates.push({ id, html: serializeStatic(node), tag: node.tag, svg: false, plain: client && allowsPlainCopy(node) });
         // The positions ride along so devtools can name the line each element was written
         // on; the template string itself maps back to the root and nothing finer.
         const at = templatePositions(node);
@@ -318,7 +318,7 @@ function emitNode(node: IRNode, used: Set<string>, templates?: StaticTemplate[])
         if (plan && client) {
           used.add('insert');
           const id = `_tmpl$${templates.length}`;
-          templates.push({ id, html: plan.html, tag: plan.tag, svg: false });
+          templates.push({ id, html: plan.html, tag: plan.tag, svg: false, plain: allowsPlainCopy(node) });
           const at = templatePositions(node);
           const lines = [`const _el$ = ${id}(${at ? JSON.stringify(at) : ''});`];
           for (const step of plan.steps) lines.push(`const ${step.ref} = ${step.expr};`);

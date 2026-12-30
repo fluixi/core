@@ -264,6 +264,9 @@ function bindHole(code: string, expr: Node, edits: Edit[], keepPosition = false)
  * component references the resolve pass annotated, and the events it wants
  * delegated. Both live on the IR rather than in the emit result.
  */
+/** Marks the key of a template copied with `cloneNode`: the same HTML may also need the other copy. */
+const PLAIN = 'plain:';
+
 /**
  * Static templates hoisted to module scope, keyed by their HTML so two components
  * with the same markup share one string.
@@ -278,7 +281,7 @@ function adoptTemplates(code: string, templates: StaticTemplate[] | undefined, h
   if (!templates || templates.length === 0) return code;
   const rename = new Map<string, string>();
   for (const tpl of templates) {
-    const key = `${tpl.svg ? 'svg:' : ''}${tpl.html}`;
+    const key = `${tpl.svg ? 'svg:' : ''}${tpl.plain ? PLAIN : ''}${tpl.html}`;
     let name = hoisted.get(key);
     if (!name) {
       name = `_fxTmpl$${hoisted.size}`;
@@ -1064,8 +1067,9 @@ function buildPrologue(
   // `createTemplate` would touch `document` at import time and break SSR.
   const client = isClientOutput(options);
   for (const [key, name] of hoisted) {
-    const html = JSON.stringify(key.startsWith('svg:') ? key.slice(4) : key);
-    lines.push(`const ${name} = ${client ? `_fxTemplate(${html})` : html};`);
+    const plain = key.startsWith(PLAIN);
+    const html = JSON.stringify(plain ? key.slice(PLAIN.length) : key.startsWith('svg:') ? key.slice(4) : key);
+    lines.push(`const ${name} = ${client ? `_fxTemplate(${html}${plain ? ', true' : ''})` : html};`);
   }
   if (needs.delegatedEvents.size > 0) {
     lines.push(`delegateEvents(${JSON.stringify([...needs.delegatedEvents])});`);

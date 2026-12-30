@@ -290,7 +290,10 @@ export function insertExpression(
       ascendPast(value as Node);
       return value;
     }
-    if (current !== value) replaceCurrent(parent, current, value as Node, marker);
+    if (current !== value) {
+      joinDocument?.(parent, [value as Node]);
+      replaceCurrent(parent, current, value as Node, marker);
+    }
     return value;
   }
 
@@ -549,6 +552,8 @@ function reconcileArrays(
     }
   }
 
+  joinDocument?.(parent, b);
+
   // SolidJS-style reconcile: skip common prefix/suffix by identity so unchanged
   // nodes (e.g. a focused <input> inside a stable parent div) are never removed.
   let bLength = b.length,
@@ -683,6 +688,13 @@ export function cleanChildren(
     }
   }
   return null;
+}
+
+/** Installed with the first plain template copy, so an app that makes none does not carry it. */
+let joinDocument: ((parent: Node, nodes: Node[]) => void) | undefined;
+
+export function installJoinDocument(join: (parent: Node, nodes: Node[]) => void): void {
+  joinDocument = join;
 }
 
 // insertBefore

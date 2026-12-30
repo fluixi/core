@@ -2,6 +2,7 @@ import { hydrationKeys, HYDRATION_KEY, hydration, getHydrationWalker } from './h
 import { isServer, getServerNodes } from './server/host.js';
 import { isDevelopment } from './dev-env.js';
 import { LOC_TAG } from './internal.js';
+import { installJoinDocument } from './insert.js';
 declare const __FLUIXI_SERVER__: boolean | undefined;
 declare const __DEV__: boolean | undefined;
 
@@ -91,9 +92,31 @@ function cloneRoot(html: string, isSVG: boolean): Node {
 /**
  * A compiled template for code that only renders in the browser: parsed on first use, then
  * cloned per call. Code compiled to render on the server or hydrate uses `templateNode`.
+ *
+ * `plain` is set by the compiler where nothing is handed the copy before it is inserted: a
+ * `cloneNode`, faster, whose document is the template's until then.
  */
-export function template(html: string): (at?: TemplatePositions) => Node {
-  return (at) => stampPositions(cloneRoot(html, false), at);
+export function template(html: string, plain = false): (at?: TemplatePositions) => Node {
+  if (plain) installJoinDocument(joinDocument);
+  let root: Node | undefined;
+  return (at) => {
+    root ??= createTemplate(html).content.firstChild!;
+    return stampPositions(plain ? root.cloneNode(true) : copyIntoDocument(root), at);
+  };
+}
+
+/**
+ * Move a template copy still in its inert document (`template(html, true)`) into the page
+ * before a node of the page goes in it. The other way round the browser would move that node
+ * out of the page and back: `adoptedCallback` twice on a custom element, and a wrong
+ * `ownerDocument` in between. Text has nothing to notice.
+ */
+function joinDocument(parent: Node, nodes: Node[]): void {
+  const inert = parent.ownerDocument;
+  if (!inert || inert.defaultView) return;
+  const node = nodes.find((n) => n.nodeType !== 3 && n.ownerDocument !== inert);
+  const root = parent.getRootNode();
+  if (node && root !== inert) node.ownerDocument!.adoptNode(root);
 }
 
 /**

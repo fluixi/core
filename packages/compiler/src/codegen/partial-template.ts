@@ -215,6 +215,24 @@ function isTemplateElement(node: IRElement): boolean {
   return node.children.every((c) => isTemplateChild(c) || isHole(c));
 }
 
+/** Media starts loading as soon as the page's document owns it, before it is inserted. */
+const LOADS_DETACHED = new Set(['img', 'video', 'audio', 'iframe', 'object', 'embed']);
+
+/**
+ * Whether a template can be copied with `cloneNode`, which is faster than `importNode` but
+ * leaves the copy in the template's inert document until it is inserted. Not when a ref, `use:`
+ * or a property binding is handed the element before that, nor for media and customized
+ * built-ins. What a hole holds does not matter: `insert` moves the copy into the page first.
+ */
+export function allowsPlainCopy(node: IRNode): boolean {
+  if (node.kind !== 'element' || isHole(node)) return true;
+  if (LOADS_DETACHED.has(node.tag)) return false;
+  const plan = propPlan(node);
+  if (!plan || plan.serialize.some((prop) => prop.name === 'is')) return false;
+  if (plan.bindings.some(({ prop, kind }) => kind === 'ref' || kind === 'use' || kind === 'property' || prop.name === 'is')) return false;
+  return node.children.every(allowsPlainCopy);
+}
+
 /** True when this subtree needs a reference because something inside it is dynamic. */
 function containsHole(node: IRNode): boolean {
   if (isHole(node)) return true;
