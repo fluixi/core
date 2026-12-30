@@ -369,7 +369,8 @@ interface IRLike {
 
 /**
  * The template form: after lowering, a `<style>` is an element with raw text. It is taken out,
- * compiled like a JSX block, and the template's other elements get the scope.
+ * compiled like a JSX block, and the template's other elements get the scope, with the child
+ * components handed a class.
  */
 export function applyTemplateStyles(ir: IRLike, t: TemplateStyles): void {
   const attr = t.scope && scopeAttr(t.scope);
@@ -382,7 +383,11 @@ export function applyTemplateStyles(ir: IRLike, t: TemplateStyles): void {
         else walk(child);
       }
     }
-    if (attr && node.kind === 'element' && node.tag !== 'style' && node.props && !node.props.some((p) => p.name === attr)) {
+    // A component takes the scope only when handed a class, as in JSX.
+    const takes = node.kind === 'element'
+      ? node.tag !== 'style'
+      : node.kind === 'component' && node.props?.some((p) => p.name === 'class' || p.name === 'className' || p.name === 'classList');
+    if (attr && takes && node.props && !node.props.some((p) => p.name === attr)) {
       node.props.unshift({ name: attr, kind: 'attr', literal: '' });
     }
   };

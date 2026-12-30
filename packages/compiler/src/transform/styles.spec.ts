@@ -351,6 +351,18 @@ describe('<style> in html`` templates', () => {
     expect(result.code).toContain(`<article data-fx-s-${id}=\\"\\" class=\\"card\\">`);
   });
 
+  it('hands the scope to a child component given a class, as JSX does, and to no other', () => {
+    const result = run(`
+      export function Card(props) {
+        return html\`<style scoped>.title { b: 1 }</style><\${Title} class="title" /><\${Title} className=\${props.name} /><\${Plain} />\`;
+      }
+    `);
+    const id = hash('src/card.tsx:Card');
+    const calls = result.code.match(/_?createComponent\((Title|Plain)[^)]*\)/g)!;
+    expect(calls).toHaveLength(3);
+    expect(calls.map((call) => call.includes(`data-fx-s-${id}`))).toEqual([true, true, false]);
+  });
+
   it('keeps blocks apart: an expression outside a <style> is the template\'s own', () => {
     const result = run(`
       export function Card(props) {
