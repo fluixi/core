@@ -2,10 +2,9 @@
  * @module @fluixi/core/server/hydration
  *
  * Hydration:
- * - DOM reused (no recreation)
- * - No component execution (components ran on server)
- * - Bindings reattached
- * - Structural markers required
+ * - The server's DOM is adopted, not recreated
+ * - Components run once in the browser, which rebuilds the reactive graph
+ * - Resources start from the values sent with the page
  */
 import { isServer } from '@fluixi/dom';
 
@@ -275,8 +274,7 @@ export function createHydratableResource<T>(
 /**
  * Use hydration data in component
  *
- * Components use hydration data to restore state
- * without re-execution
+ * The value the server computed under `key`, or `value` when the page carries none
  *
  * @example
  * ```typescript

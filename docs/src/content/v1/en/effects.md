@@ -131,8 +131,9 @@ effect(() => fullName.set(`${first()} ${last()}`));
 const fullName = memo(() => `${first()} ${last()}`);
 ```
 
-**Not to write a signal it reads.** It triggers itself; read it with `untrack` if you need its
-current value.
+**Not to write a signal it reads.** An effect does not run again for its own write, so it
+keeps the value it read before. Use a memo, or `untrack` if you only need the current value. Two
+effects that write to each other loop, and Fluixi stops them with an error.
 
 **Not to update the page.** `{count()}`, `class={...}` and the other JSX expressions already update
 the exact node; an effect writing `textContent` duplicates the framework's work.

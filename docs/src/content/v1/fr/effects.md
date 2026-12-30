@@ -132,8 +132,10 @@ effect(() => fullName.set(`${first()} ${last()}`));
 const fullName = memo(() => `${first()} ${last()}`);
 ```
 
-**Pas pour écrire un signal qu'il lit.** Il se déclenche lui-même ; lisez-le avec `untrack` si
-vous avez besoin de sa valeur actuelle.
+**Pas pour écrire un signal qu'il lit.** Un effet ne se relance pas pour sa propre écriture : il
+garde la valeur lue avant. Utilisez un memo, ou `untrack` si vous voulez seulement la valeur
+actuelle. Deux effets qui écrivent l'un pour l'autre tournent en boucle, et Fluixi les arrête avec
+une erreur.
 
 **Pas pour mettre à jour la page.** `{count()}`, `class={...}` et les autres expressions JSX
 mettent déjà à jour le nœud exact ; un effet qui écrit `textContent` refait le travail du

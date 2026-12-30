@@ -16,6 +16,20 @@ Aucun message, mais la page ne change pas quand l'état change.
 | Une prop déstructurée dans un bloc imbriqué | lisez `props.x` là où vous l'utilisez ; le compilateur signale ce cas (plus bas) |
 | Un signal lu dans `onMount` | `onMount` ne suit rien ; utilisez un effet |
 
+## Boucles
+
+**`[fluixi] effect flush did not settle (cycle?)`**
+Des effets écrivent sans arrêt des signaux qui les relancent. Remplacez par un memo celui qui
+calcule une valeur ([Les effets](/v1/fr/effects)).
+
+**`Signal.Computed cannot read itself`**
+Un memo lit sa propre valeur, directement ou par d'autres memos. Sortez la partie commune dans un
+signal ou un memo que les deux lisent.
+
+**`Maximum call stack size exceeded`** dans une longue chaîne de memos
+Les memos se lisent de façon récursive : une chaîne où chacun lit le précédent peut épuiser la pile
+après plusieurs centaines. Calculez toute la série dans un seul memo.
+
 ## Rendu et hydratation
 
 **`[fluixi] hydration mismatch: expected ... but the server DOM has ...`**

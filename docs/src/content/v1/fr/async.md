@@ -127,9 +127,10 @@ que ce que la page affiche.
 
 Sur le serveur, Fluixi **attend** toutes les ressources qu'un rendu a lancées avant d'écrire le
 HTML, puis envoie les valeurs avec la page : le navigateur s'hydrate sans recharger, sans flash de
-chargement ni cascade de requêtes. L'en-tête part en premier ; le corps suit d'un bloc une fois
-toutes les ressources chargées, la plus lente décide donc du moment où la page apparaît. Le contenu
-n'arrive pas au fil de l'eau à mesure que chaque ressource se résout.
+chargement ni cascade de requêtes. Par défaut, la page part une fois toutes les ressources
+chargées : la plus lente décide donc du moment où elle apparaît. Avec le
+[streaming](/v1/fr/streaming), les parties sous un `<Suspense>` encore en chargement suivent à
+mesure qu'elles se résolvent.
 
 ```ts
 // le même code s'exécute sur le serveur (attendu) et dans le navigateur (prérempli, sans rechargement) :

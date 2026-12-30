@@ -16,6 +16,20 @@ No message, but the page does not change when the state does.
 | A prop destructured inside a nested block | read `props.x` where you use it; the compiler warns about this case (below) |
 | A signal read inside `onMount` | `onMount` does not track; use an effect |
 
+## Loops
+
+**`[fluixi] effect flush did not settle (cycle?)`**
+Effects keep writing signals that run each other again. Replace the one that computes a value with
+a memo ([Effects](/v1/en/effects)).
+
+**`Signal.Computed cannot read itself`**
+A memo reads its own value, directly or through other memos. Take the shared part out into a signal
+or a memo that both read.
+
+**`Maximum call stack size exceeded`** in a long chain of memos
+Memos are read recursively, so a chain where each one reads the one before it can run out of stack
+after several hundred. Compute the whole series in one memo.
+
 ## Rendering and hydration
 
 **`[fluixi] hydration mismatch: expected ... but the server DOM has ...`**

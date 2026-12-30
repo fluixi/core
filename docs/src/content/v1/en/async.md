@@ -118,9 +118,9 @@ the page shows.
 
 On the server, Fluixi **waits** for every resource a render started before writing the HTML, then
 sends the values with the page, so the browser hydrates without fetching again: no loading flash,
-no waterfall. The head goes out first; the body follows in one piece once every resource has
-loaded, so the slowest one decides when the page appears. Content is not streamed in as each
-resource settles.
+no waterfall. By default the page is sent once every resource has loaded, so the slowest one
+decides when it appears. With [streaming](/v1/en/streaming) on, the parts under a `<Suspense>`
+that are still loading follow as they resolve.
 
 ```ts
 // the same code renders on the server (awaited) and in the browser (seeded, no refetch):
