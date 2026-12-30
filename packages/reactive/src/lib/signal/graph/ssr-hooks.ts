@@ -4,6 +4,7 @@
  * seed resources from server-serialized data on the client. All no-ops when unset -> * zero client/runtime impact. Used by both the TC39 resource core and the legacy graph,
  * so they live in a TC39-owned module (not signal.ts, which is being retired).
  */
+import { hasPage } from './realm.js';
 
 /** What a resource says about its fetch, for a server that streams the page. */
 export interface ResourceWork {
@@ -138,6 +139,6 @@ export function currentResourceCache(): ResourceCache {
   const scoped = _cacheScope?.();
   if (scoped) return scoped;
   // A server with no scope injected: nothing safe to share, so nothing is shared.
-  if (typeof window === 'undefined') return createResourceCache();
+  if (!hasPage()) return createResourceCache();
   return (_pageCache ??= createResourceCache());
 }

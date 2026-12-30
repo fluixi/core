@@ -190,7 +190,7 @@ function tellOtherTabs(names: string[]): void {
   }
 }
 
-if (typeof window !== 'undefined') {
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('storage', (event: StorageEvent) => {
     if (event.key !== TABS_KEY || !event.newValue) return;
     try {

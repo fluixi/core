@@ -1,6 +1,7 @@
 /**
  * Trying a fetch again after it fails, and stopping one nobody needs any more.
  */
+import { hasPage } from './graph/realm.js';
 
 /** What a query's fetcher receives besides its key. */
 export interface FetchInfo {
@@ -12,7 +13,7 @@ export interface FetchInfo {
 export type RetryOption = number | ((count: number, error: unknown) => boolean);
 
 /** Two more tries in a browser; none in a server render, which should not wait on them. */
-export const defaultRetry = (): number => (typeof window === 'undefined' ? 0 : 2);
+export const defaultRetry = (): number => (hasPage() ? 2 : 0);
 
 /** 1 s, 2 s, 4 s and so on, at most 30 s. */
 export const retryDelay = (count: number): number => Math.min(1000 * 2 ** (count - 1), 30_000);

@@ -15,7 +15,7 @@ let cache: ResourceCache;
 
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.stubGlobal('window', globalThis);
+  vi.stubGlobal('document', {});
   cache = createResourceCache();
   setResourceCacheScope(() => cache);
 });

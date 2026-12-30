@@ -18,7 +18,7 @@
  * request-scoped (AsyncLocalStorage) store, a follow-up.
  */
 import { createSignal, createMemo, type Accessor } from '@fluixi/reactive/signal';
-import { getServerData } from '@fluixi/dom';
+import { getServerData, isServer } from '@fluixi/dom';
 import { createSyncStorage, type TypedStorage } from '@fluixi/storage';
 import { localStorageAdapter } from '@fluixi/storage/browser';
 
@@ -54,7 +54,7 @@ export interface IsomorphicOptions<T> {
 
 /** The server seed for `key`, if the page was server-rendered. */
 function readSeed<T>(key: string): T | undefined {
-  if (typeof window === 'undefined') return undefined;
+  if (isServer()) return undefined;
   const data = getServerData();
   return data ? (data[SEED_PREFIX + key] as T | undefined) : undefined;
 }
@@ -84,7 +84,7 @@ export function createIsomorphicState<T>(
   const initial =
     seed !== undefined
       ? seed
-      : typeof window !== 'undefined' && options.client
+      : !isServer() && options.client
         ? options.client()
         : options.fallback;
 
@@ -182,7 +182,7 @@ export function createIsomorphicStore<T extends Record<string, any>>(
   const persistWrite = (v: T): void => {
     const target = options.persist;
     if (!target) return;
-    if (typeof target === 'string' && typeof window === 'undefined') return;
+    if (typeof target === 'string' && isServer()) return;
     try {
       const { storage, key } = typeof target === 'string' ? { storage: createSyncStorage({ adapter: localStorageAdapter() }), key: target } : target;
       storage.set(key, v);

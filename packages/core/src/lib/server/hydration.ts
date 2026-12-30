@@ -7,7 +7,7 @@
  * - Bindings reattached
  * - Structural markers required
  */
-
+import { isServer } from '@fluixi/dom';
 
 // TYPES
 
@@ -253,7 +253,7 @@ export function createHydratableResource<T>(
 ): () => Promise<T> {
   return async () => {
     // During hydration or on client, check for cached data
-    if (isHydrating() || typeof window !== 'undefined') {
+    if (isHydrating() || !isServer()) {
       const cached = getHydrationData(key);
       if (cached !== undefined) {
         return cached as T;
@@ -264,7 +264,7 @@ export function createHydratableResource<T>(
     const data = await fetcher();
 
     // On server, store for serialization
-    if (typeof window === 'undefined') {
+    if (isServer()) {
       setHydrationData(key, data);
     }
 
@@ -300,7 +300,7 @@ export function useHydrationData<T>(key: string, value: T | (() => T)): T {
     typeof value === 'function' ? (value as () => T)() : value;
 
   // On server, store for serialization
-  if (typeof window === 'undefined') {
+  if (isServer()) {
     setHydrationData(key, computedValue);
   }
 
@@ -360,7 +360,7 @@ export function cleanupHydration(): void {
 /**
  * Auto-cleanup hydration on page load (client-side)
  */
-if (typeof window !== 'undefined') {
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('load', () => {
     // Delay cleanup to ensure hydration is complete
     setTimeout(cleanupHydration, 100);

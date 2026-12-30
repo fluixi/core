@@ -7,7 +7,7 @@ import { cache } from './data.js';
 const MINUTE = 60_000;
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.stubGlobal('window', globalThis);
+  vi.stubGlobal('document', {});
 });
 afterEach(() => {
   vi.unstubAllGlobals();

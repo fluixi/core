@@ -3,6 +3,7 @@
  * into view or its window taking the focus, the network coming back. One listener each per page,
  * installed on first use.
  */
+import { hasPage } from './graph/realm.js';
 
 export const REFRESH_EVENTS = ['focus', 'online'] as const;
 export type RefreshEvent = (typeof REFRESH_EVENTS)[number];
@@ -11,7 +12,9 @@ const handlers: Record<RefreshEvent, Set<() => void>> = { focus: new Set(), onli
 let installed = false;
 
 function install(): void {
-  if (installed || typeof window === 'undefined' || typeof document === 'undefined') return;
+  if (installed || !hasPage()) return;
+  // A native renderer can define both and have none of these events.
+  if (typeof window.addEventListener !== 'function' || typeof document.addEventListener !== 'function') return;
   installed = true;
   const run = (event: RefreshEvent) => {
     for (const handler of [...handlers[event]]) handler();

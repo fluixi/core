@@ -3,6 +3,7 @@
  * `keep` milliseconds after its last read; then a sweep drops it. Only a page's cache is swept: a
  * server request's cache ends with the request.
  */
+import { hasPage } from './graph/realm.js';
 import type { ResourceCache } from './graph/ssr-hooks.js';
 
 /** How long an unread entry stays by default: five minutes. */
@@ -33,7 +34,7 @@ export function onUnread(cache: ResourceCache, listener: (key: string) => void):
 }
 
 function collectorOf(cache: ResourceCache): Collector | undefined {
-  if (typeof window === 'undefined') return undefined;
+  if (!hasPage()) return undefined;
   let collector = collectors.get(cache);
   if (!collector) {
     collector = { readers: new Map(), lastRead: new Map(), keep: new Map(), timer: undefined };

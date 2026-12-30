@@ -877,7 +877,7 @@ export function useIsRouting(options: { delay?: number } = {}): () => boolean {
 export function Redirect(props: { to: string; replace?: boolean }) {
   const ctx = useContext(RouterContext);
   // Nothing to do without a router, and nothing to navigate on the server.
-  if (ctx && typeof window !== 'undefined') {
+  if (ctx && !isServer()) {
     // Navigate after the current render commits. Navigating during render (an effect
     // running mid-render) updated the location but the route never re-matched, so the
     // target never showed. Guard against firing if this Redirect is torn down first.
@@ -922,7 +922,7 @@ export function useRouter(): RouterCtxValue {
   if (ctx) return ctx;
   // On the server, degrade to a no-op stub (see above). On the client, a missing
   // router is genuine misuse: throw.
-  if (typeof window === 'undefined') return _ssrRouterStub;
+  if (isServer()) return _ssrRouterStub;
   throw new Error('[router] useRouter must be used within <Router>');
 }
 
