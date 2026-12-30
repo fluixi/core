@@ -72,19 +72,19 @@ Bundle size of a counter app built with Vite:
 
 | Build | gzip |
 | --- | ---: |
-| Browser only | 5.3 KB |
-| Server-rendered and hydrated | 5.6 KB |
-| As a custom element | 8.5 KB |
+| Browser only | 5.6 KB |
+| Server-rendered and hydrated | 8.5 KB |
+| As a custom element | 8.8 KB |
 
 Keyed rows, compared with Solid (lower is better):
 
 | Scenario | Fluixi | vs Solid |
 | --- | ---: | ---: |
-| Create 1,000 rows | 32.5 ms | +19% |
-| Update one row | 2.6 ms | +4% |
-| Update all rows | 12.5 ms | +0.2% |
-| Create 10,000 rows | 302.6 ms | +9% |
-| Memory after create | 4.1 MB | +22% |
+| Create 1,000 rows | 35.6 ms | +2% |
+| Update one row | 3.2 ms | +1% |
+| Update all rows | 16.6 ms | +7% |
+| Create 10,000 rows | 344.3 ms | -1% |
+| Memory after create | 3.2 MB | -4% |
 
 Each scenario ran 40 times.
 
