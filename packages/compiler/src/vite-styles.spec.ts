@@ -49,7 +49,7 @@ describe('component styles in Vite', () => {
     const out = await styles.compile(code, file, ctx);
     expect(out?.code).toContain(`import ${JSON.stringify(styleId(file, 0))};`);
     expect(styles.isStyle(styleId(file, 0))).toBe(true);
-    expect((await styles.load(styleId(file, 0), ctx))?.code).toMatch(/^\.card\[data-fx-s="\w+"\]\{\}$/);
+    expect((await styles.load(styleId(file, 0), ctx))?.code).toMatch(/^\.card\[data-fx-s-\w+\]\{\}$/);
   });
 
   it('compiles the file again when it changed before its style was asked for', async () => {
@@ -68,7 +68,7 @@ describe('component styles in Vite', () => {
     const code = `import { base } from './base';\nexport function Card() { return <div><style scoped>{\`\${base} .card { a: 1 }\`}</style></div>; }`;
     writeFileSync(file, code);
     await styles.compile(code, file, ctx);
-    expect((await styles.load(styleId(file, 0), ctx))?.code).toMatch(/^\.base\[data-fx-s="\w+"\]\{\}\.card\[data-fx-s="\w+"\]\{\}$/);
+    expect((await styles.load(styleId(file, 0), ctx))?.code).toMatch(/^\.base\[data-fx-s-\w+\]\{\}\.card\[data-fx-s-\w+\]\{\}$/);
   });
 
   it("maps a value composed from another module back to that module's line", async () => {

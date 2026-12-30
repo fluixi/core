@@ -29,7 +29,41 @@ const src = `
   }
 `;
 
+// Two children handed the same class; `Boxed` has a scoped block of its own.
+const nested = `
+  function Plain(p) { return <p {...p}>plain</p>; }
+  function Boxed(p) { return <div><style scoped>{\`p { margin: 0 }\`}</style><p {...p}>boxed</p></div>; }
+  export function Page() {
+    return <main><style scoped>{\`.t { color: red }\`}</style><Plain class="t" /><Boxed class="t" /></main>;
+  }
+`;
+
 describe('scoped styles across render modes', () => {
+  it("keeps both scopes on a child that has its own and is handed a class", async () => {
+    const { Page, styles } = compile(nested);
+    const attr = (component: string) => `data-fx-s-${styles.find((s: any) => s.component === component).id}`;
+    const scopes = (root: Element) => [...root.querySelectorAll('p')].map((p) => [p.hasAttribute(attr('Page')), p.hasAttribute(attr('Boxed'))]);
+    const both = [[true, false], [true, true]];
+
+    setServerMode(true);
+    const html = await renderToStringAsync(() => Page());
+    setServerMode(false);
+    const container = document.createElement('div');
+    container.innerHTML = html;
+    document.body.replaceChildren(container);
+    expect(scopes(container)).toEqual(both);
+    const before = [...container.querySelectorAll('p')];
+    DOM.hydrate(() => Page(), container);
+    await tick();
+    expect([...container.querySelectorAll('p')]).toEqual(before);
+    expect(scopes(container)).toEqual(both);
+
+    const spa = document.createElement('div');
+    DOM.render(() => Page(), spa);
+    await tick();
+    expect(scopes(spa)).toEqual(both);
+  });
+
   it('marks the server HTML, hydration keeps those nodes, and a client render marks the same', async () => {
     const { Card, styles } = compile(src);
     expect(styles).toHaveLength(1);
@@ -40,7 +74,7 @@ describe('scoped styles across render modes', () => {
     setServerMode(true);
     const html = await renderToStringAsync(() => Card(props));
     setServerMode(false);
-    expect((html.match(new RegExp(`data-fx-s="${id}"`, 'g')) ?? []).length).toBe(3);
+    expect((html.match(new RegExp(`data-fx-s-${id}`, 'g')) ?? []).length).toBe(3);
 
     document.body.innerHTML = `<div id="app">${html}</div>`;
     const container = document.getElementById('app')!;
@@ -51,13 +85,13 @@ describe('scoped styles across render modes', () => {
     setTitle('Two');
     await tick();
     expect(container.querySelector('h2')?.textContent).toBe('Two');
-    expect(container.querySelectorAll(`[data-fx-s="${id}"]`).length).toBe(3);
+    expect(container.querySelectorAll(`[data-fx-s-${id}]`).length).toBe(3);
 
     // A client-only render, as in an app without SSR.
     const spa = document.createElement('div');
     DOM.render(() => Card(props), spa);
     await tick();
-    expect([...spa.querySelectorAll('section, h2, p')].every((el) => el.getAttribute('data-fx-s') === id)).toBe(true);
+    expect([...spa.querySelectorAll('section, h2, p')].every((el) => el.hasAttribute(`data-fx-s-${id}`))).toBe(true);
   });
 });
 

@@ -69,18 +69,22 @@ la page.
 ## Styles scopés
 
 `<style scoped>` limite ses règles aux éléments que le composant rend. Chacun de ces éléments reçoit
-un attribut `data-fx-s`, de même valeur pour tous les éléments du composant, et chaque sélecteur
+un attribut `data-fx-s-<id>`, le même pour tous les éléments du composant, et chaque sélecteur
 est restreint à cet attribut :
 
 ```css
 /* écrit */
 .card h2:hover { color: red; }
 /* compilé */
-.card h2[data-fx-s="k3x9a1"]:hover { color: red; }
+.card h2[data-fx-s-k3x9a1]:hover { color: red; }
 ```
 
 L'attribut fait partie du template compilé : il est présent dans un rendu navigateur, dans un
 rendu serveur et après l'hydratation.
+
+Une classe passée à un composant enfant suit vos règles quand l'enfant pose ses props sur un
+élément, `<p {...props}>`. C'est aussi le cas quand l'enfant a ses propres styles scopés :
+l'élément porte alors les deux attributs.
 
 Deux échappatoires :
 

@@ -29,7 +29,7 @@ export interface JsxContext {
   used: Set<string>;
   /** The file being compiled, when component usage sites are to be recorded. */
   sourceFile?: string;
-  /** Scoped styles: intrinsic elements inside a range, and components handed a class, get `data-fx-s` set to its value. */
+  /** Scoped styles: intrinsic elements inside a range, and components handed a class, get its scope attribute. */
   scopes?: { start: number; end: number; value: string }[];
   /** Start offsets of `<style>` elements the compiler took out of the template. */
   dropStyles?: Set<number>;
@@ -40,6 +40,7 @@ export interface JsxContext {
 }
 
 import { SVG_TAGS } from '@fluixi/template-parser';
+import { scopeAttr } from '../transform/styles.js';
 import { DELEGATED_EVENTS } from './delegated-events.js';
 
 const EVENT_RE = /^on[A-Z]/;
@@ -410,7 +411,7 @@ function buildElement(node: Node, ctx: JsxContext, handled: string[]): IRNode {
   // A scoped style's mark: a static attribute, so it is part of the template itself and
   // every render carries it, on the client, from the server and through hydration.
   const scope = ctx.scopes?.find((s) => node.start >= s.start && node.end <= s.end);
-  if (scope) props.unshift({ name: 'data-fx-s', kind: 'attr', literal: scope.value });
+  if (scope) props.unshift({ name: scopeAttr(scope.value), kind: 'attr', literal: '' });
   return { kind: 'element', tag, svg, props, children, static: false, ...(at ? { at } : {}) };
 }
 
@@ -428,7 +429,7 @@ function buildNode(node: Node, ctx: JsxContext): IRNode {
   // element it passes the class to then matches this component's scoped rule for that class.
   const scope = ctx.scopes?.find((s) => node.start >= s.start && node.end <= s.end);
   if (scope && props.some((p) => p.name === 'class' || p.name === 'className' || p.name === 'classList')) {
-    props.unshift({ name: 'data-fx-s', kind: 'attr', literal: scope.value });
+    props.unshift({ name: scopeAttr(scope.value), kind: 'attr', literal: '' });
   }
   const children = buildChildren(node.children, ctx);
   const at = ctx.sourceFile && node.loc?.start

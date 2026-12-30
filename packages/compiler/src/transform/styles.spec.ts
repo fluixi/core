@@ -3,7 +3,7 @@ import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
 import { transformTemplates } from './templates.js';
 import { hash, printStyle, scopeNodes, scopeSelector, type StyleNode } from './styles.js';
 
-const s = '[data-fx-s="x"]';
+const s = '[data-fx-s-x]';
 const scope = (selector: string) => scopeSelector(selector, 'x');
 
 describe('scopeSelector', () => {
@@ -78,11 +78,11 @@ describe('transformTemplates with <style>', () => {
     const id = hash('src/Card.tsx:Card');
     expect(seen).toEqual(['.card { padding: 1rem }']);
     expect(result.styles).toEqual([
-      expect.objectContaining({ id, scoped: true, component: 'Card', css: `.card[data-fx-s="${id}"]{padding:1rem;}`, line: 5, column: 12 }),
+      expect.objectContaining({ id, scoped: true, component: 'Card', css: `.card[data-fx-s-${id}]{padding:1rem;}`, line: 5, column: 12 }),
     ]);
     expect(result.code).not.toContain('<style');
     // Static attributes in the template itself: no runtime work, every render carries them.
-    expect(result.code).toContain(`<section data-fx-s=\\"${id}\\" class=\\"card\\"><h2 data-fx-s=\\"${id}\\">Title</h2>`);
+    expect(result.code).toContain(`<section data-fx-s-${id}=\\"\\" class=\\"card\\"><h2 data-fx-s-${id}=\\"\\">Title</h2>`);
     // A component draws its own elements; the scope belongs to this one's.
     expect(result.code).not.toMatch(/Button[^\\n]*data-fx-s/);
   });
@@ -101,8 +101,8 @@ describe('transformTemplates with <style>', () => {
       }
     `);
     const id = hash('src/Card.tsx:Panel');
-    expect(result.code).toContain(`createComponent(Card, { "data-fx-s": "${id}", className: "box" }`);
-    expect(result.code).toContain(`createComponent(Card, { "data-fx-s": "${id}", get classList()`);
+    expect(result.code).toContain(`createComponent(Card, { "data-fx-s-${id}": "", className: "box" }`);
+    expect(result.code).toContain(`createComponent(Card, { "data-fx-s-${id}": "", get classList()`);
     expect(result.code).not.toMatch(/Button[^\n]*data-fx-s/);
   });
 
@@ -153,9 +153,9 @@ describe('transformTemplates with <style>', () => {
     `);
     const id = hash('src/Card.tsx:Card');
     expect(seen).toEqual(['.card { padding: 1rem }']);
-    expect(result.styles?.[0]).toMatchObject({ id, scoped: true, component: 'Card', css: `.card[data-fx-s="${id}"]{padding:1rem;}` });
+    expect(result.styles?.[0]).toMatchObject({ id, scoped: true, component: 'Card', css: `.card[data-fx-s-${id}]{padding:1rem;}` });
     expect(result.code).not.toContain('<style');
-    expect(result.code).toContain(`<section data-fx-s=\\"${id}\\" class=\\"card\\"><h2 data-fx-s=\\"${id}\\">Title</h2></section>`);
+    expect(result.code).toContain(`<section data-fx-s-${id}=\\"\\" class=\\"card\\"><h2 data-fx-s-${id}=\\"\\">Title</h2></section>`);
   });
 
   it('names a custom element class block after the class', () => {
@@ -207,7 +207,7 @@ describe('css`` literals', () => {
     `);
     const id = hash('src/card.styles.tsx:Card');
     expect(result.styles).toEqual([
-      expect.objectContaining({ id, scoped: true, css: `.card[data-fx-s="${id}"]{}.title[data-fx-s="${id}"]{}` }),
+      expect.objectContaining({ id, scoped: true, css: `.card[data-fx-s-${id}]{}.title[data-fx-s-${id}]{}` }),
     ]);
   });
 
@@ -345,10 +345,10 @@ describe('<style> in html`` templates', () => {
     const id = hash('src/card.tsx:Card');
     expect(result.styleDiagnostics).toBeUndefined();
     expect(result.styles).toEqual([
-      expect.objectContaining({ id, scoped: true, css: `.base[data-fx-s="${id}"]{}.card[data-fx-s="${id}"]{}` }),
+      expect.objectContaining({ id, scoped: true, css: `.base[data-fx-s-${id}]{}.card[data-fx-s-${id}]{}` }),
     ]);
     expect(result.code).not.toContain('<style');
-    expect(result.code).toContain(`<article data-fx-s=\\"${id}\\" class=\\"card\\">`);
+    expect(result.code).toContain(`<article data-fx-s-${id}=\\"\\" class=\\"card\\">`);
   });
 
   it('keeps blocks apart: an expression outside a <style> is the template\'s own', () => {
@@ -393,7 +393,7 @@ describe('$html, $svg and $css in an app', () => {
     const id = hash('src/card.tsx:Card');
     expect(result.styleDiagnostics).toBeUndefined();
     expect(result.styleLiterals?.[0]).toMatchObject({ name: 'base', css: '.base{}' });
-    expect(result.styles?.[0]?.css).toBe(`.base[data-fx-s="${id}"]{}.card[data-fx-s="${id}"]{}`);
+    expect(result.styles?.[0]?.css).toBe(`.base[data-fx-s-${id}]{}.card[data-fx-s-${id}]{}`);
     expect(result.code).not.toMatch(/\$(html|svg|css)`/);
     const svg = (tag: string) => transformTemplates(`export const c = () => ${tag}\`<circle r="1"></circle>\`;`, '/app/src/c.ts', {})!.code;
     expect(svg('$svg')).toBe(svg('svg'));

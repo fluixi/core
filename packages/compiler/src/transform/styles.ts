@@ -7,9 +7,9 @@
  * goes through. The host gets the processed CSS back and decides where it goes; the element
  * itself leaves the template.
  *
- * Scoping marks every element the component renders with `data-fx-s="<id>"` at compile time
+ * Scoping marks every element the component renders with `data-fx-s-<id>` at compile time
  * (part of the static template, so client renders, SSR and hydration all carry it) and adds
- * `[data-fx-s="<id>"]` to the last compound of each selector.
+ * `[data-fx-s-<id>]` to the last compound of each selector.
  */
 import { encode } from '@jridgewell/sourcemap-codec';
 /** A Babel AST node, as the rest of the compiler reads it: loosely. */
@@ -112,7 +112,7 @@ export interface StyleDiagnostic {
 }
 
 export interface StylePlan {
-  /** Source ranges whose intrinsic elements get `data-fx-s`, with the value. */
+  /** Source ranges whose intrinsic elements get the scope attribute, with its id. */
   scopes: { start: number; end: number; value: string }[];
   /** `` html`` `` templates holding a `<style>`, by start offset: whose block it is. */
   templateOwners: Map<number, { id: string; component: string }>;
@@ -129,7 +129,11 @@ export interface StylePlan {
   names?: { literals: Map<string, Node>; imports: Map<string, { source: string; name: string }> };
 }
 
-export const SCOPE_ATTR = 'data-fx-s';
+/**
+ * The attribute that marks a scope. The id is in the name: an element drawn by a component with
+ * its own scope and handed a class by another carries both, and neither replaces the other.
+ */
+export const scopeAttr = (id: string): string => `data-fx-s-${id}`;
 
 const FUNCTIONS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression', 'ObjectMethod', 'ClassMethod']);
 
@@ -368,6 +372,7 @@ interface IRLike {
  * compiled like a JSX block, and the template's other elements get the scope.
  */
 export function applyTemplateStyles(ir: IRLike, t: TemplateStyles): void {
+  const attr = t.scope && scopeAttr(t.scope);
   const walk = (node: IRLike) => {
     const children = node.children;
     if (children) {
@@ -377,8 +382,8 @@ export function applyTemplateStyles(ir: IRLike, t: TemplateStyles): void {
         else walk(child);
       }
     }
-    if (t.scope && node.kind === 'element' && node.tag !== 'style' && node.props && !node.props.some((p) => p.name === SCOPE_ATTR)) {
-      node.props.unshift({ name: SCOPE_ATTR, kind: 'attr', literal: t.scope });
+    if (attr && node.kind === 'element' && node.tag !== 'style' && node.props && !node.props.some((p) => p.name === attr)) {
+      node.props.unshift({ name: attr, kind: 'attr', literal: '' });
     }
   };
   walk(ir);
@@ -620,7 +625,7 @@ export function scopeNodes(nodes: StyleNode[], id: string, warn: (message: strin
 /** Scopes a selector list: each complex selector gets the scope on its last compound. */
 export function scopeSelector(selector: string, id: string, warn: (message: string) => void = () => {}): string {
   return splitTop(selector, ',')
-    .map((complex) => scopeComplex(complex.trim(), `[${SCOPE_ATTR}="${id}"]`, warn))
+    .map((complex) => scopeComplex(complex.trim(), `[${scopeAttr(id)}]`, warn))
     .join(', ');
 }
 

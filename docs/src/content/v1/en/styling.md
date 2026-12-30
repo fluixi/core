@@ -67,18 +67,22 @@ page.
 ## Scoped styles
 
 `<style scoped>` limits its rules to the elements the component renders. Each of those elements
-gets a `data-fx-s` attribute, the same value for every element of the component, and each selector
+gets a `data-fx-s-<id>` attribute, the same for every element of the component, and each selector
 is narrowed to it:
 
 ```css
 /* written */
 .card h2:hover { color: red; }
 /* compiled */
-.card h2[data-fx-s="k3x9a1"]:hover { color: red; }
+.card h2[data-fx-s-k3x9a1]:hover { color: red; }
 ```
 
 The attribute is part of the compiled template, so it is there in a browser render, in a server
 render and after hydration alike.
+
+A class you pass to a child component is styled by your rules when the child puts its props on an
+element, `<p {...props}>`. This also works when the child has scoped styles of its own: the element
+then has both attributes.
 
 Two escapes:
 
