@@ -166,7 +166,7 @@ function renderLayer(
     // The request this render answers, taken now: the load settles after awaits, where the
     // ambient request may be gone.
     const request = isServer() ? getRequestEvent()?.request : undefined;
-    const follow = (redirect: RouteRedirect): unknown => {
+    const follow = (redirect: RouteRedirect, left: () => void): unknown => {
       if (isServer()) {
         const recorded = setResponseRedirect(redirect.to, redirect.status, request ?? undefined);
         setRedirected({ to: redirect.to, late: !recorded });
@@ -174,13 +174,14 @@ function renderLayer(
       }
       queueMicrotask(() => {
         if (!cancelled) router?.router.navigate(redirect.to, { replace: true });
+        left();
       });
       // Stays loading: the page never renders with data it does not have.
       return new Promise(() => {});
     };
-    const settle = (value: unknown): unknown =>
+    const settle = (value: unknown, left: () => void): unknown =>
       value instanceof Promise || (value !== null && typeof value === 'object' && typeof (value as PromiseLike<unknown>).then === 'function')
-        ? Promise.resolve(value).catch((error: unknown) => (isRouteRedirect(error) ? follow(error) : Promise.reject(error)))
+        ? Promise.resolve(value).catch((error: unknown) => (isRouteRedirect(error) ? follow(error, left) : Promise.reject(error)))
         : value;
     const [resource, { refetch }] = createResource(() => {
       // The params and location this load is for, fixed now. Accessors read later would see
@@ -208,8 +209,12 @@ function renderLayer(
         if (!isRouteRedirect(error)) throw error;
         result = Promise.reject(error);
       }
-      result = settle(result);
-      return router ? router.trackLoad(result as never) : result;
+      // A redirected load never settles, so the router stops counting it once it has moved on.
+      let left!: () => void;
+      const gone = new Promise<void>((resolve) => (left = resolve));
+      result = settle(result, left);
+      if (router && result instanceof Promise) router.trackLoad(Promise.race([result, gone]));
+      return result;
       // The route answers with this: its status, a redirect, the page's title. A streamed page
       // holds its first part for it.
     }, { critical: true });

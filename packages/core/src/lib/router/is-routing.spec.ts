@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { createComponent, render } from '@fluixi/dom';
 import { createMemo, createRoot } from '@fluixi/reactive/signal';
 import { ensureIntegration } from '../render/component.js';
-import { Router, createMemoryHistory, useIsRouting, useNavigate } from './index.js';
+import { Router, createMemoryHistory, redirect, revalidate, useIsRouting, useNavigate } from './index.js';
 
 beforeEach(() => ensureIntegration());
 
@@ -42,6 +42,46 @@ describe('useIsRouting', () => {
 
     finish('done');
     await tick();
+    expect(routing()).toBe(false);
+  });
+
+  it('is false again once a page whose data redirected gave way to another', async () => {
+    let routing!: () => boolean;
+    let go!: (to: string) => void;
+    let signedIn = false;
+    const history = createMemoryHistory('/');
+    const Home = () => {
+      routing = useIsRouting();
+      go = useNavigate();
+      return null;
+    };
+    const routes = [
+      { path: '/', component: Home },
+      { path: '/moved', component: () => null, data: async () => redirect('/here') },
+      { path: '/sign-in', component: () => null, data: async () => (signedIn ? redirect('/here') : null) },
+      { path: '/here', component: () => null },
+    ];
+    const container = document.createElement('div');
+    createRoot(() => {
+      const view = createMemo(() => createComponent(Router, { routes, history } as never));
+      render(view, container);
+    });
+    await tick();
+
+    go('/moved');
+    await tick();
+    await tick();
+    expect(history.get().pathname).toBe('/here');
+    expect(routing()).toBe(false);
+
+    // The same for a page already on screen, whose data is loaded again.
+    go('/sign-in');
+    await tick();
+    signedIn = true;
+    revalidate('session');
+    await tick();
+    await tick();
+    expect(history.get().pathname).toBe('/here');
     expect(routing()).toBe(false);
   });
 
