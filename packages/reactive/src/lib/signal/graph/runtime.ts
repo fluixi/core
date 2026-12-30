@@ -43,6 +43,11 @@ export interface Owner {
   /** Set once disposeOwner has torn this scope down; guards deferred work (e.g. a
    * queued onMount) from running against, and resurrecting, a dead owner. */
   disposed?: boolean;
+  /**
+   * The computation whose run made this scope: running it again may dispose the scope, so a
+   * flush settles it before the effects inside.
+   */
+  madeBy: Computed<unknown> | null;
 }
 
 /**
@@ -78,7 +83,7 @@ export function isOwnerDisposed(owner: Owner | null): boolean {
 // (see ./state.ts) so duplicate module copies share one graph.
 
 function makeOwner(parent: Owner | null): Owner {
-  return { cleanups: null, owned: null, parent, contexts: null };
+  return { cleanups: null, owned: null, parent, contexts: null, madeBy: G.consumer };
 }
 
 // ── Context (TC39 has none: lives on the owner tree) ────────────────────────
@@ -261,6 +266,50 @@ function enqueue(e: EffectNode): void {
   }
 }
 
+/**
+ * Bring up to date the computations around `effect`, outermost first. One of them may be about
+ * to dispose it: content under a condition that just turned false must not run on the value that
+ * closed it. A memo nothing reads is left alone, since nothing would have run it.
+ */
+function settleAround(effect: EffectNode, errors: unknown[]): void {
+  let stale: Computed<unknown>[] | null = null;
+  for (let owner: Owner | null = effect.owner; owner; owner = owner.parent) {
+    const by = owner.madeBy;
+    if (by && by.state !== 0 && !by.busy) (stale ??= []).push(by); // 0: CLEAN in core.ts
+  }
+  while (stale?.length && !effect.disposed) {
+    const by = stale.pop() as Computed<unknown>;
+    // By its mark: an effect of another copy of this module is not an instance of this class.
+    if ((by as EffectNode).queued) runQueued(by as EffectNode, errors);
+    else if (by.observers?.size) by.updateIfNecessary();
+  }
+}
+
+function runQueued(effect: EffectNode, errors: unknown[]): void {
+  if (!effect.queued) return; // already run, ahead of an effect inside it
+  effect.queued = false;
+  try {
+    effect.run();
+  } catch (error) {
+    errors.push(error);
+  }
+}
+
+/**
+ * Empty the queue without running it. Each effect must read as settled, and so must the memos
+ * it reads: a mark left on either would stop the next write from reaching the effect.
+ */
+function dropQueue(): void {
+  const dropped = G.queue as EffectNode[];
+  // Settling a memo can queue another of its readers, which the loop then reaches too.
+  for (const effect of dropped) effect.sources?.forEach((source) => source.updateIfNecessary());
+  for (const effect of dropped) {
+    effect.queued = false;
+    effect.state = 0; // CLEAN in core.ts
+  }
+  G.queue = [];
+}
+
 /** Drain all pending effects now (synchronously). */
 export function flushSync(): void {
   G.scheduled = false;
@@ -273,30 +322,25 @@ export function flushSync(): void {
   // An effect that throws must not stop the rest: those queued after it would be dropped
   // with their `queued` mark still set, so nothing could ever run them again. The first
   // error is rethrown once the queue is drained.
-  let failed = false;
-  let first: unknown;
+  const errors: unknown[] = [];
   try {
     while (G.queue.length) {
-      if (++guard > 100000) throw new Error('[fluixi] effect flush did not settle (cycle?)');
-      const batchOf = G.queue;
+      if (++guard > 100000) {
+        dropQueue();
+        throw new Error('[fluixi] effect flush did not settle (cycle?)');
+      }
+      const batchOf = G.queue as EffectNode[];
       G.queue = [];
       for (const e of batchOf) {
-        e.queued = false;
-        if (e.disposed) continue;
-        try {
-          e.run();
-        } catch (error) {
-          if (!failed) {
-            failed = true;
-            first = error;
-          }
-        }
+        // Alone in the flush, nothing around it is stale: what reads that would be queued too.
+        if (e.queued && batchOf.length > 1) settleAround(e, errors);
+        runQueued(e, errors);
       }
     }
   } finally {
     G.flushing = false;
   }
-  if (failed) throw first;
+  if (errors.length) throw errors[0];
 }
 
 /**
@@ -325,7 +369,7 @@ export function batch<T>(fn: () => T): T {
 // shape held a separate Computed plus a Watcher with two sets per effect,
 // which cost three of each per list row.
 class EffectNode extends Computed<void> {
-  private readonly owner: Owner;
+  readonly owner: Owner;
   queued = false;
   disposed = false;
 

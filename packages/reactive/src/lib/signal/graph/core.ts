@@ -38,6 +38,8 @@ const CHECK = 1;
 const DIRTY = 2;
 type NodeState = typeof CLEAN | typeof CHECK | typeof DIRTY;
 
+const CYCLE = 'Signal.Computed cannot read itself';
+
 // The current consumer + untrack flag live on the shared globalThis-backed state (G)
 // so duplicate module copies share one graph. `consumer`/`untracked` proxy them.
 
@@ -111,6 +113,8 @@ export class Computed<T> extends Source {
   private _initialized = false;
   private _disposed = false;
   state: NodeState = DIRTY;
+  /** @internal Settling now: checking its sources, or running. A read of it meanwhile is a cycle. */
+  busy = false;
   /** Nodes this computation read on its last run. Rebuilt on every run. */
   sources: Set<Source> | null = null;
   private readonly _fn: () => T;
@@ -123,10 +127,8 @@ export class Computed<T> extends Source {
   }
 
   get(): T {
-    // Cycle guard: a computed reading itself.
-    if (G.consumer === this) {
-      throw new Error('Signal.Computed cannot read itself');
-    }
+    // Cycle guard: a computed reading itself, directly or through others.
+    if (this.busy) throw new Error(CYCLE);
     this.track();
     this.updateIfNecessary();
     if (this._threw) throw this._error;
@@ -150,6 +152,17 @@ export class Computed<T> extends Source {
 
   /** Settle, if CHECK, verify sources; if DIRTY (or never run), recompute. */
   override updateIfNecessary(): void {
+    // Busy: an observer in a cycle is asking whether this moved, and the run under way answers.
+    if (this.busy || (this.state === CLEAN && this._initialized)) return;
+    this.busy = true;
+    try {
+      this.settle();
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private settle(): void {
     if (this._disposed) {
       // Disposed before anything read it: work the value out once, then unlink again. A memo
       // handed to code that reads it later (a guest's server render, after an await) read as
@@ -239,6 +252,7 @@ export class Computed<T> extends Source {
   }
 
   peek(): T {
+    if (this.busy) throw new Error(CYCLE);
     this.updateIfNecessary();
     if (this._threw) throw this._error;
     return this._value as T;
