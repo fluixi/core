@@ -1,5 +1,20 @@
 # @fluixi/reactive
 
+## 1.0.0-alpha.122
+
+### Patch Changes
+
+- d9987dc: The runtime is roughly 0.5 KB smaller (gzip) in every app, and apps that never hydrate no longer include the hydration steps of `insert`.
+- ddfd311: The first run of an effect now takes fewer steps, and an effect or memo keeps its links to signals it reads again, reducing script time on the first render of a long list by about 9%.
+- a21de10: Content in `Show`, `Switch` and removed `For` rows no longer runs once more on the closing value, preventing "Cannot read properties of null" errors. After a loop of effects is stopped with an error, subsequent writes function correctly again. Memos that read each other now throw "Signal.Computed cannot read itself" instead of causing a stack overflow.
+- 94ef47f: In a `For` with `by`, a row whose key is repeated in the list is disposed when it leaves, whereas before it stayed alive.
+- 2f590cd: Lists now swap and clear faster, use about 9% less memory per 1,000 rows, and cleanup returned by an effect run that disposes its own scope is now called.
+- daa1a74: List rows now use about 11% less memory and are created about 5% faster.
+- c5e8c4a: `For` now only looks up rows that moved, reducing script time when swapping two rows of 1,000 by about 25%.
+- 489b74c: A document without a window now counts as a page: queries share one cache, retry, and collect unread entries, Redirect navigates, useRouter outside a Router throws, and a window without `addEventListener` no longer throws at import.
+- be90c21: `createResource` now keeps a load in flight when the source runs again with the same key or when a signal read inside the fetcher changes, instead of staying pending indefinitely.
+- eccedee: For, keyed `For` and `Index` lists now release the scopes of removed rows, fixing a memory leak in long-lived lists.
+
 ## 1.0.0-alpha.121
 
 ### Patch Changes

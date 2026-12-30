@@ -1,5 +1,14 @@
 # @fluixi/compiler
 
+## 1.0.0-alpha.122
+
+### Patch Changes
+
+- 8ec68b5: Rows created in the browser now take about 10% less script time. Elements without a ref no longer have the page's document as their `ownerDocument` until insertion.
+- 2c0ac74: A JSX child component with its own `<style scoped>` now also gets the scoped rules of the parent for a class the parent passes; before, only its own rules applied. The scope attribute is now `data-fx-s-<id>` instead of `data-fx-s="<id>"`: update any selector of yours that uses it.
+- 327723f: In ` html` ``templates, a child component given a class now receives the parent's`<style scoped>` rules, as in JSX.
+  - @fluixi/template-parser@1.0.0-alpha.122
+
 ## 1.0.0-alpha.121
 
 ### Minor Changes

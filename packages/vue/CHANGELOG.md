@@ -1,5 +1,11 @@
 # @fluixi/vue
 
+## 1.0.0-alpha.122
+
+### Patch Changes
+
+- 75dc1d8: **Breaking:** `hydrate()` no longer takes `{ scope: true }`. Call `scopeEvents(el)` from `@fluixi/dom` after `hydrate(code, el)`, and call the function it returns on dispose.
+
 ## 1.0.0-alpha.121
 
 ### Minor Changes

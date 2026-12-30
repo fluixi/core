@@ -1,5 +1,21 @@
 # @fluixi/kettlejs
 
+## 1.0.0-alpha.122
+
+### Patch Changes
+
+- 8f49c0d: Apps now bundle only the parts of `@fluixi/core` they use, reducing size by about 2 KB gzip in a small app.
+- d9987dc: The runtime is roughly 0.5 KB smaller (gzip) in every app, and apps that never hydrate no longer include the hydration steps of `insert`.
+- be9d068: Server-rendered apps now create rows in the browser about 15% faster in script time because the browser no longer adds most `<!--fx-->` marker comments. Tests comparing `innerHTML` may need an update.
+- 94ef47f: In a `For` with `by`, a row whose key is repeated in the list is disposed when it leaves, whereas before it stayed alive.
+- 2f590cd: Lists now swap and clear faster, use about 9% less memory per 1,000 rows, and cleanup returned by an effect run that disposes its own scope is now called.
+- daa1a74: List rows now use about 11% less memory and are created about 5% faster.
+- 489b74c: Nodes are now recognised by `nodeType`, so rendering works with a DOM that defines no global `Node`, `Element`, or `Text` and with nodes from an iframe.
+- 489b74c: A document without a window now counts as a page: queries share one cache, retry, and collect unread entries, Redirect navigates, useRouter outside a Router throws, and a window without `addEventListener` no longer throws at import.
+- 8ec68b5: Rows created in the browser now take about 10% less script time. Elements without a ref no longer have the page's document as their `ownerDocument` until insertion.
+- eccedee: For, keyed `For` and `Index` lists now release the scopes of removed rows, fixing a memory leak in long-lived lists.
+- 15cb0f6: Several names revalidated together now trigger a single route data load. `useRouteData` readers run, and `routeDeps` reload, only when their values change. The reload starts just after `revalidate()` returns, no longer during the call.
+
 ## 1.0.0-alpha.121
 
 ### Minor Changes
