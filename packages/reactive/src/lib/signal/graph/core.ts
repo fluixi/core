@@ -63,8 +63,10 @@ abstract class Source {
     if (G.untracked) return;
     const consumer = G.consumer;
     if (!consumer) return;
-    (this.observers ??= new Links()).add(consumer);
-    (consumer.sources ??= new Links()).add(this);
+    if (this.observers) this.observers.add(consumer);
+    else this.observers = new Links(consumer);
+    if (consumer.sources) consumer.sources.add(this);
+    else consumer.sources = new Links<Source>(this);
   }
 }
 
@@ -113,9 +115,9 @@ export class State<T> extends Source {
 
 export class Computed<T> extends Source {
   private _value: T | undefined;
-  private _error: unknown;
-  private _threw = false;
-  private _initialized = false;
+  protected _error: unknown;
+  protected _threw = false;
+  protected _initialized = false;
   protected _disposed = false;
   state: NodeState = DIRTY;
   /** @internal Settling now: checking its sources, or running. A read of it meanwhile is a cycle. */
@@ -149,10 +151,9 @@ export class Computed<T> extends Source {
   dispose(): void {
     if (this._disposed) return;
     this._disposed = true;
-    if (this.sources) {
-      this.sources.forEach((s) => s.observers?.delete(this));
-      this.sources = null;
-    }
+    const { sources } = this;
+    this.sources = null;
+    this.unlink(sources);
   }
 
   /** Settle, if CHECK, verify sources; if DIRTY (or never run), recompute. */
@@ -192,17 +193,21 @@ export class Computed<T> extends Source {
     this.state = CLEAN;
   }
 
-  /** One run of the function. An effect wraps it in its own scope. */
-  protected evaluate(): T {
-    return this._fn();
+  /**
+   * Drop the edges to `sources`, but for those the run under way read again: most runs read what
+   * the last one did, and taking an edge out to put it back costs more than looking it up.
+   */
+  protected unlink(sources: Links<Source> | null): void {
+    const kept = this.sources;
+    sources?.forEach((s) => {
+      if (!kept?.has(s)) s.observers?.delete(this);
+    });
   }
 
-  private recompute(): void {
-    // Drop old edges (we re-collect during the run).
-    if (this.sources) {
-      this.sources.forEach((s) => s.observers?.delete(this));
-      this.sources.clear();
-    }
+  /** One run of the function. An effect has its own. */
+  protected recompute(): void {
+    const before = this.sources;
+    this.sources = null;
     const prevConsumer = G.consumer;
     const prevUntracked = G.untracked;
     let watched = false;
@@ -213,7 +218,7 @@ export class Computed<T> extends Source {
     let threw = false;
     let err: unknown;
     try {
-      next = this.evaluate();
+      next = this._fn();
     } catch (e) {
       threw = true;
       err = e;
@@ -221,6 +226,7 @@ export class Computed<T> extends Source {
     } finally {
       G.consumer = prevConsumer;
       G.untracked = prevUntracked;
+      if (before) this.unlink(before);
       if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment()) && watched) exitReactiveRun();
     }
 

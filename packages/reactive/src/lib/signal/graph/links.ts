@@ -7,8 +7,9 @@
  * share their nodes and an earlier copy expects a `Set`.
  */
 export class Links<T> {
-  private first: T | undefined = undefined;
   private rest: Set<T> | null = null;
+
+  constructor(private first?: T) {}
 
   get size(): number {
     return (this.first === undefined ? 0 : 1) + (this.rest ? this.rest.size : 0);
@@ -16,10 +17,15 @@ export class Links<T> {
 
   add(node: T): this {
     if (this.first === node) return this;
+    // `rest` first, even with the field free: the node may be in there already.
     if (this.rest) this.rest.add(node);
     else if (this.first === undefined) this.first = node;
     else this.rest = new Set<T>().add(node);
     return this;
+  }
+
+  has(node: T): boolean {
+    return this.first === node || !!this.rest?.has(node);
   }
 
   delete(node: T): boolean {

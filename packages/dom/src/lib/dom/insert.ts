@@ -65,6 +65,21 @@ function build(slot: Slot, thunk: Function): any {
   }
 }
 
+/** The value behind the functions a slot reads: signals, component thunks, plain wrappers. */
+function resolve(slot: Slot, value: any): any {
+  while (isSignal(value)) value = value();
+
+  for (let depth = 0; typeof value === 'function' && depth < 50; depth++) {
+    if (isComponent(value)) value = build(slot, value);
+    else {
+      const plain = !isSignal(value);
+      value = value();
+      if (plain && !isSignal(value) && !isComponent(value)) break;
+    }
+  }
+  return value;
+}
+
 function updateSlot(slot: Slot): void {
   const { read, parent, marker } = slot;
   // The accessor, never its result: it carries the compiler's hole position, and calling it
@@ -76,16 +91,7 @@ function updateSlot(slot: Slot): void {
   // Not a signal: a memo returned from a component is stamped as one too, and caching it would
   // freeze its first value.
   let value: any = isComponent(read) && !isSignal(read) ? build(slot, read) : read();
-  while (isSignal(value)) value = value();
-
-  for (let depth = 0; typeof value === 'function' && depth < 50; depth++) {
-    if (isComponent(value)) value = build(slot, value);
-    else {
-      const plain = !isSignal(value);
-      value = value();
-      if (plain && !isSignal(value) && !isComponent(value)) break;
-    }
-  }
+  if (typeof value === 'function') value = resolve(slot, value);
 
   // An array can hide component thunks that only flattening meets; the cache
   // has to exist before it does, so those thunks keep their identity too.
@@ -184,6 +190,29 @@ export function keepServerContent(adopt?: (nodes: Node[]) => void): KeptServerCo
   return { [KEEP_SERVER_CONTENT]: true, adopt } as KeptServerContent;
 }
 
+function insertText(parent: Node, value: string, marker?: Node, current?: Node | Node[] | null): Node {
+  // Alone in its element, as most text is. Set whole: the browser makes the node in the
+  // element's own document, where one made here would first move out of the page's.
+  if (!marker && !current && value && !hydration.active && parent.ownerDocument && !parent.firstChild) {
+    parent.textContent = value;
+    // A DOM without a `textContent` setter made nothing: insert a node below.
+    if (parent.firstChild) return parent.firstChild;
+  }
+
+  if (Array.isArray(current)) current = current.length < 2 ? current[0] : cleanChildren(parent, current, marker);
+
+  if (isDomText(current)) {
+    if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment()) && hydration.active && current.data !== value) warnTextMismatch(current.data, value);
+    current.data = value;
+    return current;
+  }
+
+  // Hydrating, this is the server's text node, already in place: `insertBefore` leaves it.
+  const node = createTextNode(value);
+  replaceCurrent(parent, current, node, marker);
+  return node;
+}
+
 export function insertExpression(
   parent: Node,
   value: Children,
@@ -193,36 +222,13 @@ export function insertExpression(
 ): Node | Node[] | null {
   while (typeof value === 'function') value = (value as Function)();
 
+  if (typeof value === 'string' || typeof value === 'number') return insertText(parent, String(value), marker, current);
+
   if (value == null || typeof value === 'boolean') return cleanChildren(parent, current, marker);
 
   if (hydrationKeys()?.keepContent(value, current)) return current ?? null;
 
   if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment()) && isPromise(value)) console.warn('[fluixi] A Promise was passed as a child and renders nothing. Load it with a resource and read it under <Suspense>.');
-
-  if (typeof value === 'string' || typeof value === 'number') {
-    value = String(value);
-
-    if (Array.isArray(current)) current = current.length < 2 ? current[0] : cleanChildren(parent, current, marker);
-
-    if (isDomText(current)) {
-      if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment()) && hydration.active && current.data !== value) warnTextMismatch(current.data, value);
-      current.data = value;
-      return current;
-    }
-
-    // Alone in its element, as most text is. Set whole: the browser makes the node in the
-    // element's own document, where one made here would first move out of the page's.
-    if (!marker && !current && value && !hydration.active && parent.ownerDocument && !parent.firstChild) {
-      parent.textContent = value;
-      // A DOM without a `textContent` setter made nothing: insert a node below.
-      if (parent.firstChild) return parent.firstChild;
-    }
-
-    // Hydrating, this is the server's text node, already in place: `insertBefore` leaves it.
-    const node = createTextNode(value);
-    replaceCurrent(parent, current, node, marker);
-    return node;
-  }
 
   if (isDomNode(value)) {
     // Hydration: the node was already produced from the server DOM (reused by
@@ -318,6 +324,12 @@ function flattenArray(
 
     if (item == null || typeof item === 'boolean') continue;
 
+    if (isDomNode(item)) {
+      if (hydration.active) hydrationKeys()?.passMember(item);
+      result.push(item);
+      continue;
+    }
+
     if (typeof item === 'function') {
       let resolved: any = item;
 
@@ -361,12 +373,6 @@ function flattenArray(
 
     if (Array.isArray(item)) {
       nested(item);
-      continue;
-    }
-
-    if (isDomNode(item)) {
-      if (hydration.active) hydrationKeys()?.passMember(item);
-      result.push(item);
       continue;
     }
 

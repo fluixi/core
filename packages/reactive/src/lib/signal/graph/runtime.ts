@@ -21,11 +21,14 @@
 import { Computed, untrack } from './core.js';
 import { G } from './state.js';
 import {
+  enterReactiveRun,
+  exitReactiveRun,
   isObserved,
   reportReactiveContext,
   reportReactiveContextCreated,
   reportReactiveDispose,
   reportReactiveNode,
+  reportReactiveRun,
 } from './observe.js';
 // `__DEV__` is folded by a build that defines it, so a bundler drops the devtools reporting it
 // guards; without it the check reads NODE_ENV. Written inline at each use: a bundler keeps a
@@ -421,7 +424,12 @@ class EffectNode extends Computed<void> implements Owner {
     // its way back to the component that caused it.
     if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment()) && isObserved()) reportReactiveNode({ kind: 'effect', node: this, handle: this, internal: !report, ...(name ? { name } : {}) });
 
-    this.run(); // initial synchronous run (Solid semantics)
+    // Initial synchronous run (Solid semantics). There is nothing to settle before it.
+    this.busy = true;
+    this.recompute();
+    this.busy = false;
+    this.state = 0; // CLEAN in core.ts
+    if (this._threw) this.fail(this._error);
 
     // A first run that read no signal and left no cleanup, child or context means nothing
     // can run this effect again or needs tearing down, so the parent keeps no reference and
@@ -434,19 +442,41 @@ class EffectNode extends Computed<void> implements Owner {
     if (this.parent) this.parent.cleanups = append(this.parent.cleanups, this.stop);
   }
 
-  protected override evaluate(): void {
-    // teardown previous run's cleanups before re-running. not final: the owner is
-    // reused for this run, so it must stay alive (only its children are disposed).
-    disposeOwner(this, false);
-    const prev = G.owner;
-    G.owner = this;
+  /**
+   * One run, in the effect's own scope. Straight through and not over the base class: a list
+   * makes thousands of effects before the browser has compiled any of this. Nothing observes an
+   * effect, so there is no value to compare and nobody to tell.
+   */
+  protected override recompute(): void {
+    const before = this.sources;
+    this.sources = null;
+    const { consumer, untracked, owner } = G;
+    let watched = false;
+    if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment())) watched = enterReactiveRun(this);
+    G.consumer = this;
+    G.untracked = false;
+    this._threw = false;
+    this._error = undefined;
     try {
+      // The previous run's cleanups and children. Not final: the owner is reused for this run,
+      // so it must stay alive.
+      if (this.owned || this.cleanups) disposeOwner(this, false);
+      G.owner = this;
       const result = (this._fn as (carried: unknown) => unknown)(this.carried);
       if (this.carries) this.carried = result;
       else if (typeof result === 'function') onCleanup(result as () => void);
+    } catch (e) {
+      this._threw = true;
+      this._error = e;
     } finally {
-      G.owner = prev;
+      G.consumer = consumer;
+      G.untracked = untracked;
+      G.owner = owner;
+      if (before) this.unlink(before);
+      if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment()) && watched) exitReactiveRun();
     }
+    this._initialized = true;
+    if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment())) reportReactiveRun(this);
   }
 
   override markDirty(level: Parameters<Computed<void>['markDirty']>[0]): void {
@@ -463,17 +493,21 @@ class EffectNode extends Computed<void> implements Owner {
       // whenever the effect's own sources changed.
       this.peek(); // recompute if dirty (re-runs the effect body)
     } catch (e) {
-      // A suspended read (createResource while pending) throws its promise. Report
-      // it to the nearest Suspense boundary; the effect re-runs via normal
-      // reactivity once the resource's state signal changes. Other errors propagate.
-      if (e && typeof (e as { then?: unknown }).then === 'function' && G.onSuspend) {
-        G.onSuspend(e as Promise<unknown>, this);
-        return;
-      }
-      // Route a real error to the nearest error boundary; rethrow if none handled it.
-      if (G.onError && G.onError(e, this)) return;
-      throw e;
+      this.fail(e);
     }
+  }
+
+  private fail(e: unknown): void {
+    // A suspended read (createResource while pending) throws its promise. Report
+    // it to the nearest Suspense boundary; the effect re-runs via normal
+    // reactivity once the resource's state signal changes. Other errors propagate.
+    if (e && typeof (e as { then?: unknown }).then === 'function' && G.onSuspend) {
+      G.onSuspend(e as Promise<unknown>, this);
+      return;
+    }
+    // Route a real error to the nearest error boundary; rethrow if none handled it.
+    if (G.onError && G.onError(e, this)) return;
+    throw e;
   }
 
   override dispose(): void {
