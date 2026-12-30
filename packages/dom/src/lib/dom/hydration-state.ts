@@ -56,8 +56,8 @@ export interface HydrationKeys {
   placeAnchor(parent: Node, marker: Node): void;
   /** `holeScope` while hydrating: the hole's content is built with the cursor placed at it. */
   holeScope<T>(start: Node, produce: () => T): T;
-  /** Run `fn` with the cursor at `cursor`. */
-  resume<T>(cursor: Node | null, fn: () => T): T;
+  /** Run `flatten`, which resolves an array's items, with the cursor where the array starts. */
+  walk(flatten: () => void, first: Node | undefined, parent: Node, marker: Node | undefined): void;
   /** Run `fn` taking no keys: rendering on the server, what it builds is never adopted. */
   unkeyed<T>(fn: () => T): T;
 }

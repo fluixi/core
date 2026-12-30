@@ -331,7 +331,7 @@ function hydrateHole<T>(start: Node, produce: () => T): T {
 
 /** Start using hydration keys: called by `hydrate()` and the server renders before they render. */
 export function useHydrationKeys(): void {
-  installHydrationKeys({ keyed, next: nextHydrationKey, salt: templateSalt, claim: claimKeyed, keepContent, scope: openKeyScope, handOwner, handOwnerTree, holeScope: hydrateHole, resume: runHydrationAt, unkeyed, claimSlot, passMember, pass: ascendPast, placeAnchor, slotOrder });
+  installHydrationKeys({ keyed, next: nextHydrationKey, salt: templateSalt, claim: claimKeyed, keepContent, scope: openKeyScope, handOwner, handOwnerTree, holeScope: hydrateHole, unkeyed, claimSlot, passMember, pass: ascendPast, placeAnchor, walk, slotOrder });
 }
 
 const here = (parent: Node): Node | null =>
@@ -351,6 +351,7 @@ function claimSlot(parent: Node, adopted: Set<Node>, slot: Node, read: () => unk
   if (!here(parent)) return false;
   const start = here(parent);
   parent.insertBefore(slot, start);
+  anchors.set(parent, slot);
   wireSlot(parent, read, slot);
   // What the slot claimed is the run of server nodes the cursor passed, including those a slot
   // nested in it adopted (a <Show> whose child is a <Show>). A node left out would be taken for
@@ -372,8 +373,34 @@ function passMember(node: Node): void {
   if (hydration.cursor === node || hydration.parents.includes(node) || node.contains?.(hydration.cursor)) ascendPast(node);
 }
 
+/** The anchor of the last insert in a parent: the next one's content starts after it. */
+const anchors = new WeakMap<Node, Node>();
+
 function placeAnchor(parent: Node, marker: Node): void {
   if (!marker.parentNode) parent.insertBefore(marker, here(parent));
+  anchors.set(parent, marker);
+}
+
+/**
+ * Resolve an array's items from its first server node. In a hole that is `first`, what the hole
+ * holds. Elsewhere the cursor may have moved on: in `{open && <A/>}<B/>`, `B` is built while the
+ * array is, before `A` is read, and leaves the cursor past the nodes of `A`. Deferred for want
+ * of them, `A` was built after its later siblings and took other keys than on the server.
+ */
+function walk(flatten: () => void, first: Node | undefined, parent: Node, marker: Node | undefined): void {
+  if (first) return runHydrationAt(first, flatten);
+  const { parents } = hydration;
+  const anchor = anchors.get(parent);
+  // A slot claiming now has its marker before its content. An insert's own anchor is not placed
+  // yet: its content starts after the last one's. Only in a parent the walk is inside: a custom
+  // element that rendered its own content is not, and its nodes are not the page's.
+  if (marker && (marker.parentNode ? marker === anchor : parents.includes(parent))) {
+    // Leave what the walk is still inside, below this parent.
+    const below = parents.findIndex((node) => node !== parent && parent.contains(node));
+    if (below >= 0) parents.length = below;
+    hydration.cursor = anchor ? anchor.nextSibling : parent.firstChild;
+  }
+  flatten();
 }
 
 /** Nothing claims what is kept, so the sweep after hydration would take it for stale markup. */
@@ -391,6 +418,7 @@ function keepContent(value: unknown, current: Node | Node[] | null | undefined):
  * first sibling; each slot's insert then moved its content back in front of its marker.
  */
 function slotOrder(parent: Node, current: Node[], adopted: Set<Node>, slots: { marker: Node; wired?: boolean }[]): Node[] {
+  if (!current.length) return current;
   const before = adopted.size ? current.filter((node) => !adopted.has(node)) : current;
   const placed = slots.filter((slot) => slot.wired).map((slot) => slot.marker);
   if (!placed.length) return before;

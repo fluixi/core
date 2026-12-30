@@ -258,11 +258,9 @@ export function insertExpression(
     const reactiveSlots: Array<{ marker: Node; sig: any; wired?: boolean }> = [];
     // Nodes a slot adopted while hydrating: they are the slot's, not the array's to reconcile.
     const adopted = new Set<Node>();
-    // Hydrating a hole: its server nodes are `current`, so the items (resolved here, after the
-    // hole's accessor returned and its cursor was restored) claim from the first of them.
     const flatten = () => flattenArray(value as any[], array, parent, componentCache, reactiveSlots, adopted);
-    const keys = hydration.active && currentArray.length && hydrationKeys();
-    if (keys) keys.resume(currentArray[0] as Node, flatten);
+    const keys = hydration.active && hydrationKeys();
+    if (keys) keys.walk(flatten, currentArray[0], parent, marker);
     else flatten();
     const reconciled = reconcileArrays(parent, keys ? keys.slotOrder(parent, currentArray, adopted, reactiveSlots) : currentArray, array, marker);
     // Markers are now in the DOM: wire a per-slot reactive insert. insert() sets up a nested
