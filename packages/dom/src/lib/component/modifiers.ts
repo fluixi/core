@@ -10,8 +10,8 @@
  * `Symbol.for` rather than a local symbol, so two bundled copies of this module agree.
  * That is the same reason the reactive graph brands its nodes that way.
  */
-import { getOwner, runWithOwner } from '@fluixi/reactive/signal';
-import { hydration } from '../dom/hydration-state.js';
+import { getOwner, runWithOwner, type Owner } from '@fluixi/reactive/signal';
+import { hydration, hydrationKeys } from '../dom/hydration-state.js';
 import { isServer } from '../dom/server/host.js';
 
 export function asRouter(value: any) {
@@ -119,9 +119,14 @@ export function checkRenderType(value: any): {
  * Anywhere else it is built at once, as before: nothing claims nodes on the server or in a
  * fresh render, and on the server a function left in the array would only be called while the
  * markup is written, after the render has stopped tracking what it waits for.
+ *
+ * Its hydration keys come from a scope opened here, on both sides. Numbered in the scope around
+ * it, the element took its keys before the components after it on the server and after them in
+ * the browser: they were built again, with the resources inside it.
  */
 export function deferElement<T>(build: () => T): T | (() => T) {
-  if (isServer() || !hydration.active) return build();
-  const owner = getOwner();
+  const scope = hydrationKeys()?.scope() as Owner | null | undefined;
+  if (isServer() || !hydration.active) return scope ? (runWithOwner(scope, build) as T) : build();
+  const owner = scope ?? getOwner();
   return asComponent(() => runWithOwner(owner, build) as T);
 }

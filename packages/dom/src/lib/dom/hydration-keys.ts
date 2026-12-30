@@ -33,15 +33,18 @@ interface KeyScope {
   ids?: number;
   /** Resources created in this scope, counted apart for the same reason. */
   resources?: number;
+  /** Reactive positions made in this scope, counted apart for the same reason. */
+  slots?: number;
 }
 
-type ScopedOwner = Owner & { contexts: Map<symbol, unknown> | null };
+/** `carried` is what an effect was made with: for a reactive position, its slot. */
+type ScopedOwner = Owner & { contexts: Map<symbol, unknown> | null; carried?: { keys?: KeyScope | null } };
 
 /** The nearest scope up the owner chain; the root gets one the first time it is asked. */
 function scopeOf(owner: Owner | null): KeyScope {
   let o = owner as ScopedOwner | null;
   while (o) {
-    const scope = o.contexts?.get(KEY_SCOPE) as KeyScope | undefined;
+    const scope = (o.contexts?.get(KEY_SCOPE) as KeyScope | undefined) ?? o.carried?.keys;
     if (scope) return scope;
     if (!o.parent) {
       const root: KeyScope = { id: '', next: 0 };
@@ -160,6 +163,25 @@ export function openKeyScope(): Owner | null {
   const child = createChildOwner(owner) as ScopedOwner;
   (child.contexts = new Map()).set(KEY_SCOPE, scope);
   return child;
+}
+
+/**
+ * The scope of a reactive position (`{() => data()?.items.map(...)}`), or null when no key is
+ * needed. The server runs one again each time something it read settles, and the browser once, with
+ * the data there. Numbered in the component's scope, the last run's elements and all that came
+ * after had other keys than in the browser, some of them another element's.
+ */
+function slotScope(): (KeyScope & (() => void)) | null {
+  if (!keyed()) return null;
+  const parent = scopeOf(getOwner());
+  parent.slots = (parent.slots ?? 0) + 1;
+  // Called before each run of the position: its keys start over.
+  const scope = (() => {
+    scope.next = 0;
+    scope.ids = scope.resources = scope.slots = 0;
+  }) as KeyScope & (() => void);
+  scope.id = `${parent.id}_${parent.slots}.`;
+  return scope;
 }
 
 /** Name the current owner's scope: an element rendering its own content in its own root. */
@@ -331,7 +353,7 @@ function hydrateHole<T>(start: Node, produce: () => T): T {
 
 /** Start using hydration keys: called by `hydrate()` and the server renders before they render. */
 export function useHydrationKeys(): void {
-  installHydrationKeys({ keyed, next: nextHydrationKey, salt: templateSalt, claim: claimKeyed, keepContent, scope: openKeyScope, handOwner, handOwnerTree, holeScope: hydrateHole, unkeyed, claimSlot, passMember, pass: ascendPast, placeAnchor, walk, slotOrder });
+  installHydrationKeys({ keyed, next: nextHydrationKey, salt: templateSalt, claim: claimKeyed, keepContent, scope: openKeyScope, slot: slotScope, handOwner, handOwnerTree, holeScope: hydrateHole, unkeyed, claimSlot, passMember, pass: ascendPast, placeAnchor, walk, slotOrder });
 }
 
 const here = (parent: Node): Node | null =>

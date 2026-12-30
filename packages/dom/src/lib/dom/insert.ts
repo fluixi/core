@@ -31,9 +31,12 @@ interface Slot {
   /** Component thunks called once: the same function always gives the same output across runs. */
   cache: Map<Function, any> | undefined;
   adopted: boolean;
+  /** Its hydration key scope, found by whatever this position builds. */
+  keys: (() => void) | null | undefined;
 }
 
 function runSlot(slot: Slot): Slot {
+  slot.keys?.();
   // Only the first run adopts server nodes. A later run is an update, even when it happens
   // while the page around it is still hydrating (a custom element that adopted its content,
   // then got a new prop from the page): with the page's cursor it would claim nodes that
@@ -164,6 +167,7 @@ export function insert(
     current,
     cache: undefined,
     adopted: false,
+    keys: hydrationKeys()?.slot(),
   };
   const dispose = createRenderEffect(runSlot as () => unknown, slot);
   if (anchorAtCursor) hydrationKeys()?.placeAnchor(parent, marker!);

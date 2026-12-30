@@ -34,6 +34,11 @@ export interface HydrationKeys {
   keepContent(value: unknown, current: Node | Node[] | null | undefined): boolean;
   /** The owner a component runs under, opening its own key scope; null when none is needed. */
   scope(): unknown;
+  /**
+   * The key scope of a reactive position, reserved where it is made; null when none is needed.
+   * Called before each of the position's runs, it starts over.
+   */
+  slot(): (() => void) | null;
   /** Hand the page's owner to an adopted custom element, which upgraded with none. */
   handOwner(element: Element): void;
   /** The same for every custom element in an adopted template, when its markup names one. */
