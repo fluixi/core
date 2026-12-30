@@ -7,6 +7,7 @@ import {
   createMemo,
   disposeScope,
   getOwner,
+  isSignal,
   onCleanup,
   provideErrorBoundary,
   runWithOwner,
@@ -157,7 +158,9 @@ export function ErrorBoundary(props: ErrorBoundaryProps): Accessor<any> {
         provideErrorBoundary(boundary, () => {
           // Read once: a children getter builds its content on every read.
           const children = props.children;
-          return guard(typeof children === 'function' ? children() : children);
+          // A memo, an Outlet's page for one, is read by whoever shows it: read here, each change
+          // of it would drop the children and build them again.
+          return guard(typeof children === 'function' && !isSignal(children) ? children() : children);
         }),
       );
       // On the server, an effect of the children that failed while they were built has only
