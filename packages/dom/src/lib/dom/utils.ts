@@ -26,6 +26,8 @@ export function isCustomElement(element: Element): boolean {
  *   - Custom elements always receive complex values (object/array) as DOM
  *     properties so that Lit components get the rich value, not a serialised
  *     string.
+ *   - A name that is only ever an attribute (`aria-label`, `android:icon`) is set as one, unless
+ *     the element has a property of that name.
  *   - Primitives (string/number/boolean) and standard HTML elements go through
  *     the normal setAttribute path.
  */
@@ -35,6 +37,10 @@ export function applyElementProp(
   value: any,
   isSVG = false,
 ): void {
+  if (isCustomElement(element) && isAttributeOnlyName(name) && !(name in element)) {
+    setAttribute(element, name, value, isSVG);
+    return;
+  }
   if (value == null) {
     element.removeAttribute(name);
     // A custom element's prop going back to null is a value it must see, not only a missing attribute.
@@ -108,9 +114,12 @@ const ALWAYS_ATTRIBUTE = new Set([
   'title', 'role', 'lang', 'dir', 'tabindex', 'hidden',
 ]);
 
-/** `aria-*` and `data-*` are attributes wherever they appear. */
+/**
+ * `aria-*` and `data-*` are attributes wherever they appear, and so is a prefixed name
+ * (`android:icon`): no element reads a property called that.
+ */
 export function isAttributeOnlyName(name: string): boolean {
-  return ALWAYS_ATTRIBUTE.has(name) || name.startsWith('aria-') || name.startsWith('data-');
+  return ALWAYS_ATTRIBUTE.has(name) || name.startsWith('aria-') || name.startsWith('data-') || name.includes(':');
 }
 /**
  * Sets an attribute on an element
