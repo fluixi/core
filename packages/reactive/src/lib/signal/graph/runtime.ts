@@ -257,15 +257,20 @@ export function disposeRoot(owner: Owner): void {
   releaseRoot(owner);
 }
 
+/** Dispose roots of one parent, which then forgets them in one pass. */
+export function disposeRoots(roots: Owner[]): void {
+  for (const root of roots) disposeOwner(root);
+  if (roots.length) releaseRoot(roots[0], roots.length);
+}
+
 /**
  * Forget a root disposed on its own. Its parent kept every one until its own end: a list that
  * lives as long as the page held a scope for each row it ever showed. Compacted once half are
  * dead, since looking each one up would make clearing a list quadratic.
  */
-function releaseRoot(root: Owner): void {
-  const parent = root.parent;
+function releaseRoot({ parent }: Owner, count = 1): void {
   if (!parent?.owned) return;
-  parent.released = (parent.released ?? 0) + 1;
+  parent.released = (parent.released ?? 0) + count;
   if (parent.released * 2 < parent.owned.length) return;
   parent.owned = parent.owned.filter((owner) => !owner.disposed);
   parent.released = 0;

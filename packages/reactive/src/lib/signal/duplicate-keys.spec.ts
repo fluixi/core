@@ -16,12 +16,13 @@ describe('a list with repeated keys', () => {
         onCleanup(() => live--);
         return {};
       });
-      const first = rows()[0];
+      const second = rows()[1];
       expect(live).toBe(3);
       list.set(['b', 'a']);
       expect(rows()).toHaveLength(2);
       expect(live).toBe(2);
-      expect(rows()[1]).toBe(first);
+      // The row already in that place, of the two that would do.
+      expect(rows()[1]).toBe(second);
       list.set(['a', 'a']);
       expect(new Set(rows()).size).toBe(2);
       expect(live).toBe(2);

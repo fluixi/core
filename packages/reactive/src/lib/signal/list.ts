@@ -8,8 +8,9 @@
  * this is what keeps list items owner-stable (the thing ad-hoc array handling gets
  * wrong).
  */
-import { type Accessor, type Signal, createMemo, createRoot, createSignal, getOwner, onCleanup, setOwner, untrack } from './graph/compat.js';
-import { type Owner, createChildOwner, disposeRoot } from './graph/runtime.js';
+import { type Accessor, type Signal, createMemo, createRoot, createSignal, onCleanup, untrack } from './graph/compat.js';
+import { G } from './graph/state.js';
+import { type Owner, createChildOwner, disposeRoots } from './graph/runtime.js';
 
 type ListSource<T> = Accessor<readonly T[] | null | undefined | false>;
 
@@ -45,16 +46,16 @@ function mapByKey<T, U>(
   let run = 0;
 
   const clear = () => {
-    for (const entry of items) disposeRoot(entry.owner);
+    disposeRoots(items.map((entry) => entry.owner));
     items = [];
   };
   onCleanup(clear);
 
   // Called untracked, by the memo below.
   const create = (value: T, key: unknown, at: number): Entry<T, U> => {
-    const parent = getOwner();
+    const parent: Owner | null = G.owner;
     const entry: Entry<T, U> = { key, rendered: undefined as U, owner: createChildOwner(parent), at, index: null, item: null, run };
-    setOwner(entry.owner);
+    G.owner = entry.owner;
     try {
       // A signal set by the reconciliation below. A memo that read the whole list made every
       // list write recompute every row; this way only a row whose item changed is notified. It
@@ -64,7 +65,7 @@ function mapByKey<T, U>(
         (entry.index ??= createSignal(entry.at, { name: 'row index' }))[0](),
       );
     } finally {
-      setOwner(parent);
+      G.owner = parent;
     }
     return entry;
   };
@@ -79,28 +80,34 @@ function mapByKey<T, U>(
 
       run++;
       const result: Entry<T, U>[] = new Array(next.length);
-      // Built at the first item that moved: appended rows, and rows that stay, need no lookup.
-      let byKey: Map<unknown, Entry<T, U>> | undefined;
+      const keep = (entry: Entry<T, U>, value: T, at: number) => {
+        entry.run = run;
+        entry.at = at;
+        entry.index?.[1](at);
+        entry.item?.[1](() => value);
+        result[at] = entry;
+      };
+      // Items still in their place first. Only the others are looked up, so a swap in a long
+      // list looks up two, and appended ones none.
+      let moved: number[] | undefined;
+      const keys: unknown[] = keyFn ? new Array(next.length) : (next as readonly unknown[] as unknown[]);
       for (let i = 0; i < next.length; i++) {
-        const value = next[i];
-        const key = keyFn ? keyFn(value) : value;
-        let entry: Entry<T, U> | undefined = items[i];
-        if (byKey || (entry && entry.key !== key)) {
-          if (!byKey) {
-            byKey = new Map();
-            for (let k = i; k < items.length; k++) if (!byKey.has(items[k].key)) byKey.set(items[k].key, items[k]);
-          }
-          entry = byKey.get(key);
-        }
-        if (entry && entry.run !== run) {
-          entry.run = run;
-          entry.at = i;
-          entry.index?.[1](i);
-          entry.item?.[1](() => value);
-        } else entry = create(value, key, i);
-        result[i] = entry;
+        const key = keyFn ? (keys[i] = keyFn(next[i])) : next[i];
+        const entry = items[i];
+        if (entry && entry.key === key) keep(entry, next[i], i);
+        else if (entry || moved) (moved ??= []).push(i);
+        else result[i] = create(next[i], key, i);
       }
-      for (const entry of items) if (entry.run !== run) disposeRoot(entry.owner);
+      if (moved) {
+        const byKey = new Map<unknown, Entry<T, U>>();
+        for (const entry of items) if (entry.run !== run && !byKey.has(entry.key)) byKey.set(entry.key, entry);
+        for (const i of moved) {
+          const entry = byKey.get(keys[i]);
+          if (entry && entry.run !== run) keep(entry, next[i], i);
+          else result[i] = create(next[i], keys[i], i);
+        }
+      }
+      disposeRoots(items.filter((entry) => entry.run !== run).map((entry) => entry.owner));
       items = result;
       return result.map((entry) => entry.rendered);
     });
