@@ -2,9 +2,9 @@
  * Lazy-load a component module.
  *
  * SolidJS-aligned pattern:
- *  1. `comp` signal is shared across all instances of this lazy component (module-level).
- *  2. `createResource` at the component level registers the load promise with the
- *     nearest Suspense boundary (trackPromise / resource.loading).
+ *  1. The import is shared by every instance of this lazy component; it runs once.
+ *  2. `createResource` in each instance registers the load promise with the nearest
+ *     Suspense boundary (trackPromise / resource.loading) and with its own request.
  *  3. A pure `createMemo` reads `comp()`: undefined while loading (Suspense shows
  *     fallback), the rendered component once loaded.
  *  4. `preload()` is exposed so routes / link hover handlers can start the download
@@ -14,7 +14,6 @@
 import { Component, ComponentProps, collectModule, createComponent, isServer } from '@fluixi/dom';
 import { moduleIdOf, registerLazyModule } from './module-ids.js';
 import {
-  Accessor,
   createMemo,
   createResource,
 } from '@fluixi/reactive/signal';
@@ -90,9 +89,6 @@ export function lazy<T extends (...args: any[]) => any>(
   // Single in-flight / completed import. Idempotent: repeat calls reuse the same promise.
   let promise: Promise<Component> | undefined;
 
-  // Suspense-tracked resource, created lazily on the cold (not-preloaded) path only.
-  let component: Accessor<Component | undefined> | undefined;
-
   // The module's id from the server build, for the host to link the chunk's stylesheets.
   let moduleId: string | undefined;
 
@@ -127,19 +123,18 @@ export function lazy<T extends (...args: any[]) => any>(
     // Cold path: not loaded yet (client-side navigation to a route whose chunk hasn't been
     // fetched). Register the import with the nearest Suspense via createResource so the
     // fallback shows while it downloads, then swap in the component once it resolves.
-    if (!component) {
-      // transport:false, the value here is the component function, which never
-      // travelled to the client, and the id it used to consume made the page's own
-      // resource ids depend on whether this module was already loaded in the
-      // process. The client re-imports the chunk itself either way.
-      const [resource] = createResource(() => load(), { transport: false, critical: options?.critical });
-      component = resource;
-      if (resource.error) throw resource.error;
-    }
+    // One resource per render: a shared one belongs to the first request that asks, and the
+    // others arriving before the module loads would neither wait for it nor render it.
+    // transport:false, the value here is the component function, which never
+    // travelled to the client, and the id it used to consume made the page's own
+    // resource ids depend on whether this module was already loaded in the
+    // process. The client re-imports the chunk itself either way.
+    const [component] = createResource(() => load(), { transport: false, critical: options?.critical });
+    if (component.error) throw component.error;
     // Left unnamed: this memo is the routed component's wrapper, so it should end up carrying
     // that component's name rather than a label of its own.
     return createMemo(() => {
-      const C = component!();
+      const C = component();
       if (!C) return undefined;
       rendered();
       return fromChunk(createComponent(C, props));

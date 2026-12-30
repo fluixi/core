@@ -127,6 +127,27 @@ describe('a cold lazy route under a boundary', () => {
   });
 });
 
+describe('a cold lazy route asked for by several requests at once', () => {
+  const cold = async () => {
+    const { lazy } = await import('./lazy.js');
+    const Page = (props: { name: string }) => `page ${props.name}`;
+    return lazy(() => later({ default: Page }, 30), { critical: true });
+  };
+
+  it('holds the shell of each request for the module', async () => {
+    const Route = await cold();
+    const visit = (name: string) => render(() => createComponent(Suspense, { fallback: 'route', get children() { return createComponent(Route, { name }); } }));
+    const visits = await Promise.all([visit('a'), later(null, 10).then(() => visit('b')), visit('c')]);
+    expect(visits.map(({ parts }) => parts.map((p) => [p.kind, p.html]))).toEqual([[['shell', 'page a']], [['shell', 'page b']], [['shell', 'page c']]]);
+  });
+
+  it('renders it in each request without a boundary either', async () => {
+    const Route = await cold();
+    const visits = await Promise.all(['a', 'b'].map((name) => render(() => createComponent(Route, { name }))));
+    expect(visits.map(({ parts }) => parts[0]!.html)).toEqual(['page a', 'page b']);
+  });
+});
+
 describe('a boundary whose read waits on a cold lazy child', () => {
   it('still streams: its data belongs to the boundary it was created under', async () => {
     const { lazy } = await import('./lazy.js');
