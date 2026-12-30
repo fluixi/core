@@ -1,4 +1,4 @@
-/** Which templates of a browser-only build are copied with `cloneNode`: `_fxTemplate(html, true)`. */
+/** Which templates are copied with `cloneNode`: `_fxTemplate(html, true)`, or the last argument of `templateNode`. */
 import { describe, expect, it } from 'vitest';
 import { transformTemplates } from './templates.js';
 
@@ -7,6 +7,10 @@ const compile = (jsx: string, options: Record<string, unknown> = { hydratable: f
 /** One entry per hoisted template, in order. */
 const plain = (code: string) =>
   [...code.matchAll(/_fxTemplate\("(?:[^"\\]|\\.)*"(, true)?\)/g)].map((match) => !!match[1]);
+
+/** The same for hydratable output, one entry per call. */
+const plainCalls = (code: string) =>
+  [...code.matchAll(/\btemplateNode\(([^()]*)\)/g)].map((match) => /, true$/.test(match[1] ?? '') && match[1]!.split(', ').length > 5);
 
 describe('templates copied with cloneNode', () => {
   it.each([
@@ -17,6 +21,7 @@ describe('templates copied with cloneNode', () => {
     ['a custom element, which is a hole', '<div><x-card /></div>'],
   ])('%s', (_, jsx) => {
     expect(plain(compile(jsx))).toEqual([true]);
+    expect(plainCalls(compile(jsx, {}))).toEqual([true]);
   });
 
   it.each([
@@ -29,6 +34,7 @@ describe('templates copied with cloneNode', () => {
     ['a customized built-in', '<button is="x-button">x</button>'],
   ])('not with %s', (_, jsx) => {
     expect(plain(compile(jsx))).toEqual([false]);
+    expect(plainCalls(compile(jsx, {}))).toEqual([false]);
   });
 
   it('keeps both copies of the same markup apart', () => {
@@ -36,7 +42,9 @@ describe('templates copied with cloneNode', () => {
     expect(plain(code).sort()).toEqual([false, true]);
   });
 
-  it('leaves hydratable output as it is', () => {
-    expect(compile('<p>x</p>', {})).not.toContain('_fxTemplate');
+  it('shares one string between both copies in hydratable output', () => {
+    const code = compile('[<p>{p.a}</p>, <p ref={p.el}>{p.b}</p>]', {});
+    expect(plainCalls(code)).toEqual([true, false]);
+    expect(code.match(/const _fxTmpl\$/g)).toHaveLength(1);
   });
 });

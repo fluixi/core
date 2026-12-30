@@ -25,7 +25,7 @@ render(() => createComponent(Counter, { step: 1, label: "Count" }), document.get
 
 // Hydratable output, the default: the same counter as a server-rendered app's browser bundle
 // compiles it, before `hydrate()` brings in the hydration code.
-const HYDRATABLE_BUDGET_GZIP = 6_090;
+const HYDRATABLE_BUDGET_GZIP = 6_170;
 
 const HYDRATABLE_COUNTER = `
 import { createComponent, delegateEvents, holeContent, holeEnd, holeScope, insert, render, templateNode } from "@fluixi/dom";
@@ -34,7 +34,7 @@ const _fxTmpl$0 = "<button><!--fx--><!--fx/-->: <!--fx--><!--fx/--></button>";
 delegateEvents(["click"]);
 function Counter(props) {
   const count = signal(0);
-  return (() => { const _el$ = templateNode(_fxTmpl$0, "button", true); const _n$0 = _el$.firstChild; const _n$1 = holeEnd(_n$0); const _n$2 = _n$1.nextSibling; const _n$3 = _n$2.nextSibling; const _n$4 = holeEnd(_n$3); _el$.$$click = () => count.set((c) => c + props.step); insert(_el$, holeScope(_n$0, () => () => props.label), _n$1, holeContent(_n$0, _n$1)); insert(_el$, holeScope(_n$3, () => () => count()), _n$4, holeContent(_n$3, _n$4)); return _el$; })();
+  return (() => { const _el$ = templateNode(_fxTmpl$0, "button", true, false, undefined, true); const _n$0 = _el$.firstChild; const _n$1 = holeEnd(_n$0); const _n$2 = _n$1.nextSibling; const _n$3 = _n$2.nextSibling; const _n$4 = holeEnd(_n$3); _el$.$$click = () => count.set((c) => c + props.step); insert(_el$, holeScope(_n$0, () => () => props.label), _n$1, holeContent(_n$0, _n$1)); insert(_el$, holeScope(_n$3, () => () => count()), _n$4, holeContent(_n$3, _n$4)); return _el$; })();
 }
 render(() => createComponent(Counter, { step: 1, label: "Count" }), document.getElementById("app"));
 `;

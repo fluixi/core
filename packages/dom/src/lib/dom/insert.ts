@@ -291,7 +291,7 @@ export function insertExpression(
       return value;
     }
     if (current !== value) {
-      joinDocument?.(parent, [value as Node]);
+      joinDocument(parent, [value as Node]);
       replaceCurrent(parent, current, value as Node, marker);
     }
     return value;
@@ -552,7 +552,7 @@ function reconcileArrays(
     }
   }
 
-  joinDocument?.(parent, b);
+  joinDocument(parent, b);
 
   // SolidJS-style reconcile: skip common prefix/suffix by identity so unchanged
   // nodes (e.g. a focused <input> inside a stable parent div) are never removed.
@@ -690,11 +690,18 @@ export function cleanChildren(
   return null;
 }
 
-/** Installed with the first plain template copy, so an app that makes none does not carry it. */
-let joinDocument: ((parent: Node, nodes: Node[]) => void) | undefined;
-
-export function installJoinDocument(join: (parent: Node, nodes: Node[]) => void): void {
-  joinDocument = join;
+/**
+ * Move a template copy still in its inert document (a `plain` one, see `template`) into the page
+ * before a node of the page goes in it. The other way round the browser would move that node
+ * out of the page and back: `adoptedCallback` twice on a custom element, and a wrong
+ * `ownerDocument` in between. Text has nothing to notice.
+ */
+function joinDocument(parent: Node, nodes: Node[]): void {
+  const inert = parent.ownerDocument;
+  if (!inert || inert.defaultView) return;
+  const node = nodes.find((n) => n.nodeType !== 3 && n.ownerDocument !== inert);
+  const root = parent.getRootNode();
+  if (node && root !== inert) node.ownerDocument!.adoptNode(root);
 }
 
 // insertBefore

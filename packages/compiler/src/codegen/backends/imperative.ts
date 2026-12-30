@@ -264,6 +264,15 @@ function staticAttrAssignment(el: string, prop: IRProp): string {
   return `${el}.setAttribute(${JSON.stringify(name)}, ${JSON.stringify(String(value))});`;
 }
 
+/** `templateNode(html, tag, holes, svg, positions, plain)`, trailing defaults left out. */
+function templateNodeCall(id: string, tag: string, holes: boolean, at: unknown, plain: boolean): string {
+  const args = [id, JSON.stringify(tag)];
+  if (holes || at || plain) args.push(String(holes));
+  if (at || plain) args.push('false', at ? JSON.stringify(at) : 'undefined');
+  if (plain) args.push('true');
+  return `templateNode(${args.join(', ')})`;
+}
+
 let partial = false;
 /** Output for code that only renders in the browser: no hydration markers, cloned templates. */
 let client = false;
@@ -306,9 +315,7 @@ function emitNode(node: IRNode, used: Set<string>, templates?: StaticTemplate[])
         const at = templatePositions(node);
         if (client) return `${id}(${at ? JSON.stringify(at) : ''})`;
         used.add('templateNode');
-        return at
-          ? `templateNode(${id}, ${JSON.stringify(node.tag)}, false, false, ${JSON.stringify(at)})`
-          : `templateNode(${id}, ${JSON.stringify(node.tag)})`;
+        return templateNodeCall(id, node.tag, false, at, allowsPlainCopy(node));
       }
       // Structure static, contents dynamic: the common shape. One template for the
       // structure, then each hole filled through a reference into the clone. Every
@@ -341,9 +348,7 @@ function emitNode(node: IRNode, used: Set<string>, templates?: StaticTemplate[])
 
           const at = templatePositions(node);
           const lines = [
-            `const _el$ = templateNode(${id}, ${JSON.stringify(plan.tag)}, true${
-              at ? `, false, ${JSON.stringify(at)}` : ''
-            });`,
+            `const _el$ = ${templateNodeCall(id, plan.tag, true, at, allowsPlainCopy(node))};`,
           ];
           // Every reference first: inserting shifts what follows, so the walk has to be
           // complete before any content goes in.

@@ -22,7 +22,7 @@ export interface StaticTemplate {
   /** Root tag name, so hydration can match the server's node before adopting it. */
   tag: string;
   svg: boolean;
-  /** Safe to copy with `cloneNode`: see `allowsPlainCopy`. Browser-only output. */
+  /** Safe to copy with `cloneNode`: see `allowsPlainCopy`. Browser-only output: hydratable calls carry it themselves. */
   plain?: boolean;
 }
 

@@ -2,7 +2,6 @@ import { hydrationKeys, HYDRATION_KEY, hydration, getHydrationWalker } from './h
 import { isServer, getServerNodes } from './server/host.js';
 import { isDevelopment } from './dev-env.js';
 import { LOC_TAG } from './internal.js';
-import { installJoinDocument } from './insert.js';
 declare const __FLUIXI_SERVER__: boolean | undefined;
 declare const __DEV__: boolean | undefined;
 
@@ -38,7 +37,8 @@ export function createTemplate(html: string, isSVG = false): HTMLTemplateElement
  *    only to serialize them straight back would be pure cost.
  *  - **hydrating**: adopt the server's existing subtree and skip past it. The subtree
  *    is inert, so there is nothing inside to wire up.
- *  - **client**: parse once (cached by HTML) and clone per instance.
+ *  - **client**: parse once (cached by HTML) and clone per instance, `plain` as in
+ *    {@link template}.
  */
 export function templateNode(
   html: string,
@@ -46,6 +46,7 @@ export function templateNode(
   holes = false,
   isSVG = false,
   at?: TemplatePositions,
+  plain = false,
 ): Node {
   const keys = hydrationKeys();
   const salt = keys ? keys.salt(html) : '';
@@ -77,16 +78,16 @@ export function templateNode(
       return stampPositions(node, at);
     }
   }
-  return stampPositions(cloneRoot(html, isSVG), at);
+  const parsed = createTemplate(html, isSVG).content.firstChild!;
+  return stampPositions(copyRoot(isSVG ? parsed.firstChild! : parsed, plain), at);
 }
 
 /**
- * A copy of a template's root element, owned by the page's document. Imported from the root
- * itself: importing the whole fragment built a fragment per call only to take its first child.
+ * A copy of a template's root element. Taken from the root itself: copying the whole fragment
+ * built a fragment per call only to take its first child.
  */
-function cloneRoot(html: string, isSVG: boolean): Node {
-  const parsed = createTemplate(html, isSVG).content.firstChild!;
-  return copyIntoDocument(isSVG ? parsed.firstChild! : parsed);
+function copyRoot(root: Node, plain: boolean): Node {
+  return plain ? root.cloneNode(true) : copyIntoDocument(root);
 }
 
 /**
@@ -97,26 +98,11 @@ function cloneRoot(html: string, isSVG: boolean): Node {
  * `cloneNode`, faster, whose document is the template's until then.
  */
 export function template(html: string, plain = false): (at?: TemplatePositions) => Node {
-  if (plain) installJoinDocument(joinDocument);
   let root: Node | undefined;
   return (at) => {
     root ??= createTemplate(html).content.firstChild!;
-    return stampPositions(plain ? root.cloneNode(true) : copyIntoDocument(root), at);
+    return stampPositions(copyRoot(root, plain), at);
   };
-}
-
-/**
- * Move a template copy still in its inert document (`template(html, true)`) into the page
- * before a node of the page goes in it. The other way round the browser would move that node
- * out of the page and back: `adoptedCallback` twice on a custom element, and a wrong
- * `ownerDocument` in between. Text has nothing to notice.
- */
-function joinDocument(parent: Node, nodes: Node[]): void {
-  const inert = parent.ownerDocument;
-  if (!inert || inert.defaultView) return;
-  const node = nodes.find((n) => n.nodeType !== 3 && n.ownerDocument !== inert);
-  const root = parent.getRootNode();
-  if (node && root !== inert) node.ownerDocument!.adoptNode(root);
 }
 
 /**

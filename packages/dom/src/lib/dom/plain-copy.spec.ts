@@ -6,7 +6,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createRoot, signal } from '@fluixi/reactive/signal';
 import { insert } from './insert.js';
-import { template } from './template.js';
+import { hydrate } from './hydration.js';
+import { holeContent, holeEnd, holeScope, template, templateNode } from './template.js';
 
 const log: string[] = [];
 
@@ -78,6 +79,36 @@ describe('a plain copy', () => {
       document.body.appendChild(el);
       expect(log).toEqual(['connected']);
     });
+  });
+
+  it('is what hydratable output makes when nothing is hydrating', () => {
+    const el = templateNode('<div><p></p></div>', 'div', true, false, undefined, true);
+    expect(el.ownerDocument).not.toBe(document);
+    insert(hole(el), document.createElement('x-adopted'));
+    expect(el.ownerDocument).toBe(document);
+    expect(templateNode('<div><p></p></div>', 'div', true).ownerDocument).toBe(document);
+  });
+
+  it('is not made while hydrating: the server node is adopted, and later content still joins', () => {
+    const host = document.createElement('main');
+    host.innerHTML = '<section><!--fx-->a<!--fx/--></section>';
+    document.body.appendChild(host);
+    const server = host.firstChild!;
+    const content = signal<unknown>('a');
+    hydrate(() => {
+      const el = templateNode('<section><!--fx--><!--fx/--></section>', 'section', true, false, undefined, true);
+      const start = el.firstChild!;
+      const end = holeEnd(start);
+      insert(el, holeScope(start, () => () => content() as never), end, holeContent(start, end));
+      return el;
+    }, host);
+    expect(host.firstChild).toBe(server);
+    const fresh = outer();
+    insert(hole(fresh), document.createElement('x-adopted'));
+    content.set(fresh);
+    expect(server.textContent).toBe('');
+    expect(server.contains(fresh)).toBe(true);
+    expect(log).toEqual(['connected']);
   });
 
   it('leaves a document that has no window alone', () => {
