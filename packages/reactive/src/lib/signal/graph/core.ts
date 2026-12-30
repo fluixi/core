@@ -50,7 +50,8 @@ abstract class Source {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   observers: Links<Computed<any>> | null = null;
   /** Watchers eagerly observing this node, which is how `runtime.ts` schedules effects. */
-  watchers: Set<Watcher> | null = null;
+  // Absent until watched, and so is `_equals` below until one is given: a field costs every node.
+  declare watchers?: Set<Watcher>;
   /** Bumped whenever this node's value actually changes (equality-gated). */
   version = 0;
 
@@ -67,14 +68,17 @@ abstract class Source {
   }
 }
 
+/** `equals: false`. */
+const never = (): boolean => false;
+
 export class State<T> extends Source {
   private _value: T;
-  private readonly _equals: (a: T, b: T) => boolean;
+  private declare readonly _equals?: (a: T, b: T) => boolean;
 
   constructor(value: T, options?: { equals?: ((a: T, b: T) => boolean) | false }) {
     super();
     this._value = value;
-    this._equals = options?.equals === false ? () => false : options?.equals ?? Object.is;
+    if (options?.equals !== undefined) this._equals = options.equals || never;
   }
 
   get(): T {
@@ -88,7 +92,7 @@ export class State<T> extends Source {
   }
 
   set(next: T): void {
-    if (this._equals(this._value, next)) return;
+    if ((this._equals ?? Object.is)(this._value, next)) return;
     this._value = next;
     this.version++;
     // Who wrote it: once a write has propagated, nothing else records what caused it.
@@ -119,12 +123,12 @@ export class Computed<T> extends Source {
   /** Nodes this computation read on its last run. Rebuilt on every run. */
   sources: Links<Source> | null = null;
   protected readonly _fn: () => T;
-  private readonly _equals: (a: T, b: T) => boolean;
+  private declare readonly _equals?: (a: T, b: T) => boolean;
 
   constructor(fn: () => T, options?: { equals?: ((a: T, b: T) => boolean) | false }) {
     super();
     this._fn = fn;
-    this._equals = options?.equals === false ? () => false : options?.equals ?? Object.is;
+    if (options?.equals !== undefined) this._equals = options.equals || never;
   }
 
   get(): T {
@@ -222,7 +226,7 @@ export class Computed<T> extends Source {
     const changed =
       !this._initialized ||
       this._threw !== threw ||
-      (threw ? err !== this._error : !this._equals(this._value as T, next));
+      (threw ? err !== this._error : !(this._equals ?? Object.is)(this._value as T, next));
 
     this._initialized = true;
     this._threw = threw;

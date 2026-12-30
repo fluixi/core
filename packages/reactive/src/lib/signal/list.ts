@@ -8,7 +8,8 @@
  * this is what keeps list items owner-stable (the thing ad-hoc array handling gets
  * wrong).
  */
-import { type Accessor, type Signal, createMemo, createRoot, createSignal, onCleanup, untrack } from './graph/compat.js';
+import { type Accessor, type Signal, createMemo, createRoot, createSignal, getOwner, onCleanup, setOwner, untrack } from './graph/compat.js';
+import { type Owner, createChildOwner, disposeRoot } from './graph/runtime.js';
 
 type ListSource<T> = Accessor<readonly T[] | null | undefined | false>;
 
@@ -48,25 +49,41 @@ export function mapArray<T, U>(
   mapFn: (item: T, index: Accessor<number>) => U,
   options?: ListOptions,
 ): Accessor<U[]> {
-  interface Entry { item: T; rendered: U; dispose: () => void; setIndex: (n: number) => void; run: number; }
+  interface Entry {
+    item: T;
+    rendered: U;
+    /** The row's root. Opened here and not by `createRoot`, which costs each row three functions. */
+    owner: Owner;
+    at: number;
+    /** Made when the row first reads its index: most never do. */
+    index: Signal<number> | null;
+    run: number;
+  }
   let items: Entry[] = [];
   // Entries carry the run that last placed them, which tells a kept one from a removed one.
   let run = 0;
 
-  onCleanup(() => { for (const e of items) e.dispose(); items = []; });
+  const clear = () => { for (const e of items) disposeRoot(e.owner); items = []; };
+  onCleanup(clear);
 
-  const create = (item: T, i: number): Entry =>
-    createRoot((dispose) => {
-      const { index, set } = lazyIndex(i);
-      return { item, rendered: mapFn(item, index), dispose, setIndex: set, run };
-    });
+  // Called untracked, by the memo below.
+  const create = (item: T, at: number): Entry => {
+    const parent = getOwner();
+    const entry: Entry = { item, rendered: undefined as U, owner: createChildOwner(parent), at, index: null, run };
+    setOwner(entry.owner);
+    try {
+      entry.rendered = mapFn(item, () => (entry.index ??= createSignal(entry.at, { name: 'row index' }))[0]());
+    } finally {
+      setOwner(parent);
+    }
+    return entry;
+  };
 
   return createMemo<any>(() => {
     const next = (list() || []) as readonly T[];
     return untrack(() => {
       if (next.length === 0) {
-        for (const e of items) e.dispose();
-        items = [];
+        clear();
         return options?.fallback ? options.fallback() : [];
       }
 
@@ -87,12 +104,13 @@ export function mapArray<T, U>(
       for (let i = start; i < length; i++) {
         const reuse = byItem?.get(next[i]);
         if (reuse && reuse.run !== run) {
-          reuse.setIndex(i);
+          reuse.at = i;
+          reuse.index?.[1](i);
           reuse.run = run;
           result[i] = reuse;
         } else result[i] = create(next[i], i);
       }
-      for (const e of items) if (e.run !== run) e.dispose();
+      for (const e of items) if (e.run !== run) disposeRoot(e.owner);
       items = result;
       return result.map((e) => e.rendered);
     });

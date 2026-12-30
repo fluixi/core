@@ -84,6 +84,14 @@ export function isOwnerDisposed(owner: Owner | null): boolean {
 // Owner / scheduler / boundary-hook state all live on the shared globalThis-backed G
 // (see ./state.ts) so duplicate module copies share one graph.
 
+/** Add to a scope's list. A push onto `[]` reserves 17 places, and most scopes hold one or two. */
+function append<T>(list: T[] | null, item: T): T[] {
+  if (!list) return [item];
+  if (list.length === 1) return [list[0]!, item];
+  list.push(item);
+  return list;
+}
+
 function makeOwner(parent: Owner | null): Owner {
   return { cleanups: null, owned: null, parent, contexts: null, madeBy: G.consumer };
 }
@@ -217,7 +225,7 @@ export function onCleanup(fn: () => void): void {
   // array and never run, a leak. Run the teardown immediately instead, so a
   // teardown registered from deferred work (a queued onMount) still fires.
   if (G.owner.disposed) { fn(); return; }
-  (G.owner.cleanups ??= []).push(fn);
+  G.owner.cleanups = append(G.owner.cleanups, fn);
 }
 
 // `final` distinguishes a permanent teardown (the scope is gone: mark it disposed so
@@ -239,6 +247,13 @@ function disposeOwner(owner: Owner, final = true): void {
   if (final) owner.disposed = true;
 }
 
+/** Dispose a root before its parent does. */
+export function disposeRoot(owner: Owner): void {
+  if (owner.disposed) return;
+  disposeOwner(owner);
+  releaseRoot(owner);
+}
+
 /**
  * Forget a root disposed on its own. Its parent kept every one until its own end: a list that
  * lives as long as the page held a scope for each row it ever showed. Compacted once half are
@@ -258,16 +273,11 @@ function releaseRoot(root: Owner): void {
  * runs in it belongs to it, so the computation that created it does not depend on its reads.
  */
 export function createRoot<T>(fn: (dispose: () => void) => T): T {
-  const owner = makeOwner(G.owner);
-  if (G.owner) (G.owner.owned ??= []).push(owner);
+  const owner = createChildOwner(G.owner);
   const prev = G.owner;
   G.owner = owner;
   try {
-    return untrack(() => fn(() => {
-      if (owner.disposed) return;
-      disposeOwner(owner);
-      releaseRoot(owner);
-    }));
+    return untrack(() => fn(() => disposeRoot(owner)));
   } finally {
     G.owner = prev;
   }
@@ -395,7 +405,7 @@ class EffectNode extends Computed<void> implements Owner {
   cleanups: Array<() => void> | null = null;
   owned: Owner[] | null = null;
   readonly parent: Owner | null = G.owner;
-  contexts: Map<symbol, unknown> | null = null;
+  declare contexts: Map<symbol, unknown> | null;
   readonly madeBy: Computed<unknown> | null = G.consumer;
   queued = false;
   disposed = false;
@@ -421,7 +431,7 @@ class EffectNode extends Computed<void> implements Owner {
     // Tie disposal to the creating scope, when the parent owner tears down it must
     // fully dispose this effect (unlink + body cleanups), not just run the body
     // cleanups. Register dispose() as a parent cleanup rather than as an owned tree.
-    if (this.parent) (this.parent.cleanups ??= []).push(this.stop);
+    if (this.parent) this.parent.cleanups = append(this.parent.cleanups, this.stop);
   }
 
   protected override evaluate(): void {

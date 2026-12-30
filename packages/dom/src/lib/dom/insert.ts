@@ -18,110 +18,110 @@ export interface InsertOptions {
 let _insertDepth = 0;
 const MAX_INSERT_DEPTH = 200;
 
-// _createInsertEffect
-//
-// Creates a reactive render effect for DOM insertion.
-// Uses a componentCache to ensure component thunks are called at most once:
-// same thunk function reference always returns the same output across re-runs.
+/**
+ * A reactive position: what one insert effect reads and where it writes. One object handed to the
+ * effect as its carried value, since closures over the same fields were most of what a list row
+ * allocated.
+ */
+interface Slot {
+  read: () => any;
+  parent: Node;
+  marker: Node | undefined;
+  current: Node | Node[] | null;
+  /** Component thunks called once: the same function always gives the same output across runs. */
+  cache: Map<Function, any> | undefined;
+  adopted: boolean;
+}
 
-function _createInsertEffect(
-  getAccessor: () => any,
-  parent: Node,
-  marker: Node | undefined,
-  initialCurrent: Node | Node[] | null,
-  setCurrent: (v: Node | Node[] | null) => void
-): () => void {
-  let current = initialCurrent;
-  // Built on the first component thunk, not up front: most insert positions
-  // never hold a component, and a Map per position is per-row weight in a list.
-  let componentCache: Map<Function, any> | undefined;
-  const cache = () => (componentCache ??= new Map<Function, any>());
-  let adopted = false;
-  return createRenderEffect(() => {
-    // Only the first run adopts server nodes. A later run is an update, even when it happens
-    // while the page around it is still hydrating (a custom element that adopted its content,
-    // then got a new prop from the page): with the page's cursor it would claim nodes that
-    // are already its own, or someone else's.
-    const update = adopted && hydration.active;
-    adopted = true;
-    if (!update) return runInsert();
-    hydration.active = false;
-    try {
-      return runInsert();
-    } finally {
-      hydration.active = true;
-    }
-  });
+function runSlot(slot: Slot): Slot {
+  // Only the first run adopts server nodes. A later run is an update, even when it happens
+  // while the page around it is still hydrating (a custom element that adopted its content,
+  // then got a new prop from the page): with the page's cursor it would claim nodes that
+  // are already its own, or someone else's.
+  const update = slot.adopted && hydration.active;
+  slot.adopted = true;
+  if (update) hydration.active = false;
+  try {
+    updateSlot(slot);
+  } finally {
+    if (update) hydration.active = true;
+  }
+  return slot;
+}
 
-  function runInsert() {
-    // The accessor, never its result: it carries the compiler's hole position, and calling it
-    // again here builds the dom twice, during hydration, a duplicated subtree.
-    //
-    // Every run, because what this effect writes into moves as the value does.
-    if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment())) reportReactiveBinding(marker ?? parent, 'content', undefined, getAccessor);
-    let value: any;
+/** The slot's component cache, made on first use: most positions never hold a component. */
+function cacheOf(slot: Slot): Map<Function, any> {
+  return (slot.cache ??= new Map<Function, any>());
+}
 
-    // ── 0. If accessor itself is a component thunk (not a signal/memo), call it once via cache ──
-    // must check !isSignal to avoid caching reactive values that are also
-    // stamped as components (e.g. memos returned from components via $component/asComponent).
-    if (isComponent(getAccessor as any) && !isSignal(getAccessor as any)) {
-      if (!cache().has(getAccessor as Function)) {
-        _insertDepth++;
-        try {
-          const inst = (getAccessor as any)();
-          cache().set(getAccessor as Function, inst);
-        } finally {
-          _insertDepth--;
-        }
-      }
-      value = cache().get(getAccessor as Function)!;
-      while (typeof value === 'function' && isSignal(value)) value = value();
-    } else {
-      value = getAccessor();
+function updateSlot(slot: Slot): void {
+  const { read, parent, marker } = slot;
+  // The accessor, never its result: it carries the compiler's hole position, and calling it
+  // again here builds the dom twice, during hydration, a duplicated subtree.
+  //
+  // Every run, because what this effect writes into moves as the value does.
+  if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment())) reportReactiveBinding(marker ?? parent, 'content', undefined, read);
+  let value: any;
 
-      // ── 1. Follow nested signal chain ──────────────────────────────────
-      while (typeof value === 'function' && isSignal(value)) {
-        value = value();
+  // ── 0. If accessor itself is a component thunk (not a signal/memo), call it once via cache ──
+  // must check !isSignal to avoid caching reactive values that are also
+  // stamped as components (e.g. memos returned from components via $component/asComponent).
+  if (isComponent(read as any) && !isSignal(read as any)) {
+    if (!cacheOf(slot).has(read as Function)) {
+      _insertDepth++;
+      try {
+        const inst = (read as any)();
+        cacheOf(slot).set(read as Function, inst);
+      } finally {
+        _insertDepth--;
       }
     }
+    value = cacheOf(slot).get(read as Function)!;
+    while (typeof value === 'function' && isSignal(value)) value = value();
+  } else {
+    value = read();
 
-    // ── 2. Resolve component/signal chain via cache ───────────────────────
-    {
-      let chainDepth = 0;
-      while (typeof value === 'function' && chainDepth++ < 50) {
-        if (isComponent(value)) {
-          if (!cache().has(value)) {
-            const thunk = value;
-            _insertDepth++;
-            try {
-              const inst = thunk();
-              cache().set(thunk, inst);
-            } finally {
-              _insertDepth--;
-            }
+    // ── 1. Follow nested signal chain ──────────────────────────────────
+    while (typeof value === 'function' && isSignal(value)) {
+      value = value();
+    }
+  }
+
+  // ── 2. Resolve component/signal chain via cache ───────────────────────
+  {
+    let chainDepth = 0;
+    while (typeof value === 'function' && chainDepth++ < 50) {
+      if (isComponent(value)) {
+        if (!cacheOf(slot).has(value)) {
+          const thunk = value;
+          _insertDepth++;
+          try {
+            const inst = thunk();
+            cacheOf(slot).set(thunk, inst);
+          } finally {
+            _insertDepth--;
           }
-          value = cache().get(value)!;
-        } else if (isSignal(value)) {
-          value = (value as Function)();
-        } else {
-          // Plain non-component, non-signal function
-          value = (value as Function)();
-          if (typeof value !== 'function' || (!isSignal(value) && !isComponent(value))) break;
         }
+        value = cacheOf(slot).get(value)!;
+      } else if (isSignal(value)) {
+        value = (value as Function)();
+      } else {
+        // Plain non-component, non-signal function
+        value = (value as Function)();
+        if (typeof value !== 'function' || (!isSignal(value) && !isComponent(value))) break;
       }
     }
+  }
 
-    // ── 3. Insert resolved value ──────────────────────────────────────────
-    // An array can hide component thunks that only flattening meets; the cache
-    // has to exist before it does, so those thunks keep their identity too.
-    if (Array.isArray(value)) cache();
-    _insertDepth++;
-    try {
-      current = insertExpression(parent, value, marker, current, componentCache);
-      setCurrent(current);
-    } finally {
-      _insertDepth--;
-    }
+  // ── 3. Insert resolved value ──────────────────────────────────────────
+  // An array can hide component thunks that only flattening meets; the cache
+  // has to exist before it does, so those thunks keep their identity too.
+  if (Array.isArray(value)) cacheOf(slot);
+  _insertDepth++;
+  try {
+    slot.current = insertExpression(parent, value, marker, slot.current, slot.cache);
+  } finally {
+    _insertDepth--;
   }
 }
 
@@ -178,15 +178,17 @@ export function insert(
     return () => current;
   }
 
-  const dispose = _createInsertEffect(
-    typeof accessor === 'function' ? accessor : () => accessor,
+  const slot: Slot = {
+    read: typeof accessor === 'function' ? accessor : () => accessor,
     parent,
     marker,
     current,
-    (v) => { current = v; }
-  );
+    cache: undefined,
+    adopted: false,
+  };
+  const dispose = createRenderEffect(runSlot as () => unknown, slot);
   if (anchorAtCursor) placeAnchor(parent, marker!);
-  return () => { dispose?.(); return current; };
+  return () => { dispose(); return slot.current; };
 }
 
 function isReactiveArray(element: unknown): boolean {
@@ -269,6 +271,14 @@ export function insertExpression(
       if (hydration.active && (current as Text).data !== value && (typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment())) warnTextMismatch((current as Text).data, value as string);
       (current as Text).data = value as string;
       return current;
+    }
+
+    // Alone in its element, as most text is. Set whole: the browser makes the node in the
+    // element's own document, where one made here would first move out of the page's.
+    if (!marker && !current && value && !hydration.active && parent.ownerDocument && !parent.firstChild) {
+      parent.textContent = value as string;
+      // A DOM without a `textContent` setter made nothing: insert a node below.
+      if (parent.firstChild) return parent.firstChild;
     }
 
     const node = createTextNode(value as string);
