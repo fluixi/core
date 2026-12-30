@@ -250,6 +250,7 @@ export type {
   RootOwner,
   Context,
 } from './reactive.js';
+export type { MemoHandle, QueryHandle, QueryPagesHandle, ResourceHandle, SignalHandle } from '@fluixi/reactive';
 import { isServer as domIsServer } from '@fluixi/dom';
 
 // Re-export all hydration utilities

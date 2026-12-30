@@ -179,6 +179,8 @@ export type {
   MemoOptions,
   Resource,
 } from '@fluixi/reactive/signal';
+// What `signal`, `memo` and `resource` return, to type a prop that receives one.
+export type { MemoHandle, QueryHandle, QueryPagesHandle, ResourceHandle, SignalHandle } from '@fluixi/reactive';
 export type { ReadSignal } from '@fluixi/reactive/operators';
 
 export {

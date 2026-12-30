@@ -42,6 +42,7 @@ export type {
   Context,
   Resource,
 } from '@fluixi/reactive/signal';
+export type { MemoHandle, QueryHandle, QueryPagesHandle, ResourceHandle, SignalHandle } from '@fluixi/reactive';
 export type { ReadSignal } from '@fluixi/reactive/operators';
 
 export { createStore, untrackStore,   Store, type StoreSetter} from '@fluixi/reactive/store';
