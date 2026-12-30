@@ -15,7 +15,6 @@
  */
 
 import { getOwner } from '@fluixi/reactive/signal';
-import { SERVER_NODE } from './host.js';
 
 // Where a custom element was created: the component, and the providers above it.
 const OWNER_KEY = Symbol.for('fluixi.owner');
@@ -45,8 +44,7 @@ export function renderServerElement(node: ServerNode): void {
 }
 
 export abstract class ServerNode {
-  // Brand the host.ts guards check for (lets them skip an instanceof on these classes).
-  readonly [SERVER_NODE] = true;
+  /** What the guards in host.ts go by, so they need no import of these classes. */
   abstract nodeType: number;
   parentNode: ServerElement | null = null;
   childNodes: ServerNode[] = [];

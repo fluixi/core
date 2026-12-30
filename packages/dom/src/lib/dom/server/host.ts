@@ -2,10 +2,6 @@
 // ServerNode classes in ./nodes.ts stay out of client bundles, they get pulled
 // in (and registered) only when @fluixi/dom/server loads.
 
-// Stamped on every server node so the guards below can spot one without an
-// instanceof against the (unbundled) classes.
-export const SERVER_NODE: unique symbol = Symbol.for('fluixi.server-node');
-
 // The mode and the node factory hang off the realm, not off this module.
 //
 // This file can exist twice. Each dist entry is bundled on its own, so `index.mjs` and
@@ -72,19 +68,17 @@ export function getServerNodes(): ServerNodeFactory {
   return state.nodes;
 }
 
-// Brand check for server nodes, instanceof for real DOM. On the client the brand
-// branch just misses.
+// By `nodeType`, which holds for server nodes, for those of an iframe, and for a DOM that puts
+// no classes on the global (NativeScript through undom-ng). instanceof covers a form with a
+// control named `nodeType`, which shadows the property.
 export function isDomNode(x: any): x is Node {
-  if (x != null && x[SERVER_NODE] === true) return true;
-  return typeof Node !== 'undefined' && x instanceof Node;
+  return x?.nodeType > 0 || (typeof Node !== 'undefined' && x instanceof Node);
 }
 export function isDomElement(x: any): x is Element {
-  if (x != null && x[SERVER_NODE] === true) return x.nodeType === 1;
-  return typeof Element !== 'undefined' && x instanceof Element;
+  return x?.nodeType === 1 || (typeof Element !== 'undefined' && x instanceof Element);
 }
 export function isDomText(x: any): x is Text {
-  if (x != null && x[SERVER_NODE] === true) return x.nodeType === 3;
-  return typeof Text !== 'undefined' && x instanceof Text;
+  return x?.nodeType === 3;
 }
 
 /** Set by `@fluixi/dom/server`, so code outside it can render Fluixi to a string. */

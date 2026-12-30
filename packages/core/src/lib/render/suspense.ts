@@ -28,6 +28,7 @@ import {
   isComponent,
   createComponent,
   runWithoutHydration,
+  isDomNode,
   isServer,
 } from '@fluixi/dom';
 
@@ -46,9 +47,7 @@ export interface SuspenseListProps {
 export const $SUSPENSE = Symbol.for('suspense');
 
 function isNode(value: any): value is Node {
-  if (typeof window === 'undefined') return false;
-  if (typeof Node === 'function' && value instanceof Node) return true;
-  return !!(value && typeof value === 'object' && typeof value.nodeType === 'number');
+  return isDomNode(value);
 }
 
 function isPromise<T = any>(value: any): value is Promise<T> {

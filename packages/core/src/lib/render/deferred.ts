@@ -10,7 +10,7 @@
  * literal `import()`, which is what lets the bundler do chunking, hashing and
  * tree-shaking as ordinary behaviour rather than as an integration.
  */
-import { createComponent, hydrateNodes, isHydrating, isServer, keepServerContent } from '@fluixi/dom';
+import { createComponent, hydrateNodes, isDomElement, isDomNode, isHydrating, isServer, keepServerContent } from '@fluixi/dom';
 import { createMemo, createSignal, untrack } from '@fluixi/reactive/signal';
 import { lazy } from './lazy.js';
 import { captureInteraction, type InteractionCapture } from './interaction-replay.js';
@@ -169,7 +169,7 @@ export function deferred(
     // nothing on the page to interact with, on the page.
     const fallback = options.fallback;
     const capture =
-      options.strategy.kind === 'interaction' && typeof Element !== 'undefined' && fallback instanceof Element
+      options.strategy.kind === 'interaction' && isDomElement(fallback)
         ? captureInteraction([fallback], options.strategy.events, start)
         : undefined;
     if (!capture) schedule(options.strategy, start, anchor ? [anchor] : []);
@@ -194,7 +194,7 @@ export function deferred(
 function nodesOf(value: unknown): Node[] {
   const out: Node[] = [];
   const walk = (v: unknown): void => {
-    if (typeof Node !== 'undefined' && v instanceof Node) out.push(v);
+    if (isDomNode(v)) out.push(v);
     else if (Array.isArray(v)) v.forEach(walk);
     else if (typeof v === 'function') walk(untrack(v as () => unknown));
   };

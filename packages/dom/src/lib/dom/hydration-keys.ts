@@ -5,7 +5,7 @@
  * the browser never bundles it.
  */
 import { createChildOwner, getOwner, type Owner } from '@fluixi/reactive/signal';
-import { isServer } from './server/host.js';
+import { isDomElement, isServer } from './server/host.js';
 import { getRequestContext } from './server/request-context.js';
 import { FOREIGN_ATTRIBUTE, HOLE_TAG, HYDRATION_KEY, hydration, installHydrationKeys, runHydrationAt } from './hydration-state.js';
 
@@ -270,7 +270,7 @@ export function handOwner(element: Element): void {
 
 /** Every custom element in an adopted subtree, the root included. */
 function handOwnerToCustomElements(root: Node): void {
-  if (!(root instanceof Element)) return;
+  if (!isDomElement(root)) return;
   if (root.localName.includes('-')) handOwner(root);
   for (const element of root.querySelectorAll('*')) if (element.localName.includes('-')) handOwner(element);
 }

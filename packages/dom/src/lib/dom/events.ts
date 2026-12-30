@@ -1,4 +1,4 @@
-import { isServer } from './server/host.js';
+import { isDomElement, isServer } from './server/host.js';
 import { NON_DELEGATED, delegatedSet, delegation } from './internal.js';
 declare const __FLUIXI_SERVER__: boolean | undefined;
 
@@ -92,7 +92,7 @@ function walk(e: Event, bound: EventTarget = e.currentTarget!): void {
         if (e.cancelBubble) return; // stopPropagation was called
       }
       // Shadow DOM: step through to host if needed
-      node = node.host && node.host !== node && node.host instanceof Element
+      node = node.host && node.host !== node && isDomElement(node.host)
         ? node.host
         : node.parentNode;
     }

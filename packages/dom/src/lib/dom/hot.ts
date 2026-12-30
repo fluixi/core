@@ -23,6 +23,7 @@ import {
   type Owner,
 } from '@fluixi/reactive/signal';
 import { createComponent } from './integration.js';
+import { isDomElement } from './server/host.js';
 
 /** On a hot proxy, which builds its component through `createComponent` itself. */
 export const HOT_PROXY = Symbol.for('fluixi.hotProxy');
@@ -303,7 +304,7 @@ function copyOr(value: unknown, fallback: unknown): unknown {
 function elementsOf(views: Set<View>): Element[] {
   const out: Element[] = [];
   const walk = (value: unknown): void => {
-    if (typeof Element !== 'undefined' && value instanceof Element) out.push(value);
+    if (isDomElement(value)) out.push(value);
     else if (Array.isArray(value)) value.forEach(walk);
     else if (typeof value === 'function') walk(untrack(value as () => unknown));
   };

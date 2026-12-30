@@ -1,5 +1,5 @@
 import { isTrueFalseAttribute } from '@utilsbi/html';
-import { isServer } from './server/host.js';
+import { isDomNode, isServer } from './server/host.js';
 import { isSignal } from '@fluixi/reactive/signal';
 import type { Accessor } from './internal.js';
 // `false` in a production browser build (the Vite integration and the CDN builds define it), so
@@ -217,7 +217,7 @@ export function createElement<K extends keyof HTMLElementTagNameMap>(
 }
 
 export function isDOMNode(value: any): value is Node {
-  return value instanceof Node;
+  return isDomNode(value);
 }
 
 export function makeArrayFlat(values: any[]) {
