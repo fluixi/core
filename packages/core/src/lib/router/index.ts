@@ -1277,24 +1277,24 @@ export function Link(props: LinkProps) {
   // that builds fresh nodes per access. Under hydration that discarded first build
   // consumes the server's nodes, so the real read below produced a second copy of
   // them, a duplicated logo and pager on every prerendered page.
+  const inBrowser = typeof a.addEventListener === 'function';
   for (const k of Object.keys(props)) {
     if (LINK_OWN_PROPS.has(k)) continue;
-    const v = (props as Record<string, unknown>)[k];
-    if (typeof v === 'function') {
-      // An accessor (`title={() => t('...')}`, `aria-current={() => ...}`): followed on the client,
-      // read once for the server's markup. Event handlers are not attributes.
-      if (/^on[A-Z]/.test(k)) continue;
-      const read = v as () => unknown;
-      const apply = () => {
-        const value = read();
-        if (value == null || value === false) a.removeAttribute?.(k);
-        else setAttribute(a, k, String(value));
-      };
-      if (typeof a.addEventListener === 'function') createEffect(apply);
-      else apply();
+    if (/^on[A-Z]/.test(k)) {
+      // Before Link's own click listener, so a handler can cancel the navigation.
+      if (inBrowser) a.addEventListener(k.slice(2).toLowerCase(), (event: Event) => (props[k] as ((event: Event) => void) | undefined)?.(event));
       continue;
     }
-    if (v != null) setAttribute(a, k, String(v));
+    // Compiled props are getters, and an accessor may be passed as is: followed in a browser
+    // either way, read once for the server's markup.
+    const apply = () => {
+      const given = props[k];
+      const value = typeof given === 'function' ? (given as () => unknown)() : given;
+      if (value == null || (value === false && value !== given)) a.removeAttribute?.(k);
+      else setAttribute(a, k, String(value));
+    };
+    if (inBrowser) createEffect(apply);
+    else apply();
   }
 
   // Client only (ServerNode has no addEventListener). Direct listener (not delegated) so
