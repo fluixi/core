@@ -39,6 +39,11 @@ function Counter(props) {
 render(() => createComponent(Counter, { step: 1, label: "Count" }), document.getElementById("app"));
 `;
 
+// The same page taking over the server's markup, with the hydration code `hydrate()` brings in.
+const HYDRATED_BUDGET_GZIP = 8_570;
+
+const HYDRATED_COUNTER = HYDRATABLE_COUNTER.replace('insert, render,', 'hydrate, insert,').replace('\nrender(', '\nhydrate(');
+
 async function gzipSize(source: string): Promise<number> {
   const result = await build({
     stdin: { contents: source, resolveDir: fileURLToPath(new URL('.', import.meta.url)), loader: 'js' },
@@ -61,5 +66,9 @@ describe('runtime size', () => {
 
   it(`keeps the hydratable counter app under ${HYDRATABLE_BUDGET_GZIP} bytes gzipped`, async () => {
     expect(await gzipSize(HYDRATABLE_COUNTER)).toBeLessThanOrEqual(HYDRATABLE_BUDGET_GZIP);
+  }, 30_000);
+
+  it(`keeps the counter app that hydrates under ${HYDRATED_BUDGET_GZIP} bytes gzipped`, async () => {
+    expect(await gzipSize(HYDRATED_COUNTER)).toBeLessThanOrEqual(HYDRATED_BUDGET_GZIP);
   }, 30_000);
 });

@@ -13,6 +13,7 @@
  */
 import { getOwner, type Owner } from '@fluixi/reactive/signal';
 import { isDevelopment } from '../dev-env.js';
+declare const __FLUIXI_SERVER__: boolean | undefined;
 
 /**
  * Per-request mutable bag for data middleware attaches and loaders / server functions /
@@ -296,6 +297,8 @@ export function runWithRequestContext<T>(ctx: RequestContext, fn: () => T): T {
 }
 
 export function getRequestContext(): RequestContext | undefined {
+  // A browser has no request, and its build leaves the lookup out.
+  if (typeof __FLUIXI_SERVER__ !== 'undefined' && !__FLUIXI_SERVER__) return undefined;
   return _holder.store.getStore() ?? ownerRequestContext();
 }
 

@@ -10,6 +10,7 @@ import { getRequestContext } from './server/request-context.js';
 import { FOREIGN_ATTRIBUTE, HOLE_TAG, HYDRATION_KEY, ascendPast, hydration, installHydrationKeys, runHydrationAt } from './hydration-state.js';
 import { wireSlot } from './insert.js';
 import { KEEP_SERVER_CONTENT, type KeptServerContent } from './internal.js';
+declare const __FLUIXI_SERVER__: boolean | undefined;
 
 // Hydration keys
 //
@@ -58,7 +59,7 @@ function scopeOf(owner: Owner | null): KeyScope {
  * the hole markers hydration would look for.
  */
 export function keyed(): boolean {
-  return isServer() ? getRequestContext()?.hydrationKeys !== false : hydration.active;
+  return (typeof __FLUIXI_SERVER__ !== 'undefined' ? __FLUIXI_SERVER__ : isServer()) ? getRequestContext()?.hydrationKeys !== false : hydration.active;
 }
 
 /**
@@ -399,7 +400,7 @@ function slotOrder(parent: Node, current: Node[], adopted: Set<Node>, slots: { m
 
 /** Run `fn` with keys off for this server render; elsewhere keys follow hydration already. */
 function unkeyed<T>(fn: () => T): T {
-  const context = isServer() ? getRequestContext() : undefined;
+  const context = (typeof __FLUIXI_SERVER__ !== 'undefined' ? __FLUIXI_SERVER__ : isServer()) ? getRequestContext() : undefined;
   if (!context || context.hydrationKeys === false) return fn();
   const previous = context.hydrationKeys;
   context.hydrationKeys = false;
