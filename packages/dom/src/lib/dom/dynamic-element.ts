@@ -135,7 +135,7 @@ function insertChildren(element: Element, props: Record<string, any>): void {
   let start = element.firstChild as Node | null;
   let end: Node;
   if (hydration.active && start?.nodeType === 8 && (start as Comment).data === 'fx') {
-    end = holeEnd(start);
+    end = holeEnd(start)!;
   } else {
     start = marker('fx');
     end = marker('fx/');

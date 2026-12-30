@@ -73,14 +73,10 @@ describe('<For> with a bare <Show> child', () => {
 
     mod.shrink(); await tick(); await tick();
     expect([...document.querySelectorAll('.row')].map((l) => l.textContent)).toEqual(['A']);
-    // No orphaned nodes, the whole point of the check. A template-cloned parent keeps one
-    // `<!--fx-->`/`<!--fx/-->` pair per hole as the insertion boundary, so those are
-    // structural rather than leftovers; what must not survive is a dropped row's DOM.
+    // No orphaned nodes, the whole point of the check. Both holes end their parent, so nothing
+    // the browser created carries a marker either.
     const html = document.getElementById('app')!.innerHTML;
-    expect(html.replace(/<!--fx\/?-->/g, '')).toBe('<ul><li class="row">A</li></ul>');
-    // And the boundaries must not accumulate: one pair for the list hole, one for
-    // the surviving row's own hole. A dropped row takes its pair with it.
-    expect((html.match(/<!--fx/g) ?? []).length).toBe(4);
+    expect(html).toBe('<ul><li class="row">A</li></ul>');
   });
 
   it('keeps a sliding window correct', async () => {

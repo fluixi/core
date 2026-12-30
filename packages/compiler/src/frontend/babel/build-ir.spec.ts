@@ -211,12 +211,10 @@ describe('template cloning produces the same DOM as building element by element'
     ],
     ['void element', '(<div><br/><img src="a.png"/></div>)', '<div><br><img src="a.png"></div>'],
     [
-      // The `<!--fx-->` pair brackets the hole: it is what makes the clone, the
-      // server's markup and the hydrated DOM the same shape, and what lets the runtime
-      // identify a hole's existing content exactly.
+      // The markers around a hole are for hydration: a copy made in the browser drops them.
       'entities in text and attributes',
       '(<div title={"a<b"}>{"1 < 2"}</div>)',
-      '<div title="a<b"><!--fx-->1 &lt; 2<!--fx/--></div>',
+      '<div title="a<b">1 &lt; 2</div>',
     ],
     ['valueless attribute', '(<input disabled/>)', '<input disabled="">'],
   ];

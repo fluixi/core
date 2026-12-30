@@ -35,8 +35,7 @@ describe('the counter, compiled and run', () => {
     // that: every hole in a template traces back to the line the template opens at, so this
     // is the compiler's own mark, carried on the accessor to wherever the dom wires it up.
     const target = count?.targets?.[0];
-    // A hole with nothing in it yet is a marker comment; the span is where it will go.
-    expect(target?.element).toBe('slot in span.num');
+    expect(target?.element).toBe('span.num');
     expect(target?.source?.line).toBe(9);
     expect(target?.source?.column).toBe(25);
     observed.detach();

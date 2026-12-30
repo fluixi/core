@@ -78,8 +78,42 @@ export function templateNode(
       return stampPositions(node, at);
     }
   }
+  return stampPositions(copyRoot(hydration.active ? parsedRoot(html, isSVG) : freshRoot(html, isSVG, holes, plain), plain), at);
+}
+
+function parsedRoot(html: string, isSVG: boolean): Node {
   const parsed = createTemplate(html, isSVG).content.firstChild!;
-  return stampPositions(copyRoot(isSVG ? parsed.firstChild! : parsed, plain), at);
+  return isSVG ? parsed.firstChild! : parsed;
+}
+
+/** Roots copied when nothing is hydrating, by HTML: ordinary templates, then `plain` ones. */
+const freshRoots = [new Map<string, Node>(), new Map<string, Node>()];
+
+/**
+ * The root to copy for nodes the browser creates. Nothing will hydrate them, so the markers that
+ * show where a hole's server content starts and ends come off once, here, instead of being
+ * copied every time. The closing one stays where it holds a place: before a sibling, or in a
+ * template with a ref or `use:`, whose element other code may append to.
+ */
+function freshRoot(html: string, isSVG: boolean, holes: boolean, plain: boolean): Node {
+  const roots = freshRoots[plain ? 1 : 0]!;
+  let root = roots.get(html);
+  if (!root) {
+    root = parsedRoot(html, isSVG);
+    if (holes) dropMarkers((root = root.cloneNode(true)), plain);
+    roots.set(html, root);
+  }
+  return root;
+}
+
+function dropMarkers(parent: Node, trailing: boolean): void {
+  for (let child = parent.firstChild; child; ) {
+    const next: ChildNode | null = child.nextSibling;
+    const data = child.nodeType === 8 && (child as Comment).data;
+    if (data === 'fx' || (trailing && data === 'fx/' && !next)) parent.removeChild(child);
+    else dropMarkers(child, trailing);
+    child = next;
+  }
 }
 
 /**
@@ -161,20 +195,22 @@ function stampPositions(node: Node, at?: TemplatePositions): Node {
  *
  * The markers make the position exact: the content starts immediately after `start`.
  */
-export function holeScope<T>(start: Node, produce: () => T): T {
+export function holeScope<T>(start: Node | null, produce: () => T): T {
   const keys = hydration.active && hydrationKeys();
-  return keys ? keys.holeScope(start, produce) : produce();
+  return keys && start ? keys.holeScope(start, produce) : produce();
 }
 
 /**
- * The closing marker for a hole opened at `start`.
+ * The closing marker for a hole opened at `start`. In a copy without opening markers `start` is
+ * the closing one already, or nothing for a hole that ends its parent (see `freshRoot`).
  *
  * Found by scanning rather than by position: on a fresh clone it is the very next node,
  * but the server's DOM has the rendered content in between, and hydration walks that DOM.
  * Scanning is what makes one set of generated references work in both.
  */
-export function holeEnd(start: Node): Node {
-  for (let n = start.nextSibling; n; n = n.nextSibling) {
+export function holeEnd(start: Node | null): Node | undefined {
+  if (!start && !hydration.active) return undefined;
+  for (let n: Node | null = start; n; n = n.nextSibling) {
     if (n.nodeType === 8 && (n as Comment).data === 'fx/') return n;
   }
   /* c8 ignore next 2 */
@@ -184,15 +220,16 @@ export function holeEnd(start: Node): Node {
 /**
  * The nodes a hole already contains, for `insert` to reconcile against.
  *
- * On a fresh clone the markers are adjacent and this is empty, so `insert` builds the
- * content. When hydrating, the server's rendered content sits between them and is handed
- * back: `insertExpression` then reuses those nodes (setting `.data` on a text node
- * rather than creating one), which is what adoption means here.
+ * On a fresh copy there is nothing, so `insert` builds the content. When hydrating, the
+ * server's rendered content sits between them and is handed back: `insertExpression` then
+ * reuses those nodes (setting `.data` on a text node rather than creating one), which is what
+ * adoption means here.
  *
  * Paired markers are what make this exact: a hole's content is *by definition* the nodes
  * between its own two markers, with no dependence on the hydration cursor's position.
  */
-export function holeContent(start: Node, end: Node): Node[] {
+export function holeContent(start: Node | null, end: Node | undefined): Node[] | null {
+  if (!start || start === end) return null;
   const nodes: Node[] = [];
   for (let n = start.nextSibling; n && n !== end; n = n.nextSibling) nodes.push(n);
   return nodes;

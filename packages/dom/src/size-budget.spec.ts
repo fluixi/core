@@ -25,7 +25,7 @@ render(() => createComponent(Counter, { step: 1, label: "Count" }), document.get
 
 // Hydratable output, the default: the same counter as a server-rendered app's browser bundle
 // compiles it, before `hydrate()` brings in the hydration code.
-const HYDRATABLE_BUDGET_GZIP = 6_170;
+const HYDRATABLE_BUDGET_GZIP = 6_310;
 
 const HYDRATABLE_COUNTER = `
 import { createComponent, delegateEvents, holeContent, holeEnd, holeScope, insert, render, templateNode } from "@fluixi/dom";
