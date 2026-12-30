@@ -16,7 +16,15 @@
 import { registerCoreVersion } from '@fluixi/dom';
 import { VERSION as CORE } from '../../version.generated.js';
 
-registerCoreVersion(CORE);
+/**
+ * Called by what mounts an app, besides on import: a bundler skips this module when all it is
+ * asked for is the re-exports below.
+ */
+export function registerVersion(): void {
+  registerCoreVersion(CORE);
+}
+
+registerVersion();
 
 // Re-exported so existing importers keep working, and so core's own `render`, which does
 // not delegate to the dom runtime's `render`: can still stamp.

@@ -17,7 +17,7 @@ import {
 // Registers core's version with the DOM runtime, which does the stamping. This entry is a
 // separate subpath, so it does not otherwise load core's render, and without this the
 // hydrate path marked the mount element with dom's version instead of core's.
-import '../render/versions.js';
+import { registerVersion } from '../render/versions.js';
 import { isDevelopment } from '../dev-env.js';
 import { preloadRenderedModules } from '../render/module-ids.js';
 import {
@@ -51,6 +51,7 @@ export function mount(App: () => any, container: HTMLElement | null) {
     throw new Error('Container element not found for mount()');
   }
 
+  if (isDevelopment()) registerVersion();
   // Use @fluixi/dom render which handles reactivity and html templates
   domRender(() => App(), container);
 }
@@ -136,6 +137,8 @@ export async function startClient(
       `[Fluixi] Mount container not found: ${options.root ?? '#app'}`
     );
   }
+
+  if (isDevelopment()) registerVersion();
 
   // Hydrate when explicitly requested (`{ hydrate: true }`), when the server emits the
   // `__FLUIXI_HYDRATION__` marker, or, with a route tree in hand, when the mount root already

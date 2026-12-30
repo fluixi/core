@@ -10,7 +10,7 @@
 
 import { isServer, VERSION_ATTRIBUTE } from '@fluixi/dom';
 import { createRoot } from '@fluixi/reactive/signal';
-import { stampVersions, warnOnVersionSkew } from './versions.js';
+import { registerVersion, stampVersions, warnOnVersionSkew } from './versions.js';
 import { isDevelopment } from '../dev-env.js';
 
 import {
@@ -102,6 +102,7 @@ export function render(
     // Which build is running, on the element and as `window.Fluixi`, in development. Production
     // keeps the empty mark only: a deployed page says it runs Fluixi without naming the release.
     if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment())) {
+      registerVersion();
       stampVersions(container);
       warnOnVersionSkew();
     } else container.setAttribute(VERSION_ATTRIBUTE, '');

@@ -76,6 +76,7 @@
     }
   },
   "type": "module",
+  "sideEffects": false,
   "main": "./src/index.ts",
   "unpkg": "./dist/cdn/core.global.js",
   "jsdelivr": "./dist/cdn/core.global.js",
