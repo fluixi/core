@@ -6,6 +6,7 @@ import {
   serializeStatic,
   templatePositions,
   isPlainLiteralAttr,
+  needsProperty,
   htmlAttrName,
 } from '../serialize-static.js';
 import type { CompilerOptions } from '../../options.js';
@@ -390,7 +391,7 @@ function emitNode(node: IRNode, used: Set<string>, templates?: StaticTemplate[])
         // walks every prop checking for reactivity, events, refs, class/style objects and
         // namespaces: none of which a compile-time constant needs. Same predicate the
         // template serializer uses, so the two agree on what a plain attribute is.
-        if (!node.svg && node.props.every(isPlainLiteralAttr)) {
+        if (!node.svg && node.props.every((p) => isPlainLiteralAttr(p) && !needsProperty(node.tag, p))) {
           for (const p of node.props) parts.push(staticAttrAssignment(el, p));
         } else {
           used.add('spread');

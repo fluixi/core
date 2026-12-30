@@ -72,6 +72,14 @@ export function isPlainLiteralAttr(prop: IRProp): boolean {
   return !PROPERTY_ONLY.has(prop.name);
 }
 
+/**
+ * True for a literal that keeps its type only as a property: `padding={24}` on a custom element.
+ * As an attribute the element read `"24"`, and a listener added to the tag made it a number.
+ */
+export function needsProperty(tag: string, prop: IRProp): boolean {
+  return tag.includes('-') && prop.expr === undefined && typeof prop.literal !== 'string';
+}
+
 /** True when the subtree can be represented as HTML text with no loss. */
 export function isSerializable(node: IRElement): boolean {
   if (!node.static) return false;

@@ -27,8 +27,8 @@ describe('isCustomElement in the emitted spread', () => {
     expect(out).toContain('isCustomElement: true');
   });
 
-  it('does not appear when every attribute is a literal', () => {
-    // Literals are written straight onto the element and never reach `spread`, so there
+  it('does not appear when every attribute is a string', () => {
+    // Strings are written straight onto the element and never reach `spread`, so there
     // is nothing to flag.
     const out = compile('const v = html`<my-counter count="3"></my-counter>`;');
     expect(out).not.toContain('isCustomElement');
@@ -39,5 +39,29 @@ describe('accessors in the emitted spread', () => {
   it('names the props wrapped as accessors and leaves a plain function out', () => {
     const out = compile('const v = <my-form action={submit} labels={labels()} />;');
     expect(out).toContain('accessors: ["labels"]');
+  });
+});
+
+describe('literals on a custom element', () => {
+  const props = (source: string): string => /props: (\{.*?\}),/.exec(compile(source))?.[1] ?? '';
+
+  it('sends a number, a boolean and null through spread, which sets them as properties', () => {
+    expect(props('const v = <my-box padding={24} />;')).toBe('{ padding: 24 }');
+    expect(props('const v = <my-box open={false} />;')).toBe('{ open: false }');
+    expect(props('const v = <my-box open />;')).toBe('{ open: true }');
+    expect(props('const v = <my-box value={null} />;')).toBe('{ value: null }');
+  });
+
+  it('sets the same value with a listener beside it', () => {
+    expect(props('const v = <my-box padding={24} onClick={go} />;')).toContain('padding: 24');
+  });
+
+  it('writes strings on a custom element, and any literal on a plain one, as attributes', () => {
+    expect(compile('const v = <my-box label="a" />;')).toContain('setAttribute("label", "a")');
+    expect(compile('const v = <p tabindex={0}>{x()}</p>;')).not.toContain('spread(');
+  });
+
+  it('keeps a null passed to a component', () => {
+    expect(compile('const v = <Box value={null} />;')).toContain('value: null');
   });
 });
