@@ -273,7 +273,7 @@ function enqueue(e: EffectNode): void {
  */
 function settleAround(effect: EffectNode, errors: unknown[]): void {
   let stale: Computed<unknown>[] | null = null;
-  for (let owner: Owner | null = effect.owner; owner; owner = owner.parent) {
+  for (let owner: Owner | null = effect; owner; owner = owner.parent) {
     const by = owner.madeBy;
     if (by && by.state !== 0 && !by.busy) (stale ??= []).push(by); // 0: CLEAN in core.ts
   }
@@ -368,25 +368,21 @@ export function batch<T>(fn: () => T): T {
 // or check it enqueues itself, and the flush pulls the recompute. The earlier
 // shape held a separate Computed plus a Watcher with two sets per effect,
 // which cost three of each per list row.
-class EffectNode extends Computed<void> {
-  readonly owner: Owner;
+// It is its own owner too: what a run creates belongs to the effect itself.
+class EffectNode extends Computed<void> implements Owner {
+  cleanups: Array<() => void> | null = null;
+  owned: Owner[] | null = null;
+  readonly parent: Owner | null = G.owner;
+  contexts: Map<symbol, unknown> | null = null;
+  readonly madeBy: Computed<unknown> | null = G.consumer;
   queued = false;
   disposed = false;
+  /** Disposes this effect: one function for the creating scope and for the caller of `effect`. */
+  readonly stop = (): void => this.dispose();
 
-  constructor(fn: () => void | (() => void), report = false, name?: string) {
-    let owner: Owner | null = null;
-    super(() => {
-      // teardown previous run's cleanups before re-running. not final: the owner is
-      // reused for this run, so it must stay alive (only its children are disposed).
-      disposeOwner(owner as Owner, false);
-      runWithOwner(owner, () => {
-        const r = fn();
-        if (typeof r === 'function') ((owner as Owner).cleanups ??= []).push(r);
-      });
-    });
-    const parent = G.owner;
-    this.owner = makeOwner(parent);
-    owner = this.owner;
+  /** `carries`: what a run returns is `carried` to the next one. Otherwise a returned function is its cleanup. */
+  constructor(fn: (carried?: any) => unknown, report: boolean, name: string | undefined, private readonly carries: boolean, private carried: unknown) {
+    super(fn as () => void);
 
     // Before the first run. A render effect is reported too, marked as plumbing:
     // it is not worth drawing, but a node made inside one has to be able to find
@@ -399,15 +395,26 @@ class EffectNode extends Computed<void> {
     // can run this effect again or needs tearing down, so the parent keeps no reference and
     // the node is collected: `() => row.id` on a plain row is one per row. Kept while
     // devtools listens, so the graph it draws matches what was written.
-    const o = this.owner;
-    if (!this.disposed && !this.sources?.size && !o.cleanups && !o.owned && !o.contexts && !((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment()) && isObserved())) {
-      this.disposed = true;
-      return;
-    }
+    if (!this.sources?.size && !this.cleanups && !this.owned && !this.contexts && !((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment()) && isObserved())) return;
     // Tie disposal to the creating scope, when the parent owner tears down it must
     // fully dispose this effect (unlink + body cleanups), not just run the body
     // cleanups. Register dispose() as a parent cleanup rather than as an owned tree.
-    if (parent) (parent.cleanups ??= []).push(() => this.dispose());
+    if (this.parent) (this.parent.cleanups ??= []).push(this.stop);
+  }
+
+  protected override evaluate(): void {
+    // teardown previous run's cleanups before re-running. not final: the owner is
+    // reused for this run, so it must stay alive (only its children are disposed).
+    disposeOwner(this, false);
+    const prev = G.owner;
+    G.owner = this;
+    try {
+      const result = (this._fn as (carried: unknown) => unknown)(this.carried);
+      if (this.carries) this.carried = result;
+      else if (typeof result === 'function') onCleanup(result as () => void);
+    } finally {
+      G.owner = prev;
+    }
   }
 
   override markDirty(level: Parameters<Computed<void>['markDirty']>[0]): void {
@@ -419,37 +426,39 @@ class EffectNode extends Computed<void> {
   run(): void {
     if (this.disposed) return;
     try {
-      // Untracked: an effect created while a memo computes runs at once, and reading it there
-      // made the memo depend on it, so the memo re-ran (and rebuilt its children) whenever the
-      // effect's own sources changed.
-      untrack(() => this.get()); // recompute if dirty (re-runs the effect body)
+      // peek, not get: an effect created while a memo computes runs at once, and tracking it
+      // there made the memo depend on it, so the memo re-ran (and rebuilt its children)
+      // whenever the effect's own sources changed.
+      this.peek(); // recompute if dirty (re-runs the effect body)
     } catch (e) {
       // A suspended read (createResource while pending) throws its promise. Report
       // it to the nearest Suspense boundary; the effect re-runs via normal
       // reactivity once the resource's state signal changes. Other errors propagate.
       if (e && typeof (e as { then?: unknown }).then === 'function' && G.onSuspend) {
-        G.onSuspend(e as Promise<unknown>, this.owner);
+        G.onSuspend(e as Promise<unknown>, this);
         return;
       }
       // Route a real error to the nearest error boundary; rethrow if none handled it.
-      if (G.onError && G.onError(e, this.owner)) return;
+      if (G.onError && G.onError(e, this)) return;
       throw e;
     }
   }
 
   override dispose(): void {
-    if (this.disposed) return;
-    this.disposed = true;
+    if (this._disposed) return;
     if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment())) reportReactiveDispose(this);
     super.dispose();
-    disposeOwner(this.owner);
+    disposeOwner(this);
   }
 }
 
-/** A re-running side effect. Runs once now, then again (G.scheduled) when deps change. */
-export function effect(fn: () => void | (() => void), report = false, name?: string): () => void {
+/**
+ * A re-running side effect. Runs once now, then again (G.scheduled) when deps change. A function
+ * it returns is its cleanup; with `carries`, what it returns is handed to its next run instead,
+ * starting from `carried`.
+ */
+export function effect(fn: (carried?: any) => unknown, report = false, name?: string, carries = false, carried?: unknown): () => void {
   // Reported only when the caller says so. Every DOM binding is a render effect through this
   // same factory, and a graph holding one node per text node is not a graph anyone reads.
-  const node = new EffectNode(fn, report, name);
-  return () => node.dispose();
+  return new EffectNode(fn, report, name, carries, carried).stop;
 }

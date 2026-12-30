@@ -21,6 +21,7 @@
  */
 
 import { G } from './state.js';
+import { Links } from './links.js';
 import { enterReactiveRun, exitReactiveRun, reportReactiveRun, reportReactiveWrite } from './observe.js';
 // `__DEV__` is folded by a build that defines it, so a bundler drops the devtools reporting it
 // guards; without it the check reads NODE_ENV. Written inline at each use: a bundler keeps a
@@ -47,7 +48,7 @@ const CYCLE = 'Signal.Computed cannot read itself';
 abstract class Source {
   /** Computeds, and watched leaves, that read this node. */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  observers: Set<Computed<any>> | null = null;
+  observers: Links<Computed<any>> | null = null;
   /** Watchers eagerly observing this node, which is how `runtime.ts` schedules effects. */
   watchers: Set<Watcher> | null = null;
   /** Bumped whenever this node's value actually changes (equality-gated). */
@@ -61,8 +62,8 @@ abstract class Source {
     if (G.untracked) return;
     const consumer = G.consumer;
     if (!consumer) return;
-    (this.observers ??= new Set()).add(consumer);
-    (consumer.sources ??= new Set()).add(this);
+    (this.observers ??= new Links()).add(consumer);
+    (consumer.sources ??= new Links()).add(this);
   }
 }
 
@@ -111,13 +112,13 @@ export class Computed<T> extends Source {
   private _error: unknown;
   private _threw = false;
   private _initialized = false;
-  private _disposed = false;
+  protected _disposed = false;
   state: NodeState = DIRTY;
   /** @internal Settling now: checking its sources, or running. A read of it meanwhile is a cycle. */
   busy = false;
   /** Nodes this computation read on its last run. Rebuilt on every run. */
-  sources: Set<Source> | null = null;
-  private readonly _fn: () => T;
+  sources: Links<Source> | null = null;
+  protected readonly _fn: () => T;
   private readonly _equals: (a: T, b: T) => boolean;
 
   constructor(fn: () => T, options?: { equals?: ((a: T, b: T) => boolean) | false }) {
@@ -145,7 +146,7 @@ export class Computed<T> extends Source {
     if (this._disposed) return;
     this._disposed = true;
     if (this.sources) {
-      for (const s of this.sources) s.observers?.delete(this);
+      this.sources.forEach((s) => s.observers?.delete(this));
       this.sources = null;
     }
   }
@@ -178,20 +179,24 @@ export class Computed<T> extends Source {
       // Pull each source; if one recomputes to a new value it will have flipped
       // us to DIRTY (markDirty), so stop early.
       if (this.sources) {
-        for (const s of this.sources) {
-          s.updateIfNecessary();
-          if ((this.state as NodeState) === DIRTY) break;
-        }
+        this.sources.forEach((s) => {
+          if ((this.state as NodeState) !== DIRTY) s.updateIfNecessary();
+        });
       }
     }
     if (this.state === DIRTY || !this._initialized) this.recompute();
     this.state = CLEAN;
   }
 
+  /** One run of the function. An effect wraps it in its own scope. */
+  protected evaluate(): T {
+    return this._fn();
+  }
+
   private recompute(): void {
     // Drop old edges (we re-collect during the run).
     if (this.sources) {
-      for (const s of this.sources) s.observers?.delete(this);
+      this.sources.forEach((s) => s.observers?.delete(this));
       this.sources.clear();
     }
     const prevConsumer = G.consumer;
@@ -203,7 +208,7 @@ export class Computed<T> extends Source {
     let threw = false;
     let err: unknown;
     try {
-      next = this._fn();
+      next = this.evaluate();
     } catch (e) {
       threw = true;
       err = e;
@@ -231,7 +236,7 @@ export class Computed<T> extends Source {
       // Our value moved -> observers that were merely CHECK must now recompute.
       // Marking runs no user code and never recomputes, so the set is walked
       // as it stands; State.set is the loop that needs a copy, not this one.
-      if (this.observers) for (const o of this.observers) o.markDirty(DIRTY);
+      this.observers?.forEach((o) => o.markDirty(DIRTY));
       notifyWatchers(this);
     }
   }
@@ -246,7 +251,7 @@ export class Computed<T> extends Source {
     const wasClean = this.state === CLEAN;
     this.state = level;
     if (wasClean) {
-      if (this.observers) for (const o of this.observers) o.markDirty(CHECK);
+      this.observers?.forEach((o) => o.markDirty(CHECK));
       notifyWatchers(this);
     }
   }

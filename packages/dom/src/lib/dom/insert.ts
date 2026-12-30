@@ -541,6 +541,7 @@ function reconcileArrays(
   // `!= null`: a DOM implementation outside the browser (undom-ng, under NativeScript) leaves a
   // detached node's parentNode undefined.
   for (let i = 0; i < b.length; i++) {
+    if (b[i] === a[i]) continue;
     const owner = b[i].parentNode;
     if (owner != null && owner !== parent && owner.nodeType !== 11) {
       b = b.slice();
@@ -656,6 +657,16 @@ function replaceCurrent(parent: Node, current: Node | Node[] | null | undefined,
   } else insertBefore(parent, node, marker);
 }
 
+/** Whether `nodes` are the children of `parent`, all of them and in order. */
+function isAllOf(parent: Node, nodes: Node[]): boolean {
+  let child = parent.firstChild;
+  for (let i = 0; i < nodes.length; i++) {
+    if (nodes[i] !== child) return false;
+    child = child.nextSibling;
+  }
+  return !child && nodes.length > 1;
+}
+
 export function cleanChildren(
   parent: Node,
   current?: Node | Node[] | null,
@@ -663,7 +674,8 @@ export function cleanChildren(
 ): null {
   if (current) {
     if (Array.isArray(current)) {
-      for (let i = 0; i < current.length; i++) {
+      if (isAllOf(parent, current)) parent.textContent = '';
+      else for (let i = 0; i < current.length; i++) {
         if (current[i].parentNode === parent) parent.removeChild(current[i]);
       }
     } else if ((current as Node).parentNode === parent) {

@@ -79,7 +79,7 @@ export function createSignal<T>(value: T, options?: SignalOptions<T>): Signal<T>
   const hot = G.hot;
   const initial = value;
   if (hot) value = hot.take('signal', value) as T;
-  const state = new State<T>(value, { equals: options?.equals });
+  const state = new State<T>(value, options);
   const read = (() => state.get()) as Accessor<T>;
   const write = ((next: T | ((prev: T) => T)) => {
     const v =
@@ -187,14 +187,8 @@ export function createEffect<T>(
   value?: T,
   options?: { name?: string },
 ): () => void {
-  let prev = value;
-  return l1effect(() => {
-    const r = fn(prev);
-    // A function result is treated as the next "prev" (legacy), unless the fn
-    // never returns one, in which case onCleanup is the cleanup path. We keep the
-    // legacy carry-the-value behaviour; cleanups use onCleanup.
-    prev = r as T;
-  }, true, options?.name);
+  // A function result is the next "prev" too (legacy); cleanups use onCleanup.
+  return l1effect(fn, true, options?.name, true, value);
 }
 
 /**
@@ -204,10 +198,7 @@ export function createEffect<T>(
  * effect whose dispose is owned by the current scope.
  */
 export function createComputed<T>(fn: (prev?: T) => T, value?: T): void {
-  let prev = value;
-  l1effect(() => {
-    prev = fn(prev) as T;
-  });
+  l1effect(fn, false, undefined, true, value);
 }
 
 /**
@@ -219,10 +210,7 @@ export function createRenderEffect<T>(
   fn: (prev?: T) => T | (() => void),
   value?: T,
 ): () => void {
-  let prev = value;
-  return l1effect(() => {
-    prev = fn(prev) as T;
-  });
+  return l1effect(fn, false, undefined, true, value);
 }
 
 /** batch: coalesce writes so dependent effects flush once. */

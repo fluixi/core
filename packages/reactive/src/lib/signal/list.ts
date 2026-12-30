@@ -48,10 +48,18 @@ export function mapArray<T, U>(
   mapFn: (item: T, index: Accessor<number>) => U,
   options?: ListOptions,
 ): Accessor<U[]> {
-  interface Entry { item: T; rendered: U; dispose: () => void; setIndex: (n: number) => void; }
+  interface Entry { item: T; rendered: U; dispose: () => void; setIndex: (n: number) => void; run: number; }
   let items: Entry[] = [];
+  // Entries carry the run that last placed them, which tells a kept one from a removed one.
+  let run = 0;
 
   onCleanup(() => { for (const e of items) e.dispose(); items = []; });
+
+  const create = (item: T, i: number): Entry =>
+    createRoot((dispose) => {
+      const { index, set } = lazyIndex(i);
+      return { item, rendered: mapFn(item, index), dispose, setIndex: set, run };
+    });
 
   return createMemo<any>(() => {
     const next = (list() || []) as readonly T[];
@@ -62,32 +70,29 @@ export function mapArray<T, U>(
         return options?.fallback ? options.fallback() : [];
       }
 
-      const prevByItem = new Map<T, Entry>();
-      for (const e of items) if (!prevByItem.has(e.item)) prevByItem.set(e.item, e);
-
-      const result: Entry[] = [];
-      const used = new Set<Entry>();
-      for (let i = 0; i < next.length; i++) {
-        const value = next[i];
-        const reuse = prevByItem.get(value);
-        if (reuse && !used.has(reuse)) {
-          reuse.setIndex(i);
-          result.push(reuse);
-          used.add(reuse);
-        } else {
-          let rendered!: U, setIndex!: (n: number) => void, dispose!: () => void;
-          createRoot((d) => {
-            dispose = d;
-            const idx = lazyIndex(i);
-            setIndex = idx.set;
-            rendered = mapFn(value, idx.index);
-          });
-          const entry: Entry = { item: value, rendered, dispose, setIndex };
-          result.push(entry);
-          used.add(entry);
-        }
+      run++;
+      const length = next.length;
+      const result: Entry[] = new Array(length);
+      // Rows kept at the start need no lookup: an append, or an edit further down, is mostly these.
+      let start = 0;
+      for (; start < length && start < items.length && items[start].item === next[start]; start++) {
+        (result[start] = items[start]).run = run;
       }
-      for (const e of items) if (!used.has(e)) e.dispose();
+
+      let byItem: Map<T, Entry> | null = null;
+      if (start < items.length && start < length) {
+        byItem = new Map();
+        for (let i = start; i < items.length; i++) if (!byItem.has(items[i].item)) byItem.set(items[i].item, items[i]);
+      }
+      for (let i = start; i < length; i++) {
+        const reuse = byItem?.get(next[i]);
+        if (reuse && reuse.run !== run) {
+          reuse.setIndex(i);
+          reuse.run = run;
+          result[i] = reuse;
+        } else result[i] = create(next[i], i);
+      }
+      for (const e of items) if (e.run !== run) e.dispose();
       items = result;
       return result.map((e) => e.rendered);
     });

@@ -68,8 +68,10 @@ export function isProvider(value: any) {
 export function isContext(value: any) {
   return typeof value === 'function' && value[Symbol.for('fluixi-context')] === true
 }
+const COMPONENT = /* @__PURE__ */ Symbol.for('fluixi-component');
+
 export function isComponent(value: any) {
-  return typeof value === 'function' && value[Symbol.for('fluixi-component')] === true
+  return typeof value === 'function' && value[COMPONENT] === true
 }
 export function isSuspense(value: any) {
   return typeof value === 'function' && value[Symbol.for('fluixi-suspense')] === true
