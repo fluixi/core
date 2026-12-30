@@ -471,30 +471,38 @@ function withRouteBoundary(build: () => Layer): Layer {
   }
   // A plain function the route returned is called by whatever inserts it, under its owner,
   // outside this boundary: its error would miss it. Called through here, it reports back.
-  // Signals and memos pass as they are; wrapping them would change how they are inserted.
+  // A memo (a page that is a `Show`) throws at whoever reads it, the layout, so it goes through
+  // here too: marked as the signal it is, for its inserter, and the same wrapper at each read.
+  const guarded = new WeakMap<object, unknown>();
   const guard = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(guard);
-    if (typeof value !== 'function' || isSignal(value)) return value;
-    const fn = value as () => unknown;
-    return () => {
-      try {
-        const value = guard(fn());
-        // Content built by this call may have failed in one of its effects.
-        const caught = isServer() ? boundary.caught() : undefined;
-        return caught === undefined ? value : untrack(() => renderRouteError(option, caught, boundary.reset));
-      } catch (error) {
-        if (error && typeof (error as { then?: unknown }).then === 'function') throw error;
-        // The server writes its HTML once, from this very read: the error view goes in now.
-        if (isServer()) {
-          boundary.setError(error);
-          return untrack(() => renderRouteError(option, error, boundary.reset));
-        }
-        // In the browser, after the current run, as the graph's own handler does inside a
-        // computation.
-        queueMicrotask(() => boundary.setError(error));
-        return null;
+    if (typeof value !== 'function') return value;
+    let read = guarded.get(value);
+    if (!read) {
+      read = () => attempt(value as () => unknown);
+      for (const mark of Object.getOwnPropertySymbols(value)) (read as Record<symbol, unknown>)[mark] = (value as unknown as Record<symbol, unknown>)[mark];
+      guarded.set(value, read);
+    }
+    return read;
+  };
+  const attempt = (fn: () => unknown): unknown => {
+    try {
+      const value = guard(fn());
+      // Content built by this call may have failed in one of its effects.
+      const caught = isServer() ? boundary.caught() : undefined;
+      return caught === undefined ? value : untrack(() => renderRouteError(option, caught, boundary.reset));
+    } catch (error) {
+      if (error && typeof (error as { then?: unknown }).then === 'function') throw error;
+      // The server writes its HTML once, from this very read: the error view goes in now.
+      if (isServer()) {
+        boundary.setError(error);
+        return untrack(() => renderRouteError(option, error, boundary.reset));
       }
-    };
+      // In the browser, after the current run, as the graph's own handler does inside a
+      // computation.
+      queueMicrotask(() => boundary.setError(error));
+      return null;
+    }
   };
   const content = layer.view;
   return {
@@ -504,8 +512,9 @@ function withRouteBoundary(build: () => Layer): Layer {
       // recorded so far: its view still holds the empty element it was writing into.
       const error = boundary.error() ?? (isServer() ? boundary.caught() : undefined);
       if (error !== undefined) return untrack(() => renderRouteError(option, error, boundary.reset));
-      // The layer's view is a memo of what the route returned: guard that, not the memo.
-      return guard(isSignal(content) ? (content as () => unknown)() : content);
+      // The layer's view is a memo that builds the route: read here, so a component that reads
+      // its failed data while it is built throws here too.
+      return isSignal(content) ? attempt(content as () => unknown) : guard(content);
     }),
   };
 }

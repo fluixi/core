@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createSignal, flush } from '@fluixi/reactive/signal';
 import { createHead, mountHead, renderHead, runWithHead, seo } from './index.js';
 
@@ -10,6 +10,33 @@ beforeEach(() => {
 });
 
 describe('client reconcile (reactive)', () => {
+  it('keeps the other sources when one throws, and takes it back once it works', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const [failed, setFailed] = createSignal(true);
+    const h = createHead();
+    const page = () => {
+      if (failed()) throw new Error('no data');
+      return 'Page';
+    };
+    runWithHead(h, () => {
+      seo({ title: 'Layout', description: 'from the layout' });
+      seo({ titleTemplate: '%s | page', title: page });
+    });
+
+    const dispose = mountHead(h);
+    await flush();
+    expect(document.title).toBe('Layout');
+    expect(document.head.querySelector('meta[name="description"]')!.getAttribute('content')).toBe('from the layout');
+    expect(logged).toHaveBeenCalledTimes(1);
+
+    setFailed(false);
+    await flush();
+    expect(document.title).toBe('Page | page');
+
+    dispose();
+    logged.mockRestore();
+  });
+
   it('updates document.title, meta and <html lang> live on signal change', async () => {
     const [title, setTitle] = createSignal('A');
     const [desc, setDesc] = createSignal('first');

@@ -16,7 +16,7 @@ import { render } from './runtime.js';
 import { scopeEvents } from './events.js';
 import { setResourceIdSource, setServerDataGetter } from '@fluixi/reactive/signal';
 import { getServerData } from './server/fx-data.js';
-import { hydration, registerHydrationWalker, flushAfterHydrationPass, warnTextMismatch } from './hydration-state.js';
+import { HYDRATION_KEY, hydration, registerHydrationWalker, flushAfterHydrationPass, warnTextMismatch } from './hydration-state.js';
 import { clearHydrationKeys, indexHydrationKeys, keySalt, releaseKeyed, removeUnclaimedKeyed, resourceKey, swapHydrationKeys, useHydrationKeys } from './hydration-keys.js';
 import { createRoot, isSignal, untrack } from '@fluixi/reactive/signal';
 // `__DEV__` is folded by a build that defines it, so a bundler drops what it guards; without it
@@ -151,8 +151,8 @@ function hydrateStatic(tag: string, salt?: string): Element | null {
   if (c && c.nodeType === 1 && (c as Element).tagName.toLowerCase() === tag.toLowerCase()) {
     // The server built another template here (a sun where the client builds a moon): adopting
     // it would patch one into the other. Build the client's; the sweep removes the server's.
-    const server = keySalt(c as Element);
-    if (salt && server && server !== salt) {
+    // An element made by hand carries a key and no template: there is no hole in it to find.
+    if (salt && (c as Element).hasAttribute(HYDRATION_KEY) && keySalt(c as Element) !== salt) {
       if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment())) warnMismatch(`<${tag}> (another template)`, c);
       return null;
     }

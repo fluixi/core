@@ -340,8 +340,18 @@ export function resolveHead(head: HeadRegistry): ResolvedHead {
   const raw: HeadTag[] = [];
   const ts: TitleState = {};
   for (const src of head.sources) {
-    const input = typeof src === 'function' ? src() : src;
-    expand(input, raw, ts);
+    // A page's title read from data that failed: the other sources still apply, and the read is
+    // tracked, so this one does too once it no longer throws.
+    const tags: HeadTag[] = [];
+    const title: TitleState = {};
+    try {
+      expand(typeof src === 'function' ? src() : src, tags, title);
+    } catch (error) {
+      console.error(error);
+      continue;
+    }
+    raw.push(...tags);
+    Object.assign(ts, title);
   }
   if (ts.title !== undefined) {
     raw.push({ tag: 'title', key: 'title', children: ts.template ? applyTemplate(ts.template, ts.title) : ts.title });

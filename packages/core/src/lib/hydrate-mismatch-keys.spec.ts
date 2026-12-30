@@ -52,6 +52,25 @@ describe('hydration with keys, when server and client differ', () => {
     expect(container.querySelector('circle')).toBeNull();
   });
 
+  it('builds a template with expressions where the server built an element by hand', async () => {
+    const { container } = await serverThenClient(`
+      import { createNativeElement } from '@fluixi/dom';
+      let flag = false;
+      export const setFlag = (v) => (flag = v);
+      const Failed = () => {
+        const el = createNativeElement('div');
+        el.setAttribute('class', 'failed');
+        return el;
+      };
+      const Layout = (props) => <div class="layout"><b>{props.title}</b><p>{props.text}</p></div>;
+      export function App() {
+        return <>{flag ? <Layout title="a" text="b" /> : <Failed />}</>;
+      }
+    `);
+    expect(container.querySelector('.failed')).toBeNull();
+    expect(container.querySelector('.layout')?.textContent).toBe('ab');
+  });
+
   it('removes server markup the client did not render', async () => {
     const { container } = await serverThenClient(`
       let flag = false;
