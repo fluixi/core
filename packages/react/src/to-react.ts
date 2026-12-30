@@ -19,7 +19,7 @@ import {
   whenTriggered,
   withGuestHost,
 } from '@fluixi/core/interop';
-import { hydrate, isServer, mount } from '@fluixi/dom';
+import { hydrate, isServer, mount, scopeEvents } from '@fluixi/dom';
 import { keepAfter } from './keep-after.js';
 import { PortalHost, Portals } from './portal-host.js';
 import { reactRenderer } from './renderer.js';
@@ -128,7 +128,12 @@ export function toReact<C extends FluixiComponent<any>>(component: C, options: T
               else flushSync(() => setPortalReady(true));
             }
             // Its own resource ids: the page's server data belongs to the page's root.
-            dispose = hydrate(code, anchor, { resourceNamespace: `fx-react${id}`, scope: true });
+            const remove = hydrate(code, anchor, { resourceNamespace: `fx-react${id}` });
+            const release = scopeEvents(anchor);
+            dispose = () => {
+              remove();
+              release();
+            };
           });
           inEffect = false;
         } else if (wrapped) {

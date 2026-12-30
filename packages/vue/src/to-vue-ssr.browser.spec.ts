@@ -80,6 +80,24 @@ describe('toVue in a Vue server render', () => {
     expect(el.querySelector('button')).toBeNull();
   });
 
+  it('runs a hydrated component handler before the Vue parent', async () => {
+    const FxCounter = toVue(Counter, { container: 'boundary' });
+    const calls: string[] = [];
+    const App = defineComponent({
+      setup: () => () => h('div', { onClick: () => calls.push('vue') }, [h(FxCounter, { label: 'a', onPress: () => calls.push('fluixi') })]),
+    });
+    const el = container();
+    el.innerHTML = await serverRender(App);
+    const app = createSSRApp(App);
+    app.mount(el);
+    await settle();
+    const removed = vi.spyOn(el.querySelector('fluixi-boundary')!, 'removeEventListener');
+    el.querySelector('button')!.click();
+    expect(calls).toEqual(['fluixi', 'vue']);
+    app.unmount();
+    expect(removed.mock.calls.map(([name]) => name)).toContain('click');
+  });
+
   it('hydrates with the page by default', async () => {
     const FxCounter = toVue(Counter);
     const App = defineComponent({ setup: () => () => h('div', [h(FxCounter, { label: 'a' })]) });

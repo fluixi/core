@@ -90,6 +90,25 @@ describe('toReact in a React server render', () => {
     expect(el.innerHTML).toBe('');
   });
 
+  it('runs a hydrated component handler before the React parent', async () => {
+    const FxCounter = toReact(Counter);
+    const calls: string[] = [];
+    const app = h('div', { onClick: () => calls.push('react') }, h(FxCounter, { label: 'a', onPress: () => calls.push('fluixi') }));
+    const el = container();
+    el.innerHTML = serverRender(app);
+    let root!: ReturnType<typeof hydrateRoot>;
+    await act(async () => {
+      root = hydrateRoot(el, app);
+    });
+    await settle();
+    const anchor = el.querySelector('fluixi-boundary')!;
+    const removed = vi.spyOn(anchor, 'removeEventListener');
+    await act(async () => el.querySelector('button')!.click());
+    expect(calls).toEqual(['fluixi', 'react']);
+    await act(async () => root.unmount());
+    expect(removed.mock.calls.map(([name]) => name)).toContain('click');
+  });
+
   it('hydrates with the page by default', async () => {
     const FxCounter = toReact(Counter);
     const app = h('div', null, h(FxCounter, { label: 'a' }));

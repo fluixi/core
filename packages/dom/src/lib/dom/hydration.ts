@@ -232,14 +232,13 @@ const currentAddress = () => (typeof location === 'undefined' ? null : `${locati
  * Hydrate `element` over the server-rendered markup already in `container`: reuse the
  * existing DOM and wire events/reactivity in place (no re-render).
  *
- * `options.resourceNamespace` scopes resource ids for partial (island) hydration. `options.scope`
- * delegates events on `container` as well, for a tree inside another framework's DOM (see
- * `mount`).
+ * `options.resourceNamespace` scopes resource ids for partial (island) hydration. For a
+ * tree inside another framework's DOM, call `scopeEvents(container)` as well.
  */
 export function hydrate<T>(
   element: T,
   container: Element,
-  options?: { resourceNamespace?: string; scope?: boolean },
+  options?: { resourceNamespace?: string },
 ): () => void {
   ensureWalker();
   hydration.active = true;
@@ -263,13 +262,7 @@ export function hydrate<T>(
   setServerDataGetter(data ? (id) => (id in data && currentAddress() === rendered ? { value: data[id] } : undefined) : null);
 
   try {
-    const dispose = render(element, container);
-    if (!options?.scope) return dispose;
-    const release = scopeEvents(container);
-    return () => {
-      dispose();
-      release();
-    };
+    return render(element, container);
   } finally {
     // Stop DOM-reuse after the synchronous pass, but KEEP the resource id source + server-data
     // getter active: lazy file-routes create resources after this returns and still seed

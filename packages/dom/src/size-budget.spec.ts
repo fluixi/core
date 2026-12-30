@@ -40,7 +40,7 @@ render(() => createComponent(Counter, { step: 1, label: "Count" }), document.get
 `;
 
 // The same page taking over the server's markup, with the hydration code `hydrate()` brings in.
-const HYDRATED_BUDGET_GZIP = 8_570;
+const HYDRATED_BUDGET_GZIP = 8_360;
 
 const HYDRATED_COUNTER = HYDRATABLE_COUNTER.replace('insert, render,', 'hydrate, insert,').replace('\nrender(', '\nhydrate(');
 

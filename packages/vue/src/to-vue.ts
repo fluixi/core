@@ -32,7 +32,7 @@ import {
   whenTriggered,
   withGuestHost,
 } from '@fluixi/core/interop';
-import { FOREIGN_ATTRIBUTE, hydrate, hydrateRange, isServer, mount } from '@fluixi/dom';
+import { FOREIGN_ATTRIBUTE, hydrate, hydrateRange, isServer, mount, scopeEvents } from '@fluixi/dom';
 import { TeleportHost } from './teleport-host.js';
 import { vueRenderer } from './renderer.js';
 import { hydratingRangeVNode, opensRange, rangeEnd, rangeVNode, serverRangeAround, serverRangeVNode } from './range.js';
@@ -127,7 +127,12 @@ export function toVue<C extends FluixiComponent<any>>(component: C, options: ToV
               // The client's slot, which the teleport fills, takes the server's place.
               if (server && slot) server.replaceWith(slot);
               // Its own resource ids: the page's server data belongs to the page's root.
-              dispose = hydrate(code, el, { resourceNamespace: `fx-vue${id}`, scope: true });
+              const remove = hydrate(code, el, { resourceNamespace: `fx-vue${id}` });
+              const release = scopeEvents(el);
+              dispose = () => {
+                remove();
+                release();
+              };
             });
           } else if (el) {
             dispose = mount(code, { parent: el });
