@@ -85,6 +85,7 @@ describe('revalidating while a page is replaced', () => {
     await wait(30);
 
     revalidate('something');
+    await Promise.resolve(); // the reload has started
     go('/items');
     await wait(150);
 

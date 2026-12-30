@@ -147,11 +147,15 @@ function renderLayer(
       if (watching || cancelled) return;
       watching = true;
       runWithOwner(owner as never, () => {
-        let first = true;
+        let last: unknown[] | undefined;
         createEffect(() => {
-          deps();
-          if (first) first = false;
-          else untrack(() => void refetch());
+          const value = deps();
+          const now = Array.isArray(value) ? value : [value];
+          const before = last;
+          last = now;
+          // A signal written with the values it had, a session refreshed for the same user, is no change.
+          if (!before || (before.length === now.length && now.every((v, i) => Object.is(v, before[i])))) return;
+          untrack(() => void refetch());
         });
       });
     };
@@ -251,7 +255,8 @@ function renderLayer(
     // A failed load throws where the page reads it, so the nearest ErrorBoundary shows it.
     // A resource reads as undefined once it has failed, which left the page empty and gave
     // nothing a chance to catch the error.
-    data = () => {
+    // A memo, so what reads it runs when the value changes and not at every step of a reload.
+    const current = createMemo(() => {
       const error = (resource as unknown as { error?: unknown }).error;
       if (error !== undefined && error !== null) throw error;
       // Loading again (new params, a revalidation): the page keeps its current data. Reading
@@ -260,7 +265,8 @@ function renderLayer(
       const r = resource as unknown as { state?: string; latest?: unknown };
       if (r.state === 'refreshing') return r.latest;
       return resource();
-    };
+    }, undefined, { internal: true });
+    data = () => current();
     Object.defineProperty(data, 'loading', { get: () => (resource as unknown as { loading: boolean }).loading });
     Object.defineProperty(data, 'state', { get: () => (resource as unknown as { state: string }).state });
   }

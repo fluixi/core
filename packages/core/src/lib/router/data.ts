@@ -71,23 +71,27 @@ const reloadMounted = () => {
   for (const listener of [...revalidationListeners]) listener();
 };
 
+// One reload for everything dropped or written in the same task.
+let reloadQueued = false;
+const queueReload = () => {
+  if (reloadQueued) return;
+  reloadQueued = true;
+  queueMicrotask(() => {
+    reloadQueued = false;
+    reloadMounted();
+  });
+};
+
 // Names made with `cache()`, and the stores whose writes are followed: an entry written by
 // `update` or `updateQueries` reloads the routes on screen, so they show the written value.
 const cacheNames = new Set<string>();
 const followed = new WeakSet<ResourceCache>();
-let reloadQueued = false;
 function followWrites(store: ResourceCache): void {
   if (followed.has(store)) return;
   followed.add(store);
   onWrite(store, (key) => {
     const name = key.slice(0, key.indexOf(':'));
-    if (!cacheNames.has(name) || reloadQueued) return;
-    // One reload for all the entries a single `updateQueries` writes.
-    reloadQueued = true;
-    queueMicrotask(() => {
-      reloadQueued = false;
-      reloadMounted();
-    });
+    if (cacheNames.has(name)) queueReload();
   });
 }
 // Hot reload calls it when a route's `routeData` changes (`@fluixi/dom/hot`), by a global key
@@ -148,7 +152,7 @@ export function cache<T, Args extends any[]>(
     if (hit && (ttl === Infinity || Date.now() - hit.timestamp <= ttl)) return Promise.resolve(hit.value as T);
     if (hit && staleWhileRevalidate) {
       // The page gets the old value now; when the new one lands, the routes load again from it.
-      fetchFresh().then(reloadMounted, () => undefined);
+      fetchFresh().then(queueReload, () => undefined);
       return Promise.resolve(hit.value as T);
     }
     return fetchFresh();
@@ -174,7 +178,7 @@ export function revalidate(
 function drop(what: string[] | ((key: string) => boolean), store: ResourceCache): void {
   const matches = Array.isArray(what) ? (k: string) => what.some((n) => k === n || k.startsWith(n + ':')) : what;
   for (const k of [...store.keys()]) if (matches(k)) store.delete(k);
-  reloadMounted();
+  queueReload();
 }
 
 // Other tabs hear a write to this key through the `storage` event, which a browser fires in
@@ -406,7 +410,7 @@ function createAction<T, Args extends any[]>(
       // Done: the result is in whatever the page reads now, so the call leaves the list.
       drop();
       const stale = typeof options.invalidates === 'function' ? options.invalidates(result) : options.invalidates;
-      for (const key of stale ?? []) revalidate(key);
+      if (stale?.length) revalidate(stale);
 
       return result;
     } catch (error) {
