@@ -328,6 +328,54 @@ function toggleClasses(element: Element, key: string, on: boolean): void {
   for (const name of key.split(/\s+/)) if (name) element.classList.toggle(name, on);
 }
 
+const isStyling = (key: string): boolean => key === 'class' || key === 'className' || key === 'classList' || key === 'style';
+
+/**
+ * `class`, `classList` and `style` of a props object. Any of them may sit behind a getter, as
+ * `class={active() ? 'on' : ''}` on a component does, so it is read again in an effect: applied
+ * once, it kept its first value, and one that had none yet was never applied.
+ */
+function bindStyling(element: Element, props: Record<string, any>, key: string, value: any, own: (() => void)[]): void {
+  const style = key === 'style';
+  const list = key === 'classList';
+  if (style || list) reportKeys(element, style ? 'style' : 'class', value);
+  const read = typeof value === 'function' ? value : isGetter(props, key) ? () => props[key] : null;
+  if (!read) {
+    if (style) setStyle(element, value, own);
+    else if (list) setClassList(element, value, own);
+    else setClassName(element, value);
+    return;
+  }
+  let last: unknown;
+  let map: Record<string, unknown> | null = null;
+  own.push(
+    createRenderEffect(() => {
+      if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment())) reportReactiveBinding(element, 'attribute', style ? 'style' : 'class', read);
+      const next = unwrap(read);
+      // Unchanged, as when only a sibling of the same spread moved: classes added from outside
+      // stay. Undefined at first is the same case, and the markup keeps what it has.
+      if (next === last && typeof next !== 'object') return;
+      last = next;
+      if (style) setStyle(element, next, []);
+      else if (list) map = updateClassList(element, classMap(next), map);
+      else {
+        setClassName(element, next);
+        // The attribute was written whole, `classList` names included.
+        if (props.classList) updateClassList(element, classMap(props.classList), null);
+      }
+    }),
+  );
+}
+
+/** A `classList` map with its accessors read. */
+function classMap(value: unknown): Record<string, unknown> | null {
+  const map = unwrap(value);
+  if (!map || typeof map !== 'object') return null;
+  const read: Record<string, unknown> = {};
+  for (const name in map) read[name] = unwrap((map as Record<string, unknown>)[name]);
+  return read;
+}
+
 export function spread(options: SpreadOptions): () => void {
   const {
     element,
@@ -374,7 +422,7 @@ export function spread(options: SpreadOptions): () => void {
     // it inside an effect; an unset handler, ref, directive or prefixed binding stays skipped.
     const unsetGetter = value === undefined && fresh && isGetter(props, key);
     if (value === prev && !unsetGetter) return;
-    if (unsetGetter && (key === 'ref' || key === 'use' || key.startsWith('on') || key.includes(':') || key === 'class' || key === 'className' || key === 'classList' || key === 'style')) return;
+    if (unsetGetter && (key === 'ref' || key === 'use' || key.startsWith('on') || key.includes(':'))) return;
 
     if (key === 'ref') { handleRef(value, element); return; }
 
@@ -411,47 +459,8 @@ export function spread(options: SpreadOptions): () => void {
       return;
     }
 
-    if (key === 'class' || key === 'className') {
-      if (typeof value === 'function') {
-        own.push(
-          createRenderEffect(() => {
-            if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment())) reportReactiveBinding(element, 'attribute', 'class', value);
-            setClassName(element, value());
-          }),
-        );
-      } else {
-        setClassName(element, value);
-      }
-      return;
-    }
-
-    if (key === 'classList') {
-      reportKeys(element, 'class', value);
-      if (typeof value === 'function') {
-        own.push(
-          createRenderEffect(() => {
-            if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment())) reportReactiveBinding(element, 'attribute', 'class', value);
-            setClassList(element, value());
-          }),
-        );
-      } else {
-        setClassList(element, value, own);
-      }
-      return;
-    }
-
-    if (key === 'style') {
-      reportKeys(element, 'style', value);
-      if (typeof value === 'function') {
-        own.push(
-          createRenderEffect(() => {
-            if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment())) reportReactiveBinding(element, 'attribute', 'style', value);
-            setStyle(element as any, value());
-          }),
-        );
-      } else {
-        setStyle(element as any, value, own);
-      }
+    if (isStyling(key)) {
+      bindStyling(element, props, key, value, own);
       return;
     }
 
@@ -616,31 +625,8 @@ export function applyProps(element: Element, props: Record<string, any>, isSVG =
       }
       continue;
     }
-    if (key === 'class' || key === 'className') {
-      // setClassName unwraps an accessor itself.
-      setClassName(element, val); continue; }
-    if (key === 'classList') {
-      reportKeys(element, 'class', val);
-      if (typeof val === 'function')
-        createRenderEffect(() => {
-          if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment())) reportReactiveBinding(element, 'attribute', 'class', val);
-          setClassList(element, val());
-        });
-      else setClassList(element, val, []);
-      continue;
-    }
-    if (key === 'style') {
-      // An accessor reaches applyProps whenever a component forwards a computed
-      // style through a props object rather than as a compiled JSX attribute,
-      // which is what every polymorphic/`as` wrapper does. class and classList
-      // already handled that; style applied once and never updated.
-      reportKeys(element, 'style', val);
-      if (typeof val === 'function')
-        createRenderEffect(() => {
-          if ((typeof __DEV__ !== 'undefined' ? __DEV__ : isDevelopment())) reportReactiveBinding(element, 'attribute', 'style', val);
-          setStyle(element as HTMLElement, (val as () => unknown)());
-        });
-      else setStyle(element as HTMLElement, val, []);
+    if (isStyling(key)) {
+      bindStyling(element, props, key, val, []);
       continue;
     }
     if (key === 'innerHTML') {
