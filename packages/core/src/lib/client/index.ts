@@ -229,7 +229,7 @@ export async function startClient(
     }, 100);
   } else {
     await prepareRender();
-    render(rootOf(App), container as HTMLElement);
+    render(() => rootOf(App), container as HTMLElement);
   }
 
   mountHead(head);
