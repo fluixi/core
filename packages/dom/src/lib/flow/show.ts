@@ -3,12 +3,11 @@ import {
   createMemo,
   disposeScope,
   getOwner,
-  isSignal,
   runWithOwner,
   untrack,
   type Owner,
 } from '@fluixi/reactive/signal';
-import { resolveReactiveProp, type ValueChildren } from './utils.js';
+import { isLive, resolveReactiveProp, type ValueChildren } from './utils.js';
 import { Accessor } from '@fluixi/reactive/signal';
 
 /**
@@ -85,10 +84,7 @@ export function Show<T>(props: ShowProps<T>): any {
         return runWithOwner(branchScope, () => {
           if (!evaluate) return props.fallback;
           const children = props.children;
-          // A signal or memo is content that changes on its own, what a component that returns
-          // control flow hands back (a <Suspense> swapping fallback for content): returned as
-          // it is, so `insert` keeps reading it. Called here it would be read once.
-          if (isSignal(children)) return children;
+          if (isLive(children)) return children;
           if (typeof children === 'function') {
             // A callback that takes the value, `{(user) => ...}`, renders again for a new one.
             // One that takes nothing is plain content the compiler wrapped: tracking the

@@ -1,5 +1,5 @@
-import { Accessor, createMemo, createChildOwner, disposeScope, getOwner, isSignal, runWithOwner, untrack, type Owner } from '@fluixi/reactive/signal';
-import { resolveReactiveProp, type ValueChildren } from './utils.js';
+import { Accessor, createMemo, createChildOwner, disposeScope, getOwner, runWithOwner, untrack, type Owner } from '@fluixi/reactive/signal';
+import { isLive, resolveReactiveProp, type ValueChildren } from './utils.js';
 import type { ComponentChild } from '../shared/types.js';
 
 // Internal marker used by Switch to identify Match nodes.
@@ -130,7 +130,7 @@ export function Switch(props: SwitchProps): Accessor<any> {
           // returns when it swaps what it shows (a deferred one once its code arrives): returned as
           // it is, so `insert` keeps reading it. Called here, the switch read it, rebuilt the branch
           // when it changed, and a deferred component inside lost its content for good.
-          if (isSignal(children)) return children;
+          if (isLive(children)) return children;
           // A callback for the matched value, `{(user) => ...}`, or content the compiler wrapped:
           // built once per match, never subscribed to what it reads inside.
           return typeof children === 'function' ? untrack(() => children(value)) : children;

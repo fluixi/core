@@ -3,9 +3,8 @@
 // every read, a list rebuilt every node whenever it changed, and only for consumers
 // who had not loaded core. The slot stays so a host can still override it.
 
-import { untrack, isSignal, reportReactiveProps } from '@fluixi/reactive';
+import { untrack, reportReactiveProps } from '@fluixi/reactive';
 import { createMemo, getOwner, runWithOwner } from '@fluixi/reactive/signal';
-import { asComponent } from '../component/modifiers.js';
 import { hydrationKeys } from './hydration-state.js';
 import type { CreateComponentReturnType } from './types.js';
 import { isDevelopment } from './dev-env.js';
@@ -136,24 +135,21 @@ function build<T extends (props?: any) => any, U = any>(Comp: T, props?: U): Cre
           }))
         : untrack(() => Comp(props));
 
-  // Primitives cannot carry properties, and a signal must not be stamped as a
-  // component or the runtime caches it as a static thunk.
+  // Primitives cannot carry properties.
   const nameable =
     component != null && (typeof component === 'function' || typeof component === 'object');
   if (nameable) {
-    // The name goes on whatever came back, reactive or not. Only `asComponent` has to skip a
-    // signal, the runtime would cache it as a static thunk. Nothing reads `$name` but a
-    // watcher, and skipping it there hid every component that returns another one: an App
-    // whose whole body is `<Router/>` was named nowhere.
+    // The name goes on whatever came back, reactive or not: a watcher shows it, and skipping it
+    // hid every component that returns another one: an App whose whole body is `<Router/>` was
+    // named nowhere. It also tells <Show> a function a component returned from plain content.
     try {
       (component as any)['$name'] = (Comp as any)?.name;
     } catch {
       /* frozen or exotic object */
     }
   }
-  if (nameable && !isSignal(component)) {
-    return asComponent(component) as CreateComponentReturnType<T, U>;
-  }
+  // Never marked as a component: a function here is an expression that changes on its own,
+  // `() => open() ? <A /> : <B />`, and one marked is called once and keeps its first value.
   return component as CreateComponentReturnType<T, U>;
 }
 

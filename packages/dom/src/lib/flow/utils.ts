@@ -1,4 +1,4 @@
-import { Accessor } from '@fluixi/reactive/signal';
+import { isSignal, type Accessor } from '@fluixi/reactive/signal';
 import type { DirectiveChildren } from '../element/attributes.js';
 import type { ComponentChild } from '../shared/types.js';
 
@@ -34,6 +34,15 @@ export function resolveReactiveProp<T>(read: () => T | (() => T)): Accessor<T> {
     const value = read();
     return typeof value === 'function' ? (value as () => T)() : value;
   };
+}
+
+/**
+ * Whether content changes on its own: a signal or memo, or a function a component returned, which
+ * carries its `$name`. `Show` and `Match` hand it on, so `insert` keeps reading it. Called by them
+ * it would be read once.
+ */
+export function isLive(children: unknown): boolean {
+  return isSignal(children) || (typeof children === 'function' && '$name' in children);
 }
 
 /** Type-safe truthiness check */
