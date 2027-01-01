@@ -1,5 +1,24 @@
 # @fluixi/example-html-showcase
 
+## 0.0.1-alpha.67
+
+### Patch Changes
+
+- Updated dependencies [533d96b]
+- Updated dependencies [3e801c3]
+- Updated dependencies [727599d]
+- Updated dependencies [680cb8f]
+- Updated dependencies [8828dd2]
+- Updated dependencies [2030cf6]
+- Updated dependencies [18f5a4a]
+- Updated dependencies [a4e54a5]
+- Updated dependencies [74918fb]
+- Updated dependencies [55480f6]
+- Updated dependencies [f7c07b1]
+  - @fluixi/core@1.0.0-alpha.123
+  - @fluixi/dom@1.0.0-alpha.123
+  - @fluixi/reactive@1.0.0-alpha.123
+
 ## 0.0.1-alpha.66
 
 ### Patch Changes

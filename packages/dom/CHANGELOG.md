@@ -1,5 +1,15 @@
 # @fluixi/dom
 
+## 1.0.0-alpha.123
+
+### Patch Changes
+
+- 727599d: A component now gets `class` or `className` under the name written, in JSX and HTML templates. Spread props treat `class` and `className` as one prop, and React components still get `className`. If your component reads only `props.className`, it no longer gets a class written as `class`.
+- 680cb8f: Components whose entire output is a single expression now correctly switch between values, including inside `Show` and `Match`.
+- 2030cf6: Server elements are now adopted as the server sent them, preventing a rebuild on load of the footer and of pages with `routeData`, and the loss of a list built from a resource.
+- 74918fb: Prefixed props such as `android:systemIcon="x"` are now set as attributes on custom elements (and `aria-*`/`data-*` on `<Dynamic>`), unless the element already defines a property with that name.
+- f7c07b1: The router's error view now occupies the page's spot while preserving the layout, and hydration no longer reuses a hand-built server element for a compiled template, with `seo()` sources that throw being logged and skipped.
+
 ## 1.0.0-alpha.122
 
 ### Patch Changes

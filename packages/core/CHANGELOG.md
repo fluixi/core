@@ -1,5 +1,17 @@
 # @fluixi/kettlejs
 
+## 1.0.0-alpha.123
+
+### Patch Changes
+
+- 533d96b: ActionForm now updates its attributes from their values and executes onInput, onSubmit and other event handlers, with an onSubmit that calls `preventDefault` cancelling the action.
+- 3e801c3: An app started by `startClient` now has a reactive owner in production builds, preventing `inject()` errors and blank pages.
+- 8828dd2: `SignalHandle`, `MemoHandle`, `ResourceHandle`, `QueryHandle`, and `QueryPagesHandle` are now exported from `@fluixi/core` and `@fluixi/core/server`.
+- 18f5a4a: Each request now waits for the `lazy()` module before rendering the page.
+- a4e54a5: Link now updates its attributes with the provided values and executes event handlers, including preventing navigation when `preventDefault` is called.
+- 55480f6: `useIsRouting()` now becomes false when a redirected load finishes as the router moves on.
+- f7c07b1: The router's error view now occupies the page's spot while preserving the layout, and hydration no longer reuses a hand-built server element for a compiled template, with `seo()` sources that throw being logged and skipped.
+
 ## 1.0.0-alpha.122
 
 ### Patch Changes

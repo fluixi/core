@@ -1,5 +1,11 @@
 # @fluixi/head
 
+## 1.0.0-alpha.123
+
+### Patch Changes
+
+- f7c07b1: The router's error view now occupies the page's spot while preserving the layout, and hydration no longer reuses a hand-built server element for a compiled template, with `seo()` sources that throw being logged and skipped.
+
 ## 1.0.0-alpha.122
 
 ## 1.0.0-alpha.121
