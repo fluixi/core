@@ -105,14 +105,15 @@ function tagInfo(name: Node, ctx: JsxContext): { tag: string; component: boolean
   return { tag: 'div', component: false };
 }
 
-function attrName(name: Node): string {
-  if (name.type === 'JSXIdentifier') return name.name === 'class' ? 'className' : name.name;
+/** `class` is `className` on an element only: a component reads its props by the names written. */
+function attrName(name: Node, element = false): string {
+  if (name.type === 'JSXIdentifier') return element && name.name === 'class' ? 'className' : name.name;
   if (name.type === 'JSXNamespacedName') return `${name.namespace.name}:${name.name.name}`;
   return 'unknown';
 }
 
-function buildAttr(attr: Node, ctx: JsxContext): IRProp {
-  const name = attrName(attr.name);
+function buildAttr(attr: Node, ctx: JsxContext, element: boolean): IRProp {
+  const name = attrName(attr.name, element);
   const isEvent = EVENT_RE.test(name);
   // on: reaches the runtime as a native listener; a handler, never reactive. `ref`
   // joins them: the runtime CALLS it with the element, so a thunk gets called
@@ -229,7 +230,7 @@ function buildProps(attrs: Node[], ctx: JsxContext, element = false): IRProp[] {
       continue;
     }
 
-    props.push(buildAttr(a, ctx));
+    props.push(buildAttr(a, ctx, element));
   }
   if (classEntries.length > 0) props.push({ name: 'classList', kind: 'attr', expr: `{ ${classEntries.join(', ')} }`, reactive: false });
   if (styleEntries.length > 0) {

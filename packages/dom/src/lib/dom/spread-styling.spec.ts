@@ -28,6 +28,35 @@ describe.each(Object.keys(ways))('%s', (way) => {
     return el;
   };
 
+  /** An element's own class is compiled to `className`; one from a component's props is `class`. */
+  describe('class and className together', () => {
+    const merged = (...sources: [string, () => unknown][]) =>
+      mergeProps(...sources.map(([key, read]) => ({ get [key]() { return read(); } }) as Props));
+
+    it.each([['class', 'className'], ['className', 'class']])('%s then %s: the later wins, whichever moves', (first, second) => {
+      createRoot(() => {
+        const a = signal<unknown>('a');
+        const b = signal<unknown>('b');
+        const el = apply(merged([first, () => a()], [second, () => b()]));
+        expect(el.className).toBe('b');
+        a.set('a2');
+        expect(el.className).toBe('b');
+        b.set('b2');
+        expect(el.className).toBe('b2');
+        b.set(undefined);
+        expect(el.className).toBe('a2');
+        a.set('a3');
+        expect(el.className).toBe('a3');
+      });
+    });
+
+    it('takes plain values too', () => {
+      expect(apply({ class: 'a', className: 'b' }).className).toBe('b');
+      expect(apply({ class: 'a', className: undefined }).className).toBe('a');
+      expect(apply({ class: () => 'a', className: undefined }).className).toBe('a');
+    });
+  });
+
   for (const [form, make] of Object.entries(forms)) {
     it.each(['class', 'className'])(`updates %s from ${form}`, (key) => {
       createRoot((dispose) => {
@@ -124,5 +153,18 @@ describe.each(Object.keys(ways))('%s', (way) => {
       expect(el.className).toBe('on');
       expect(el.style.cssText).toBe('color: blue; top: 1px;');
     });
+  });
+});
+
+it('keeps the other class when one of the two leaves a spread, and takes it back', () => {
+  createRoot(() => {
+    const own = signal(true);
+    const el = document.createElement('p');
+    spread({ element: el, props: mergeProps({ class: 'given' } as Props, () => (own() ? { className: 'own' } : {})), skipChildren: true });
+    expect(el.className).toBe('own');
+    own.set(false);
+    expect(el.className).toBe('given');
+    own.set(true);
+    expect(el.className).toBe('own');
   });
 });

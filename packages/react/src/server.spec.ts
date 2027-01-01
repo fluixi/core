@@ -20,6 +20,14 @@ describe('fromReact in a Node server render', () => {
     expect(html).toContain('&lt;b&gt;&amp;</h2></article></fluixi-boundary>');
   });
 
+  it('gives the component a class under the name React uses', async () => {
+    const Box = fromReact((props: { className?: string }) => h('p', props)) as (props: object) => Node;
+    const render = (props: object) => renderToStringAsync(() => createComponent(Box, props));
+    expect(await render({ class: 'a' })).toContain('<p class="a">');
+    expect(await render({ className: 'b' })).toContain('<p class="b">');
+    expect(await render({ class: 'a', className: 'b' })).toContain('<p class="b"');
+  });
+
   it('keeps two requests apart when they render at once', async () => {
     const FxCard = fromReact(Card);
     const [a, b] = await Promise.all(

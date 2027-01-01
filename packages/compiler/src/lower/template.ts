@@ -386,7 +386,7 @@ class Lowerer {
         case 'ElseDirective':
           break; // handled as control-flow at the parent level
         case 'Attribute':
-          props.push(this.plainAttr(a));
+          props.push(this.plainAttr(a, element));
           break;
         case 'PropertyBinding':
           props.push({
@@ -548,14 +548,15 @@ class Lowerer {
   }
 
   /** A plain attribute (incl. html `?bool`, mixed values), old `mkProp` behavior. */
-  private plainAttr(a: AttributeNode): IRProp {
+  private plainAttr(a: AttributeNode, element: boolean): IRProp {
     const v = a.value;
     // `class=${{...}}` (object literal) -> classList (Solid convention), so it
     // doesn't collide with a static `class="box"` (which stays className), both
     // apply. `class` -> className; `style=${{...}}` stays `style` (runtime merges).
+    // A component gets `class` by that name, whatever it holds.
     // `html=${x}` is the raw-HTML escape hatch -> innerHTML.
     let name = a.name;
-    if (a.name === 'class') {
+    if (a.name === 'class' && element) {
       name = v && v.kind === 'hole' && this.hole(v.hole).object ? 'classList' : 'className';
     } else if (a.name === 'html') {
       name = 'innerHTML';

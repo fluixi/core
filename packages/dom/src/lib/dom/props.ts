@@ -328,7 +328,30 @@ function toggleClasses(element: Element, key: string, on: boolean): void {
   for (const name of key.split(/\s+/)) if (name) element.classList.toggle(name, on);
 }
 
-const isStyling = (key: string): boolean => key === 'class' || key === 'className' || key === 'classList' || key === 'style';
+const isClass = (key: string): boolean => key === 'class' || key === 'className';
+const isStyling = (key: string): boolean => isClass(key) || key === 'classList' || key === 'style';
+
+/**
+ * The class of a props object. An element's own is compiled to `className`, and one handed on by
+ * a component is `class` when written so. Where both meet, the later wins and an undefined one
+ * gives way, as `mergeProps` does for a single name.
+ */
+function classOf(props: Record<string, any>): any {
+  if (!('className' in props)) return props.class;
+  if (!('class' in props)) return props.className;
+  let value: unknown;
+  for (const key in props) {
+    const next = isClass(key) ? props[key] : undefined;
+    if (next !== undefined) value = next;
+  }
+  return value;
+}
+
+/** The two names of a class are one binding, so neither overwrites the other when it moves. */
+const bindingName = (key: string): string => (key === 'className' ? 'class' : key);
+const readProp = (props: Record<string, any>, name: string): any => (name === 'class' ? classOf(props) : props[name]);
+const moves = (props: Record<string, any>, name: string): boolean =>
+  isGetter(props, name) || (name === 'class' && isGetter(props, 'className'));
 
 /**
  * `class`, `classList` and `style` of a props object. Any of them may sit behind a getter, as
@@ -339,7 +362,7 @@ function bindStyling(element: Element, props: Record<string, any>, key: string, 
   const style = key === 'style';
   const list = key === 'classList';
   if (style || list) reportKeys(element, style ? 'style' : 'class', value);
-  const read = typeof value === 'function' ? value : isGetter(props, key) ? () => props[key] : null;
+  const read = typeof value === 'function' ? value : moves(props, key) ? () => readProp(props, key) : null;
   if (!read) {
     if (style) setStyle(element, value, own);
     else if (list) setClassList(element, value, own);
@@ -415,12 +438,12 @@ export function spread(options: SpreadOptions): () => void {
       if (!skipChildren) own.push(insert(element, () => props.children) as () => void);
       return;
     }
-    const value = props[key];
+    const value = readProp(props, key);
 
     // On the first pass every previous value is undefined, so a getter with no value yet would
     // be skipped and never bound. Such a prop goes on to the generic binding below, which reads
     // it inside an effect; an unset handler, ref, directive or prefixed binding stays skipped.
-    const unsetGetter = value === undefined && fresh && isGetter(props, key);
+    const unsetGetter = value === undefined && fresh && moves(props, key);
     if (value === prev && !unsetGetter) return;
     if (unsetGetter && (key === 'ref' || key === 'use' || key.startsWith('on') || key.includes(':'))) return;
 
@@ -548,8 +571,11 @@ export function spread(options: SpreadOptions): () => void {
   // Tracked, the reads belonged to whatever was creating the element (a Show or For memo), which
   // then rebuilt it whenever a spread value changed.
   untrack(() => {
-    for (const key in props) bind(key, prevProps[key], prevProps === EMPTY_OBJ);
-    for (const key in prevProps as Record<string, any>) if (!(key in props)) clearKey(key);
+    for (const key in props) {
+      const name = bindingName(key);
+      if (!bound.has(name)) bind(name, readProp(prevProps, name), prevProps === EMPTY_OBJ);
+    }
+    for (const key in prevProps as Record<string, any>) if (!bound.has(bindingName(key))) clearKey(key);
   });
 
   // The key set can move too: a spread source computed from signals (`{...attrs()}`) gains or
@@ -558,7 +584,7 @@ export function spread(options: SpreadOptions): () => void {
   const owner = getOwner();
   const keysEffect = createRenderEffect(() => {
     const keys = new Set<string>();
-    for (const key in props) keys.add(key);
+    for (const key in props) keys.add(bindingName(key));
     untrack(() =>
       runWithOwner(owner, () => {
         for (const key of keys) if (!bound.has(key)) bind(key, undefined, true);
@@ -583,6 +609,7 @@ export function spread(options: SpreadOptions): () => void {
  * For event handlers, stores as $$eventname property for delegation.
  */
 export function applyProps(element: Element, props: Record<string, any>, isSVG = false): void {
+  let hasClass = false;
   for (const key in props) {
     // Before the read: a `get children()` builds the subtree, and the caller inserts its own.
     if (key === 'children') continue;
@@ -623,6 +650,11 @@ export function applyProps(element: Element, props: Record<string, any>, isSVG =
           if (!delegatedSet.has(name)) delegateEvents([name]);
         }
       }
+      continue;
+    }
+    if (isClass(key)) {
+      if (!hasClass) bindStyling(element, props, 'class', classOf(props), []);
+      hasClass = true;
       continue;
     }
     if (isStyling(key)) {

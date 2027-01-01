@@ -45,6 +45,12 @@ class Catch extends Component<CatchProps, { failed: boolean }> {
   }
 }
 
+/** React knows a class as `className`; a page may write `class`, as it does on any component. */
+function named(props: object): object {
+  const { class: name, ...rest } = props as Record<string, unknown>;
+  return name === undefined ? props : { ...rest, className: rest['className'] ?? name };
+}
+
 /**
  * What the root renders. The server builds the same tree as the client, wrapper included, so
  * hydration matches and `useId` gives the same ids on both sides.
@@ -57,8 +63,9 @@ function tree(
   host?: PortalHost,
   catchHere = !rootReportsErrors,
 ): ReactElement {
+  const own = named(props);
   // Without a slot, `children` in the props is the text the page wrote, if any.
-  const element = slot ? createElement(component, props, createElement(Slot, { node: slot, host })) : createElement(component, props);
+  const element = slot ? createElement(component, own, createElement(Slot, { node: slot, host })) : createElement(component, own);
   return catchHere ? createElement(Catch, { onError }, element) : element;
 }
 
