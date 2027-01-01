@@ -1238,6 +1238,33 @@ const LINK_OWN_PROPS = new Set([
   'children',
 ]);
 
+/** Puts the author's attributes and event handlers on `el`, leaving out the props in `own`. */
+function forwardAttributes(el: any, props: Record<string, unknown>, own: ReadonlySet<string>): void {
+  // Keys, not entries: `Object.entries` reads every prop, and `children` is a getter
+  // that builds fresh nodes per access. Under hydration that discarded first build
+  // consumes the server's nodes, so the component's own read produced a second copy of
+  // them, a duplicated logo and pager on every prerendered page.
+  const inBrowser = typeof el.addEventListener === 'function';
+  for (const k of Object.keys(props)) {
+    if (own.has(k)) continue;
+    if (/^on[A-Z]/.test(k)) {
+      // Before the component's own listener, so a handler can cancel the event.
+      if (inBrowser) el.addEventListener(k.slice(2).toLowerCase(), (event: Event) => (props[k] as ((event: Event) => void) | undefined)?.(event));
+      continue;
+    }
+    // Compiled props are getters, and an accessor may be passed as is: followed in a browser
+    // either way, read once for the server's markup.
+    const apply = () => {
+      const given = props[k];
+      const value = typeof given === 'function' ? (given as () => unknown)() : given;
+      if (value == null || (value === false && value !== given)) el.removeAttribute?.(k);
+      else setAttribute(el, k, String(value));
+    };
+    if (inBrowser) createEffect(apply);
+    else apply();
+  }
+}
+
 /**
  * An anchor that navigates without a full page load.
  *
@@ -1273,29 +1300,7 @@ export function Link(props: LinkProps) {
   // the element renders unstyled. Own-props handled elsewhere are skipped:
   // href/slot above, class/className/active/activeClass in the effect, and
   // children/replace by navigation.
-  // Keys, not entries: `Object.entries` reads every prop, and `children` is a getter
-  // that builds fresh nodes per access. Under hydration that discarded first build
-  // consumes the server's nodes, so the real read below produced a second copy of
-  // them, a duplicated logo and pager on every prerendered page.
-  const inBrowser = typeof a.addEventListener === 'function';
-  for (const k of Object.keys(props)) {
-    if (LINK_OWN_PROPS.has(k)) continue;
-    if (/^on[A-Z]/.test(k)) {
-      // Before Link's own click listener, so a handler can cancel the navigation.
-      if (inBrowser) a.addEventListener(k.slice(2).toLowerCase(), (event: Event) => (props[k] as ((event: Event) => void) | undefined)?.(event));
-      continue;
-    }
-    // Compiled props are getters, and an accessor may be passed as is: followed in a browser
-    // either way, read once for the server's markup.
-    const apply = () => {
-      const given = props[k];
-      const value = typeof given === 'function' ? (given as () => unknown)() : given;
-      if (value == null || (value === false && value !== given)) a.removeAttribute?.(k);
-      else setAttribute(a, k, String(value));
-    };
-    if (inBrowser) createEffect(apply);
-    else apply();
-  }
+  forwardAttributes(a, props, LINK_OWN_PROPS);
 
   // Client only (ServerNode has no addEventListener). Direct listener (not delegated) so
   // preventDefault reliably blocks navigation.
@@ -1344,6 +1349,9 @@ export const A = Link;
 import type { Action } from './data.js';
 import { onRevalidate } from './data.js';
 
+// `ref` stays out: read as an attribute it would be called without the form.
+const FORM_OWN_PROPS = new Set(['action', 'method', 'class', 'className', 'children', 'ref']);
+
 export interface ActionFormProps {
   /** The action to run on submit (typically wrapping a `"use server"` function). */
   action: Action<any, any>;
@@ -1370,29 +1378,30 @@ export interface ActionFormProps {
  */
 export function ActionForm(props: ActionFormProps) {
   const action = props.action;
-  const cls = (props.className ?? props.class) as string | undefined; // compiler passes class -> className
   const url = (action as any).url ?? '';
 
   // createNativeElement/setAttribute branch on isServer(), so this builds a real ServerNode
   // <form> on the server (serialized as a true element, not an escaped string) and a real
   // DOM <form> on the client: hydration reuses the same element.
   const form = createNativeElement('form') as any;
-  setAttribute(form, 'method', 'post');
   if (url) setAttribute(form, 'action', url);
-  if (cls) setAttribute(form, 'class', cls);
-  // Keys, not entries, same reason as Link: reading `children` here would build its
-  // nodes once and throw them away.
-  for (const k of Object.keys(props)) {
-    if (k === 'action' || k === 'children' || k === 'class' || k === 'className') continue;
-    const v = (props as Record<string, unknown>)[k];
-    if (v != null && typeof v !== 'function') setAttribute(form, k, String(v));
-  }
+  const inBrowser = typeof form.addEventListener === 'function';
+  const apply = () => {
+    setAttribute(form, 'method', String(read(props.method) ?? 'post'));
+    const cls = read(props.className ?? props.class); // compiler passes class -> className
+    if (cls) setAttribute(form, 'class', String(cls));
+    else form.removeAttribute?.('class');
+  };
+  if (inBrowser) createEffect(apply);
+  else apply();
+  forwardAttributes(form, props, FORM_OWN_PROPS);
 
   // Client only (ServerNode has no addEventListener). Direct listener so preventDefault
   // reliably blocks the native submit/navigation. Fields are passed as a plain object so
   // a `"use server"` action (JSON RPC) gets them unchanged. (File uploads are a follow-up.)
-  if (typeof form.addEventListener === 'function') {
+  if (inBrowser) {
     form.addEventListener('submit', (e: Event) => {
+      if (e.defaultPrevented) return;
       e.preventDefault();
       const data: Record<string, any> = {};
       new FormData(form).forEach((v, k) => {
