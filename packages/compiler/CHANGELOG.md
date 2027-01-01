@@ -1,5 +1,13 @@
 # @fluixi/compiler
 
+## 1.0.0-alpha.123
+
+### Patch Changes
+
+- 727599d: A component now gets `class` or `className` under the name written, in JSX and HTML templates. Spread props treat `class` and `className` as one prop, and React components still get `className`. If your component reads only `props.className`, it no longer gets a class written as `class`.
+- 0fd1797: Number and boolean literals on a custom element are now set as properties instead of attributes, so `<my-box padding={24} />` receives the numeric value 24.
+  - @fluixi/template-parser@1.0.0-alpha.123
+
 ## 1.0.0-alpha.122
 
 ### Patch Changes

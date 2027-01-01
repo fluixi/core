@@ -1,5 +1,13 @@
 # @fluixi/babel-plugin-jsx
 
+## 1.0.0-alpha.123
+
+### Patch Changes
+
+- Updated dependencies [727599d]
+- Updated dependencies [0fd1797]
+  - @fluixi/compiler@1.0.0-alpha.123
+
 ## 1.0.0-alpha.122
 
 ### Patch Changes

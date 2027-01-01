@@ -1,5 +1,11 @@
 # @fluixi/react
 
+## 1.0.0-alpha.123
+
+### Patch Changes
+
+- 727599d: A component now gets `class` or `className` under the name written, in JSX and HTML templates. Spread props treat `class` and `className` as one prop, and React components still get `className`. If your component reads only `props.className`, it no longer gets a class written as `class`.
+
 ## 1.0.0-alpha.122
 
 ### Patch Changes
